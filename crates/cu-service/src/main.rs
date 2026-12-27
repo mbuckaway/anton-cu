@@ -89,7 +89,11 @@ fn serve(home: &str, stderr: &mut (impl Write + Send)) -> Result<(), server::Ser
     .with_executable(executable);
     let recording =
         apps.recording_coordinator(paths.state_root().join(cu_core::record::RECORDINGS_DIR));
-    let mut hooks = cu_service::lifecycle::LifecycleHooks::new().with(Box::new(bootstrap));
+    let mut hooks = cu_service::lifecycle::LifecycleHooks::new()
+        .with(Box::new(bootstrap))
+        .with(Box::new(
+            cu_service::lifecycle::ClipboardRestoreHook::system(),
+        ));
     if let Some(coordinator) = recording {
         hooks = hooks.with(Box::new(cu_service::recording::RecordingHook::new(
             coordinator,

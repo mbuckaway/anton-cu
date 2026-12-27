@@ -2306,10 +2306,31 @@ fn rt33_observation_attachments() {
     assert!(ax_result.attachments.is_empty(), "mode ax attaches nothing");
 }
 
+#[derive(Clone, Copy, Default)]
+enum FakeCaptureError {
+    #[default]
+    Message,
+    Crop,
+    PermissionDenied,
+}
+
+impl FakeCaptureError {
+    fn capture_error(self) -> CaptureError {
+        match self {
+            Self::Message => CaptureError::Message("capture failed".to_owned()),
+            Self::Crop => CaptureError::Crop(
+                "requested window crop is outside the captured display".to_owned(),
+            ),
+            Self::PermissionDenied => CaptureError::PermissionDenied,
+        }
+    }
+}
+
 #[derive(Default)]
 struct FakeCapture {
     fail_window: Option<u32>,
     fail_absent: bool,
+    error_kind: FakeCaptureError,
     requests: RefCell<Vec<(Option<u32>, CaptureMode)>>,
 }
 
@@ -2317,17 +2338,20 @@ impl FakeCapture {
     fn new(fail_window: Option<u32>) -> Self {
         Self {
             fail_window,
-            fail_absent: false,
-            requests: RefCell::new(Vec::new()),
+            ..Self::default()
         }
     }
 
     fn failing_absent() -> Self {
         Self {
-            fail_window: None,
             fail_absent: true,
-            requests: RefCell::new(Vec::new()),
+            ..Self::default()
         }
+    }
+
+    fn with_error_kind(mut self, error_kind: FakeCaptureError) -> Self {
+        self.error_kind = error_kind;
+        self
     }
 
     fn requests(&self) -> Vec<(Option<u32>, CaptureMode)> {
@@ -2346,7 +2370,7 @@ impl Capture for FakeCapture {
         let fail_absent = self.fail_absent && request.window_id.is_none();
         let fail_window = self.fail_window.is_some() && self.fail_window == request.window_id;
         if fail_absent || fail_window {
-            return Err(CaptureError::Message("capture failed".to_owned()));
+            return Err(self.error_kind.capture_error());
         }
         Ok(CaptureResult {
             image_data: vec![0xFF, 0xD8],
@@ -2424,7 +2448,8 @@ fn test_get_app_state_screenshots_for_capture_seam_ok_and_error_paths() {
         Duration::ZERO,
         2,
         false,
-    );
+    )
+    .expect("capture succeeds");
     let ids: Vec<String> = attachments
         .into_iter()
         .map(|attachment| attachment.id)
@@ -2454,7 +2479,8 @@ fn test_get_app_state_screenshots_for_capture_seam_ok_and_error_paths() {
         Duration::ZERO,
         1,
         false,
-    );
+    )
+    .expect("capture succeeds");
     let ids: Vec<String> = attachments
         .into_iter()
         .map(|attachment| attachment.id)
@@ -2468,7 +2494,7 @@ fn test_get_app_state_screenshots_for_capture_seam_ok_and_error_paths() {
     );
 
     let primary_failed = FakeCapture::failing_absent();
-    let (attachments, _, attached) = super::screenshots_for(
+    let result = super::screenshots_for(
         Some(&primary_failed),
         42,
         &defaults,
@@ -2480,33 +2506,35 @@ fn test_get_app_state_screenshots_for_capture_seam_ok_and_error_paths() {
         1,
         false,
     );
-    let ids: Vec<String> = attachments
-        .into_iter()
-        .map(|attachment| attachment.id)
-        .collect();
-    assert_eq!(ids, vec!["screenshot:8"]);
-    assert_eq!(attached, 1);
+    assert_eq!(result, Err(Box::new(Result::failure("capture failed"))));
+    assert_eq!(
+        primary_failed.requests(),
+        vec![(None, CaptureMode::AppByPid)]
+    );
 
     let extra_failed = FakeCapture::new(Some(9));
-    let (attachments, _, attached) = super::screenshots_for(
+    let result = super::screenshots_for(
         Some(&extra_failed),
         42,
         &defaults,
         Some(7),
-        &[8, 9],
+        &[8, 9, 10],
         true,
         &clock,
         Duration::ZERO,
-        2,
+        3,
         false,
     );
-    let ids: Vec<String> = attachments
-        .into_iter()
-        .map(|attachment| attachment.id)
-        .collect();
-    assert_eq!(ids, vec!["screenshot", "screenshot:8"]);
-    assert_eq!(attached, 1);
-    let (attachments, cap_hit, attached) = super::screenshots_for(
+    assert_eq!(result, Err(Box::new(Result::failure("capture failed"))));
+    assert_eq!(
+        extra_failed.requests(),
+        vec![
+            (Some(7), CaptureMode::WindowById),
+            (Some(8), CaptureMode::WindowById),
+            (Some(9), CaptureMode::WindowById),
+        ]
+    );
+    let result = super::screenshots_for(
         None,
         42,
         &defaults,
@@ -2518,9 +2546,282 @@ fn test_get_app_state_screenshots_for_capture_seam_ok_and_error_paths() {
         1,
         false,
     );
-    assert!(attachments.is_empty());
-    assert!(!cap_hit);
-    assert_eq!(attached, 0);
+    assert_eq!(result, Ok((Vec::<Attachment>::new(), false, 0)));
+}
+
+#[test]
+fn test_get_app_state_screenshots_for_message_error_uses_display_text() {
+    // Arrange
+    let mut clock = MockClock::new();
+    clock.expect_now().times(0);
+    let capture = FakeCapture::failing_absent().with_error_kind(FakeCaptureError::Message);
+
+    // Act
+    let result = super::screenshots_for(
+        Some(&capture),
+        42,
+        &Args::default(),
+        None,
+        &[],
+        false,
+        &clock,
+        Duration::ZERO,
+        0,
+        false,
+    );
+
+    // Assert
+    assert_eq!(result, Err(Box::new(Result::failure("capture failed"))));
+}
+
+#[test]
+fn test_get_app_state_screenshots_for_crop_error_uses_display_text() {
+    // Arrange
+    let mut clock = MockClock::new();
+    clock.expect_now().times(0);
+    let capture = FakeCapture::failing_absent().with_error_kind(FakeCaptureError::Crop);
+
+    // Act
+    let result = super::screenshots_for(
+        Some(&capture),
+        42,
+        &Args::default(),
+        None,
+        &[],
+        false,
+        &clock,
+        Duration::ZERO,
+        0,
+        false,
+    );
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(Box::new(Result::failure(
+            "requested window crop is outside the captured display"
+        )))
+    );
+}
+
+#[test]
+fn test_get_app_state_screenshots_for_permission_denied_uses_display_text() {
+    // Arrange
+    let mut clock = MockClock::new();
+    clock.expect_now().times(0);
+    let capture = FakeCapture::failing_absent().with_error_kind(FakeCaptureError::PermissionDenied);
+
+    // Act
+    let result = super::screenshots_for(
+        Some(&capture),
+        42,
+        &Args::default(),
+        None,
+        &[],
+        false,
+        &clock,
+        Duration::ZERO,
+        0,
+        false,
+    );
+
+    // Assert
+    assert_eq!(
+        result,
+        Err(Box::new(Result::failure(
+            "screen recording permission denied"
+        )))
+    );
+}
+
+#[test]
+fn test_get_app_state_full_mode_primary_capture_failure_returns_failure_without_publish() {
+    // Arrange
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_windows()
+        .times(1)
+        .returning(|| Ok(vec![window(7, 42, 0, 100.0, 100.0, "Main")]));
+    apps.expect_app_label()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| label());
+    let mut provider = MockObservationProvider::new();
+    provider
+        .expect_classify_app()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| AppClassification::default());
+    provider
+        .expect_acquire_monitor()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| Ok(()));
+    provider
+        .expect_capture_snapshot()
+        .withf(|request: &CaptureRequest| {
+            request.pid == 42 && matches!(request.window_id, Some(7 | 8))
+        })
+        .times(2)
+        .returning(|_| Ok(snapshot(1)));
+    provider
+        .expect_readback_capture()
+        .with(mockall::predicate::eq(42), mockall::predicate::eq(Some(7)))
+        .times(1)
+        .returning(|_, _| Ok(()));
+    let mut permissions = MockPermissions::new();
+    permissions
+        .expect_status()
+        .times(1)
+        .returning(|| status(true, true));
+    let mut clock = MockClock::new();
+    clock.expect_now().times(2).returning(|| Duration::ZERO);
+    let capture = FakeCapture::new(Some(7));
+    let mut store = ObservedSnapshotStore::new();
+    let context = RunContext {
+        apps: &apps,
+        provider: &provider,
+        permissions: &permissions,
+        clock: &clock,
+        store: &mut store,
+        capture: Some(&capture),
+    };
+    let args = Args {
+        pid: Some(42),
+        mode: Mode::Full,
+        additional_window_ids: Some(vec![8]),
+        ..Args::default()
+    };
+
+    // Act
+    let result = run(context, args);
+
+    // Assert
+    assert_eq!(result, Result::failure("capture failed"));
+    assert_eq!(capture.requests(), vec![(Some(7), CaptureMode::WindowById)]);
+    assert_eq!(store.entry(42), None);
+}
+
+#[test]
+fn test_get_app_state_full_mode_extra_capture_failure_returns_failure_without_publish() {
+    // Arrange
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_windows()
+        .times(1)
+        .returning(|| Ok(vec![window(7, 42, 0, 100.0, 100.0, "Main")]));
+    apps.expect_app_label()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| label());
+    let mut provider = MockObservationProvider::new();
+    provider
+        .expect_classify_app()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| AppClassification::default());
+    provider
+        .expect_acquire_monitor()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| Ok(()));
+    provider
+        .expect_capture_snapshot()
+        .withf(|request: &CaptureRequest| {
+            request.pid == 42 && matches!(request.window_id, Some(7..=10))
+        })
+        .times(4)
+        .returning(|_| Ok(snapshot(1)));
+    provider
+        .expect_readback_capture()
+        .with(mockall::predicate::eq(42), mockall::predicate::eq(Some(7)))
+        .times(1)
+        .returning(|_, _| Ok(()));
+    let mut permissions = MockPermissions::new();
+    permissions
+        .expect_status()
+        .times(1)
+        .returning(|| status(true, true));
+    let mut clock = MockClock::new();
+    clock.expect_now().times(6).returning(|| Duration::ZERO);
+    let capture = FakeCapture::new(Some(9));
+    let mut store = ObservedSnapshotStore::new();
+    let context = RunContext {
+        apps: &apps,
+        provider: &provider,
+        permissions: &permissions,
+        clock: &clock,
+        store: &mut store,
+        capture: Some(&capture),
+    };
+    let args = Args {
+        pid: Some(42),
+        mode: Mode::Full,
+        additional_window_ids: Some(vec![8, 9, 10]),
+        ..Args::default()
+    };
+
+    // Act
+    let result = run(context, args);
+
+    // Assert
+    assert_eq!(result, Result::failure("capture failed"));
+    assert_eq!(
+        capture.requests(),
+        vec![
+            (Some(7), CaptureMode::WindowById),
+            (Some(8), CaptureMode::WindowById),
+            (Some(9), CaptureMode::WindowById),
+        ]
+    );
+    assert_eq!(store.entry(42), None);
+}
+
+#[test]
+fn test_get_app_state_image_mode_capture_failure_returns_failure() {
+    // Arrange
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_windows()
+        .times(1)
+        .returning(|| Ok(vec![window(7, 42, 0, 100.0, 100.0, "Main")]));
+    apps.expect_app_label()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| label());
+    let mut provider = MockObservationProvider::new();
+    provider
+        .expect_readback_capture()
+        .with(mockall::predicate::eq(42), mockall::predicate::eq(Some(7)))
+        .times(1)
+        .returning(|_, _| Ok(()));
+    let mut permissions = MockPermissions::new();
+    permissions
+        .expect_status()
+        .times(1)
+        .returning(|| status(false, true));
+    let mut clock = MockClock::new();
+    clock.expect_now().times(1).returning(|| Duration::ZERO);
+    let capture = FakeCapture::new(Some(7));
+    let mut store = ObservedSnapshotStore::new();
+    let context = RunContext {
+        apps: &apps,
+        provider: &provider,
+        permissions: &permissions,
+        clock: &clock,
+        store: &mut store,
+        capture: Some(&capture),
+    };
+    let args = Args {
+        pid: Some(42),
+        mode: Mode::Image,
+        ..Args::default()
+    };
+
+    // Act
+    let result = run(context, args);
+
+    // Assert
+    assert_eq!(result, Result::failure("capture failed"));
+    assert_eq!(capture.requests(), vec![(Some(7), CaptureMode::WindowById)]);
+    assert_eq!(store.entry(42), None);
 }
 
 #[test]

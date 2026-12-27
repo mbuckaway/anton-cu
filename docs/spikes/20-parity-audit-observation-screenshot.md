@@ -169,6 +169,9 @@ final RE10 gate summary is 144 `match` · 33 `fixed` · 0 `mismatch` · 0 `unver
   owned by the `tcc-integration` lane (matrix 6 rationale).
 - **`screenshots_for` `CaptureError` swallowing.** Remains an RE3 follow-up owned limitation
   per matrix 6 rationale.
+  **Superseded 2026-12-27 by RE12 `RT151` (RD-35 / D-38):** `screenshots_for` now returns
+  `Result::failure(error.to_string())` for a primary or extra-window `CaptureError`; the
+  limitation above is historical.
 - **Shot/query cache wired.** The geometry-validated capture cache is now on the capture path
   (RT146); the pre-RT146 "not wired" limitation no longer applies in code.
 - **PARITY wording discrepancy (report only; `docs/PARITY.md` not edited).** The matrix

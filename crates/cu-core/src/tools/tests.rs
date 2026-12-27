@@ -9,7 +9,7 @@ use std::io;
 use serde_json::{Map, Value, json};
 
 use super::{alias, all_schemas, control_panel, registry, schema_for};
-use crate::platform::{AppEntry, MockProcessAndWindows, PlatformError};
+use crate::platform::{AppEntry, AppUsage, MockProcessAndWindows, PlatformError};
 
 fn tool_schemas_artifact() -> Result<Value, Box<dyn std::error::Error>> {
     let path = concat!(
@@ -1589,6 +1589,593 @@ mod res {
 
         // Assert
         assert_eq!(args, super::super::list_apps::Args::default());
+        Ok(())
+    }
+
+    fn usage_entry(name: &str, use_count: Option<i64>, last_used_date: Option<&str>) -> AppEntry {
+        AppEntry::new(name, format!("com.example.{name}"), 0).with_usage(AppUsage {
+            last_used_date: last_used_date.map(str::to_owned),
+            use_count,
+        })
+    }
+
+    #[test]
+    fn test_list_apps_run_omitted_usage_never_reads_usage() -> Result<(), Box<dyn std::error::Error>>
+    {
+        // Arrange
+        let entry = AppEntry::new("Ada", "com.example.ada", 42);
+        let mut apps = MockProcessAndWindows::new();
+        apps.expect_list_apps()
+            .with(mockall::predicate::eq(false))
+            .times(1)
+            .returning(move |_| Ok(vec![entry.clone()]));
+        apps.expect_app_usage()
+            .with(mockall::predicate::eq("com.example.ada"))
+            .never();
+
+        // Act
+        let result = super::super::list_apps::run(&apps, &super::super::list_apps::Args::default())
+            .into_value();
+
+        // Assert
+        assert_eq!(
+            result,
+            json!({
+                "ok": true,
+                "apps": [{
+                    "name": "Ada",
+                    "bundle_id": "com.example.ada",
+                    "pid": 42,
+                    "is_running": true,
+                }],
+            })
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn test_list_apps_run_include_usage_false_never_reads_usage()
+    -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let entry = AppEntry::new("Ada", "com.example.ada", 42);
+        let mut apps = MockProcessAndWindows::new();
+        apps.expect_list_apps()
+            .with(mockall::predicate::eq(false))
+            .times(1)
+            .returning(move |_| Ok(vec![entry.clone()]));
+        apps.expect_app_usage()
+            .with(mockall::predicate::eq("com.example.ada"))
+            .never();
+        let args = super::super::list_apps::Args {
+            running_only: false,
+            include_usage: false,
+            sort_by_usage: false,
+        };
+
+        // Act
+        let result = super::super::list_apps::run(&apps, &args).into_value();
+
+        // Assert
+        assert_eq!(
+            result,
+            json!({
+                "ok": true,
+                "apps": [{
+                    "name": "Ada",
+                    "bundle_id": "com.example.ada",
+                    "pid": 42,
+                    "is_running": true,
+                }],
+            })
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn test_list_apps_run_sort_by_usage_without_include_usage_is_noop()
+    -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let bo = AppEntry::new("Bo", "com.example.bo", 0);
+        let ada = AppEntry::new("Ada", "com.example.ada", 0);
+        let mut apps = MockProcessAndWindows::new();
+        apps.expect_list_apps()
+            .with(mockall::predicate::eq(false))
+            .times(1)
+            .returning(move |_| Ok(vec![bo.clone(), ada.clone()]));
+        apps.expect_app_usage().never();
+        let args = super::super::list_apps::Args {
+            running_only: false,
+            include_usage: false,
+            sort_by_usage: true,
+        };
+
+        // Act
+        let result = super::super::list_apps::run(&apps, &args).into_value();
+
+        // Assert
+        assert_eq!(
+            result,
+            json!({
+                "ok": true,
+                "apps": [
+                    {
+                        "name": "Bo",
+                        "bundle_id": "com.example.bo",
+                        "pid": 0,
+                        "is_running": false,
+                    },
+                    {
+                        "name": "Ada",
+                        "bundle_id": "com.example.ada",
+                        "pid": 0,
+                        "is_running": false,
+                    },
+                ],
+            })
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn test_list_apps_run_include_usage_stamps_last_used_date_and_use_count()
+    -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let entry = AppEntry::new("Ada", "com.example.ada", 42);
+        let mut apps = MockProcessAndWindows::new();
+        apps.expect_list_apps()
+            .with(mockall::predicate::eq(false))
+            .times(1)
+            .returning(move |_| Ok(vec![entry.clone()]));
+        apps.expect_app_usage()
+            .with(mockall::predicate::eq("com.example.ada"))
+            .times(1)
+            .returning(|_| {
+                Some(AppUsage {
+                    last_used_date: Some("2026-12-27T12:34:56Z".to_owned()),
+                    use_count: Some(7),
+                })
+            });
+        let args = super::super::list_apps::Args {
+            running_only: false,
+            include_usage: true,
+            sort_by_usage: false,
+        };
+
+        // Act
+        let result = super::super::list_apps::run(&apps, &args).into_value();
+
+        // Assert
+        assert_eq!(
+            result,
+            json!({
+                "ok": true,
+                "apps": [{
+                    "name": "Ada",
+                    "bundle_id": "com.example.ada",
+                    "pid": 42,
+                    "is_running": true,
+                    "last_used_date": "2026-12-27T12:34:56Z",
+                    "use_count": 7,
+                }],
+            })
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn test_list_apps_run_include_usage_missing_metadata_omits_keys()
+    -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let entry = AppEntry::new("Ada", "com.example.ada", 42);
+        let mut apps = MockProcessAndWindows::new();
+        apps.expect_list_apps()
+            .with(mockall::predicate::eq(false))
+            .times(1)
+            .returning(move |_| Ok(vec![entry.clone()]));
+        apps.expect_app_usage()
+            .with(mockall::predicate::eq("com.example.ada"))
+            .times(1)
+            .returning(|_| None);
+        let args = super::super::list_apps::Args {
+            running_only: false,
+            include_usage: true,
+            sort_by_usage: false,
+        };
+
+        // Act
+        let result = super::super::list_apps::run(&apps, &args).into_value();
+
+        // Assert
+        assert_eq!(
+            result,
+            json!({
+                "ok": true,
+                "apps": [{
+                    "name": "Ada",
+                    "bundle_id": "com.example.ada",
+                    "pid": 42,
+                    "is_running": true,
+                }],
+            })
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn test_list_apps_run_include_usage_stamps_only_present_field()
+    -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let entry = AppEntry::new("Ada", "com.example.ada", 42);
+        let mut apps = MockProcessAndWindows::new();
+        apps.expect_list_apps()
+            .with(mockall::predicate::eq(false))
+            .times(1)
+            .returning(move |_| Ok(vec![entry.clone()]));
+        apps.expect_app_usage()
+            .with(mockall::predicate::eq("com.example.ada"))
+            .times(1)
+            .returning(|_| {
+                Some(AppUsage {
+                    last_used_date: Some("2026-12-27T12:34:56Z".to_owned()),
+                    use_count: None,
+                })
+            });
+        let args = super::super::list_apps::Args {
+            running_only: false,
+            include_usage: true,
+            sort_by_usage: false,
+        };
+
+        // Act
+        let result = super::super::list_apps::run(&apps, &args).into_value();
+
+        // Assert
+        assert_eq!(
+            result,
+            json!({
+                "ok": true,
+                "apps": [{
+                    "name": "Ada",
+                    "bundle_id": "com.example.ada",
+                    "pid": 42,
+                    "is_running": true,
+                    "last_used_date": "2026-12-27T12:34:56Z",
+                }],
+            })
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn test_list_apps_run_include_usage_queries_each_entry()
+    -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let ada = AppEntry::new("Ada", "com.example.ada", 0);
+        let bo = AppEntry::new("Bo", "com.example.bo", 7);
+        let mut apps = MockProcessAndWindows::new();
+        apps.expect_list_apps()
+            .with(mockall::predicate::eq(true))
+            .times(1)
+            .returning(move |_| Ok(vec![ada.clone(), bo.clone()]));
+        apps.expect_app_usage()
+            .with(mockall::predicate::eq("com.example.ada"))
+            .times(1)
+            .returning(|_| {
+                Some(AppUsage {
+                    last_used_date: None,
+                    use_count: Some(2),
+                })
+            });
+        apps.expect_app_usage()
+            .with(mockall::predicate::eq("com.example.bo"))
+            .times(1)
+            .returning(|_| {
+                Some(AppUsage {
+                    last_used_date: None,
+                    use_count: Some(5),
+                })
+            });
+        let args = super::super::list_apps::Args {
+            running_only: true,
+            include_usage: true,
+            sort_by_usage: false,
+        };
+
+        // Act
+        let result = super::super::list_apps::run(&apps, &args).into_value();
+
+        // Assert
+        assert_eq!(
+            result,
+            json!({
+                "ok": true,
+                "apps": [
+                    {
+                        "name": "Ada",
+                        "bundle_id": "com.example.ada",
+                        "pid": 0,
+                        "is_running": false,
+                        "use_count": 2,
+                    },
+                    {
+                        "name": "Bo",
+                        "bundle_id": "com.example.bo",
+                        "pid": 7,
+                        "is_running": true,
+                        "use_count": 5,
+                    },
+                ],
+            })
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn test_list_apps_compare_usage_orders_use_count_descending() {
+        // Arrange
+        let high = usage_entry("High", Some(5), None);
+        let low = usage_entry("Low", Some(1), None);
+
+        // Act
+        let ordered = (
+            super::super::list_apps::compare_usage(&high, &low),
+            super::super::list_apps::compare_usage(&low, &high),
+        );
+
+        // Assert
+        assert_eq!(
+            ordered,
+            (std::cmp::Ordering::Less, std::cmp::Ordering::Greater)
+        );
+    }
+
+    #[test]
+    fn test_list_apps_compare_usage_orders_some_use_count_before_none() {
+        // Arrange
+        let counted = usage_entry("Counted", Some(1), Some("2020-01-01T00:00:00Z"));
+        let date_only = usage_entry("DateOnly", None, Some("2026-12-27T12:34:56Z"));
+
+        // Act
+        let ordered = (
+            super::super::list_apps::compare_usage(&counted, &date_only),
+            super::super::list_apps::compare_usage(&date_only, &counted),
+        );
+
+        // Assert
+        assert_eq!(
+            ordered,
+            (std::cmp::Ordering::Less, std::cmp::Ordering::Greater)
+        );
+    }
+
+    #[test]
+    fn test_list_apps_compare_usage_breaks_tie_on_last_used_date_descending() {
+        // Arrange
+        let newer = usage_entry("Newer", Some(3), Some("2026-12-27T12:34:56Z"));
+        let older = usage_entry("Older", Some(3), Some("2025-01-01T00:00:00Z"));
+
+        // Act
+        let ordered = super::super::list_apps::compare_usage(&newer, &older);
+
+        // Assert
+        assert_eq!(ordered, std::cmp::Ordering::Less);
+    }
+
+    #[test]
+    fn test_list_apps_compare_usage_dates_descending_when_use_count_absent() {
+        // Arrange
+        let newer = usage_entry("Newer", None, Some("2026-12-27T12:34:56Z"));
+        let older = usage_entry("Older", None, Some("2025-01-01T00:00:00Z"));
+
+        // Act
+        let ordered = super::super::list_apps::compare_usage(&newer, &older);
+
+        // Assert
+        assert_eq!(ordered, std::cmp::Ordering::Less);
+    }
+
+    #[test]
+    fn test_list_apps_compare_usage_orders_some_date_before_none() {
+        // Arrange
+        let dated = usage_entry("Dated", Some(3), Some("2025-01-01T00:00:00Z"));
+        let undated = usage_entry("Undated", Some(3), None);
+
+        // Act
+        let ordered = (
+            super::super::list_apps::compare_usage(&dated, &undated),
+            super::super::list_apps::compare_usage(&undated, &dated),
+        );
+
+        // Assert
+        assert_eq!(
+            ordered,
+            (std::cmp::Ordering::Less, std::cmp::Ordering::Greater)
+        );
+    }
+
+    #[test]
+    fn test_list_apps_compare_usage_orders_missing_metadata_after_present() {
+        // Arrange
+        let present = usage_entry("Present", None, Some("2025-01-01T00:00:00Z"));
+        let missing = usage_entry("Missing", None, None);
+
+        // Act
+        let ordered = (
+            super::super::list_apps::compare_usage(&present, &missing),
+            super::super::list_apps::compare_usage(&missing, &present),
+        );
+
+        // Assert
+        assert_eq!(
+            ordered,
+            (std::cmp::Ordering::Less, std::cmp::Ordering::Greater)
+        );
+    }
+
+    #[test]
+    fn test_list_apps_compare_usage_missing_metadata_both_returns_equal() {
+        // Arrange
+        let left = usage_entry("Left", None, None);
+        let right = usage_entry("Right", None, None);
+
+        // Act
+        let ordered = super::super::list_apps::compare_usage(&left, &right);
+
+        // Assert
+        assert_eq!(ordered, std::cmp::Ordering::Equal);
+    }
+
+    #[test]
+    fn test_list_apps_compare_usage_full_tie_returns_equal() {
+        // Arrange
+        let left = usage_entry("Left", Some(3), Some("2026-12-27T12:34:56Z"));
+        let right = usage_entry("Right", Some(3), Some("2026-12-27T12:34:56Z"));
+
+        // Act
+        let ordered = super::super::list_apps::compare_usage(&left, &right);
+
+        // Assert
+        assert_eq!(ordered, std::cmp::Ordering::Equal);
+    }
+
+    #[test]
+    fn test_list_apps_run_sort_by_usage_orders_usage_and_missing_last()
+    -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let ada = AppEntry::new("Ada", "com.example.ada", 0);
+        let bo = AppEntry::new("Bo", "com.example.bo", 0);
+        let cy = AppEntry::new("Cy", "com.example.cy", 0);
+        let mut apps = MockProcessAndWindows::new();
+        apps.expect_list_apps()
+            .with(mockall::predicate::eq(false))
+            .times(1)
+            .returning(move |_| Ok(vec![ada.clone(), bo.clone(), cy.clone()]));
+        apps.expect_app_usage()
+            .with(mockall::predicate::eq("com.example.ada"))
+            .times(1)
+            .returning(|_| {
+                Some(AppUsage {
+                    last_used_date: None,
+                    use_count: Some(2),
+                })
+            });
+        apps.expect_app_usage()
+            .with(mockall::predicate::eq("com.example.bo"))
+            .times(1)
+            .returning(|_| None);
+        apps.expect_app_usage()
+            .with(mockall::predicate::eq("com.example.cy"))
+            .times(1)
+            .returning(|_| {
+                Some(AppUsage {
+                    last_used_date: None,
+                    use_count: Some(5),
+                })
+            });
+        let args = super::super::list_apps::Args {
+            running_only: false,
+            include_usage: true,
+            sort_by_usage: true,
+        };
+
+        // Act
+        let result = super::super::list_apps::run(&apps, &args).into_value();
+
+        // Assert
+        assert_eq!(
+            result,
+            json!({
+                "ok": true,
+                "apps": [
+                    {
+                        "name": "Cy",
+                        "bundle_id": "com.example.cy",
+                        "pid": 0,
+                        "is_running": false,
+                        "use_count": 5,
+                    },
+                    {
+                        "name": "Ada",
+                        "bundle_id": "com.example.ada",
+                        "pid": 0,
+                        "is_running": false,
+                        "use_count": 2,
+                    },
+                    {
+                        "name": "Bo",
+                        "bundle_id": "com.example.bo",
+                        "pid": 0,
+                        "is_running": false,
+                    },
+                ],
+            })
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn test_list_apps_run_sort_by_usage_is_stable_on_full_tie()
+    -> Result<(), Box<dyn std::error::Error>> {
+        // Arrange
+        let bo = AppEntry::new("Bo", "com.example.bo", 0);
+        let ada = AppEntry::new("Ada", "com.example.ada", 0);
+        let mut apps = MockProcessAndWindows::new();
+        apps.expect_list_apps()
+            .with(mockall::predicate::eq(false))
+            .times(1)
+            .returning(move |_| Ok(vec![bo.clone(), ada.clone()]));
+        apps.expect_app_usage()
+            .with(mockall::predicate::eq("com.example.bo"))
+            .times(1)
+            .returning(|_| {
+                Some(AppUsage {
+                    last_used_date: Some("2026-12-27T12:34:56Z".to_owned()),
+                    use_count: Some(3),
+                })
+            });
+        apps.expect_app_usage()
+            .with(mockall::predicate::eq("com.example.ada"))
+            .times(1)
+            .returning(|_| {
+                Some(AppUsage {
+                    last_used_date: Some("2026-12-27T12:34:56Z".to_owned()),
+                    use_count: Some(3),
+                })
+            });
+        let args = super::super::list_apps::Args {
+            running_only: false,
+            include_usage: true,
+            sort_by_usage: true,
+        };
+
+        // Act
+        let result = super::super::list_apps::run(&apps, &args).into_value();
+
+        // Assert
+        assert_eq!(
+            result,
+            json!({
+                "ok": true,
+                "apps": [
+                    {
+                        "name": "Bo",
+                        "bundle_id": "com.example.bo",
+                        "pid": 0,
+                        "is_running": false,
+                        "last_used_date": "2026-12-27T12:34:56Z",
+                        "use_count": 3,
+                    },
+                    {
+                        "name": "Ada",
+                        "bundle_id": "com.example.ada",
+                        "pid": 0,
+                        "is_running": false,
+                        "last_used_date": "2026-12-27T12:34:56Z",
+                        "use_count": 3,
+                    },
+                ],
+            })
+        );
         Ok(())
     }
 

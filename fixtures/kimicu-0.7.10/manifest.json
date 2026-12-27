@@ -78,6 +78,14 @@
       "row": "ax12"
     },
     {
+      "path": "ax/bundle-frameworks.json",
+      "sha256": "8ec58fbd0037ae317ef5444d3487f8cd0da37a0280b7fa6c32de45298c6ab217",
+      "kind": "static",
+      "capture": "synthetic Contents/Frameworks entry lists authored for RT153; no runtime capture",
+      "asserts": "exact Contents/Frameworks entries Electron Framework.framework -> is_electron and Chromium Embedded Framework.framework -> has_cef; framework results stay authoritative when inspection is available (no marker OR-ing); missing bundle URL or unreadable listing falls back to label markers; mirrors AXTree.inspectBundleFrameworks 0x100036524 and MacCapture.AppFrameworks.inspect 0x10010bd90",
+      "row": "ax10"
+    },
+    {
       "path": "ax/scaling-4000.json",
       "sha256": "fac2add98b4bf63bb1c466ad21c25d7089838c7e989a6ae2a2163e861d8eb128",
       "kind": "static",

@@ -31,6 +31,7 @@ use cu_core::record::source::{EventSink, RecordingSource, SourceError};
 use cu_core::record::tap::{EventTapRecorder, RECORDED_EVENT_MASK, SyntheticEvent, TapEventType};
 
 use crate::ax::attrs::RawValue;
+use crate::ax::chromium::SystemBundleInfo;
 use crate::ax::live::LiveObservation;
 use crate::ffi::{AxElement, AxObserverGuard, RawCgWindowInfo, RecordingTap};
 
@@ -779,7 +780,10 @@ fn system_app_label(pid: i32) -> Option<AppLabel> {
 }
 
 fn system_capture_lines(pid: i32, window_id: Option<u32>) -> Vec<(usize, String)> {
-    let observation = LiveObservation::<AxElement>::system(Arc::new(system_app_label));
+    let observation = LiveObservation::<AxElement>::system(
+        Arc::new(system_app_label),
+        Arc::new(SystemBundleInfo),
+    );
     let request = CaptureRequest { pid, window_id };
     let Ok(snapshot) = observation.capture_snapshot(&request) else {
         return Vec::new();

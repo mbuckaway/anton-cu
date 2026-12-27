@@ -611,7 +611,7 @@ fn run_ax(context: AxRun<'_>) -> Result {
         }
     }
     let (attachments, screenshot_extras) = if args.mode == Mode::Full {
-        let (attachments, final_cap_hit, attached_extras) = screenshots_for(
+        match screenshots_for(
             capture,
             pid,
             args,
@@ -622,9 +622,13 @@ fn run_ax(context: AxRun<'_>) -> Result {
             started,
             captured_extras,
             cap_hit,
-        );
-        cap_hit = final_cap_hit;
-        (attachments, attached_extras)
+        ) {
+            Ok((attachments, final_cap_hit, attached_extras)) => {
+                cap_hit = final_cap_hit;
+                (attachments, attached_extras)
+            }
+            Err(result) => return *result,
+        }
     } else {
         (Vec::new(), captured_extras)
     };
@@ -712,9 +716,9 @@ fn screenshots_for(
     started: Duration,
     captured_extras: usize,
     cap_hit: bool,
-) -> (Vec<Attachment>, bool, usize) {
+) -> std::result::Result<(Vec<Attachment>, bool, usize), Box<Result>> {
     let Some(capture) = capture else {
-        return (Vec::new(), cap_hit, 0);
+        return Ok((Vec::new(), cap_hit, 0));
     };
     let detail = args.screenshot_detail.unwrap_or_default();
     let crop_to_rect = args.rect.as_ref().map(|rect| Bounds {
@@ -738,9 +742,12 @@ fn screenshots_for(
         maintain_window_capture: false,
         session_owner: None,
     };
-    if let Ok(result) = capture.capture(&primary_request) {
-        let data_base64 = encode_base64(&result.image_data);
-        attachments.extend(top_level(&data_base64, Some("screenshot")));
+    match capture.capture(&primary_request) {
+        Ok(result) => {
+            let data_base64 = encode_base64(&result.image_data);
+            attachments.extend(top_level(&data_base64, Some("screenshot")));
+        }
+        Err(error) => return Err(Box::new(Result::failure(error.to_string()))),
     }
     let mut attached_extras = 0_usize;
     let mut cap_hit = cap_hit;
@@ -765,21 +772,24 @@ fn screenshots_for(
                 maintain_window_capture: false,
                 session_owner: None,
             };
-            if let Ok(result) = capture.capture(&request) {
-                let data_base64 = encode_base64(&result.image_data);
-                let id = format!("screenshot:{window_id}");
-                attachments.extend(per_window(
-                    &data_base64,
-                    Some(&id),
-                    Some(i64::from(*window_id)),
-                    index,
-                    Some("screenshot"),
-                ));
-                attached_extras += 1;
+            match capture.capture(&request) {
+                Ok(result) => {
+                    let data_base64 = encode_base64(&result.image_data);
+                    let id = format!("screenshot:{window_id}");
+                    attachments.extend(per_window(
+                        &data_base64,
+                        Some(&id),
+                        Some(i64::from(*window_id)),
+                        index,
+                        Some("screenshot"),
+                    ));
+                    attached_extras += 1;
+                }
+                Err(error) => return Err(Box::new(Result::failure(error.to_string()))),
             }
         }
     }
-    (attachments, cap_hit, attached_extras)
+    Ok((attachments, cap_hit, attached_extras))
 }
 
 fn classify_and_prime(provider: &dyn ObservationProvider, pid: i32) -> AppClassification {
@@ -840,7 +850,7 @@ fn image_result(
     } else {
         Duration::ZERO
     };
-    let (attachments, _, _) = screenshots_for(
+    let (attachments, _, _) = match screenshots_for(
         capture,
         pid,
         args,
@@ -851,7 +861,10 @@ fn image_result(
         started,
         0,
         false,
-    );
+    ) {
+        Ok(outcome) => outcome,
+        Err(result) => return *result,
+    };
     Result {
         ok: true,
         pid,

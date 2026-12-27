@@ -30,7 +30,8 @@ use objc2_app_kit::NSWorkspace;
 
 use super::key_batch::FLAG_CMD;
 use super::post::KEY_FLAGS_NONE;
-use super::type_text::{KEYCODE_A, KEYCODE_DELETE, renderer_from_label, string_from_raw};
+use super::type_text::{KEYCODE_A, KEYCODE_DELETE, string_from_raw};
+use crate::ax::chromium::{BundleInfoSource, SystemBundleInfo};
 use crate::ctxmenu::SystemClock;
 use crate::ffi::{RawAxWindow, RawCgWindowInfo};
 
@@ -462,18 +463,22 @@ fn system_app_label(pid: i32) -> Option<AppLabel> {
         })
 }
 
-/// Classify one application label for `set_value` routing.
+/// Classify one application label and bundle for `set_value` routing.
 #[must_use]
-pub(crate) fn classify_set_value_app(label: Option<&AppLabel>) -> AppClassification {
-    crate::ax::chromium::classify_app_label(label)
+pub(crate) fn classify_set_value_app(
+    label: Option<&AppLabel>,
+    pid: i32,
+    source: &dyn BundleInfoSource,
+) -> AppClassification {
+    crate::ax::chromium::classify_app_pid(pid, label, source)
 }
 
 fn classify_app_pid(pid: i32) -> AppClassification {
-    classify_set_value_app(system_app_label(pid).as_ref())
+    classify_set_value_app(system_app_label(pid).as_ref(), pid, &SystemBundleInfo)
 }
 
 fn renderer_for_pid(pid: i32) -> bool {
-    renderer_from_label(system_app_label(pid).as_ref())
+    classify_app_pid(pid).needs_chromium_prime()
 }
 
 /// Dispatch a re-encoded `type_text` payload to the live type-text host.

@@ -4,7 +4,7 @@
 
 | Epic | Phase(s) | Milestone | Size | Owner role(s) | Status | Topic branch | Plan refs |
 |---|---|---|---|---|---|---|---|
-| `RE12` — Conformance closure | `0–5` (completion-plan Phases 0–5; `docs/PROJECTPLAN.md` §3, registered by `RT148`) | No milestone of its own; closes the residual open items and lands the live `tcc-integration` lane before `RE13` | L (24 tasks: `RT148`–`RT171`) | `main session` (Phase 0 de-risk, Phase 4 lane/PR coordination, PRs) and `owner` (host commands, grants, runner registration); writers: `tdd-swift-writer`, `tdd-rust-writer`, `tdd-typescript-writer`, `shell-code-writer`, `config-writer`, direct edit | **IN PROGRESS** — `RT148` registration artifact set on `topic/re12-plan-registration` (PR #37 open); `RT149` **DONE — merged via PR #36 (squash `86cb91e`, 2026-12-27, branch `topic/re12-shellkit-fake-server-race` deleted)**; `RT150`–`RT171` **PENDING** | `topic/re12-plan-registration` (registration, PR #37); `RT149`: merged via PR #36, branch `topic/re12-shellkit-fake-server-race` deleted | Approved completion plan dated 2026-12-27 (single source of truth); `docs/PROJECTPLAN.md` §1–§5, §7.3–§7.4 (RE12/RE13 rows added by `RT148`); `docs/ARCHITECTURE.md` §1.1 (`RD-34`–`RD-40`); `docs/CI-AND-RELEASE.md` §2.1, §3.1, §4.1, §4.3–§4.4, §5.1, §8–§9, §11; `docs/DESIGN.md` §6.5; `docs/PARITY.md`; `docs/ui/UI-GAP-REGISTER.md` §4; `docs/REVIEW-FINDINGS.md` |
+| `RE12` — Conformance closure | `0–5` (completion-plan Phases 0–5; `docs/PROJECTPLAN.md` §3, registered by `RT148`) | No milestone of its own; closes the residual open items and lands the live `tcc-integration` lane before `RE13` | L (24 tasks: `RT148`–`RT171`) | `main session` (Phase 0 de-risk, Phase 4 lane/PR coordination, PRs) and `owner` (host commands, grants, runner registration); writers: `tdd-swift-writer`, `tdd-rust-writer`, `tdd-typescript-writer`, `shell-code-writer`, `config-writer`, direct edit | **IN PROGRESS** — `RT148` **DONE — merged with PR #37** (registration artifact set on `topic/re12-plan-registration`); `RT149` **DONE — merged via PR #36 (squash `86cb91e`, 2026-12-27, branch `topic/re12-shellkit-fake-server-race` deleted)**; `RT150`, `RT151`, `RT152`, `RT153`, `RT154` **DONE — merged with PR #37**; `RT155`–`RT171` **PENDING** | `topic/re12-plan-registration` (registration, PR #37 — `RT148` and `RT150`–`RT154`); `RT149`: merged via PR #36, branch `topic/re12-shellkit-fake-server-race` deleted | Approved completion plan dated 2026-12-27 (single source of truth); `docs/PROJECTPLAN.md` §1–§5, §7.3–§7.4 (RE12/RE13 rows added by `RT148`); `docs/ARCHITECTURE.md` §1.1 (`RD-34`–`RD-42`); `docs/CI-AND-RELEASE.md` §2.1, §3.1, §4.1, §4.3–§4.4, §5.1, §8–§9, §11; `docs/DESIGN.md` §6.5; `docs/PARITY.md`; `docs/ui/UI-GAP-REGISTER.md` §4; `docs/REVIEW-FINDINGS.md` |
 
 **Shared defaults (restated in full; the executing agent applies these without reading the plan).**
 
@@ -39,9 +39,10 @@
   full: any HTTP server crate, any telemetry/analytics/event-upload crate, any crate that opens a
   TCP or UDP listener, any async runtime, and any crate that would resolve to a browser-bridge relay
   or a playback engine (`RD-7`, `RD-10`).
-- **Branch / PR / merge:** `topic/re12-*` branch per task group, cut from `main`; `RT148` on
-  `topic/re12-plan-registration` (PR #37 open); `RT149` DONE — merged via PR #36 (squash `86cb91e`,
-  2026-12-27, branch `topic/re12-shellkit-fake-server-race` deleted). One PR
+- **Branch / PR / merge:** `topic/re12-*` branch per task group, cut from `main`; `RT148` DONE —
+  merged with PR #37 (`topic/re12-plan-registration`); `RT149` DONE — merged via PR #36 (squash
+  `86cb91e`, 2026-12-27, branch `topic/re12-shellkit-fake-server-race` deleted); `RT150`–`RT154`
+  DONE — merged with PR #37. One PR
   per task (or a paired PR for `RT151`+`RT152`); squash-merge; delete the branch (local and remote);
   the required context is exactly `Gate success`; no commit to `main`.
 - **Deferral:** not allowed; `BLOCKING:` instead.
@@ -277,7 +278,7 @@ each decision.
 
 ### 3.3 Task detail (from the completion plan)
 
-**`RT148` — Register `RE12` and `RE13` in the plan document set [DOC] — PENDING.**
+**`RT148` — Register `RE12` and `RE13` in the plan document set [DOC] — DONE — merged with PR #37.**
 Extend `docs/PROJECTPLAN.md`: §1 status; §2.1 rows `RE12`/`RE13`; §2.2 deliverables and `Depends on`;
 §2.3 dated freeze-note addendum (RC-05 adds a control after the 1.0 UI lock; the lock commit stays
 `240b4ab`); §4 task breakdown `RT148`–`RT176`; §7.3 decisions (`Q9` → RESOLVED D-17/RD-8, `Q11` →
@@ -323,7 +324,7 @@ not reproduced in 350 later runs. Swift line coverage of the touched `HUD/Record
 `52124309141` was queued/in progress at the time of writing (not claimed green; record its
 conclusion when it completes).
 
-**`RT150` — Preview frame producer wiring [PORT] — PENDING.**
+**`RT150` — Preview frame producer wiring [PORT] — DONE — merged with PR #37.**
 Red tests first (functional, through the real `RecordingCoordinator` + real `PreviewStore` with the
 repo's `test-platform` `Capture` fake): session start -> `preview.get` returns `live` + a decodable
 JPEG frame; stop -> `unavailable`; limit expiry/shutdown/recovery clear the frame; a capture failure
@@ -337,30 +338,91 @@ coordinator -> store -> `preview.get` half is proven by the functional test abov
 disposition in `docs/DESIGN.md` §6.5. Update `docs/DESIGN.md` §6.5, `docs/ARCHITECTURE.md`,
 `docs/PARITY.md` notes, and the RE3/RE8 sheet addenda (the dropped RE3 -> RE8 hand-off).
 
-**`RT151` — `screenshots_for` `CaptureError` propagation [PORT] — PENDING.**
-Red tests first (functional): a primary capture failure and an extra-window failure each produce
-the typed outcome chosen from the source notes; no silent swallow; the 10 s cap and ≤ 3 extras stay
-unchanged. Then implement; mint `RD-35` + the matching `PARITY.md` shot rows (`:415,420`); update
-`crates/cu-core/src/tools/get_app_state.rs:741,768`.
+**`RT151` — `screenshots_for` `CaptureError` propagation [PORT] — DONE — merged with PR #37.**
+Red tests first (unit, `crates/cu-core/src/tools/get_app_state/tests.rs`): a primary capture failure
+and an extra-window failure each produce the typed outcome chosen from the source notes; no silent
+swallow; the 10 s cap and ≤ 3 extras stay unchanged. Implemented: `screenshots_for` returns
+`std::result::Result<(Vec<Attachment>, bool, usize), Box<Result>>`; both callers (`run_ax` Full mode
+and `image_result`) propagate `Err(result) => return *result` (also covering `get_window_state` via
+delegation); a primary or extra-window `CaptureError` returns `Result::failure(error.to_string())`
+(`ok:false`, defaults plus `error`), stopping at the first failing window and publishing no snapshot;
+`CaptureError` Display stays verbatim (`Message`/`Crop`) and `PermissionDenied` maps to
+`"screen recording permission denied"`; no `error_code`, `screenshot_error_code` or recovery is
+invented; `Mode::Ax` is unchanged. Minted `RD-35` and `PARITY.md` `D-38`; the `Shot/attachment`
+(`shot09`) row flips to `fixed` and the gate summary totals become 143 `match` · 34 `fixed`
+(177 rows). New tests: `test_get_app_state_screenshots_for_capture_seam_ok_and_error_paths`,
+`test_get_app_state_screenshots_for_message_error_uses_display_text`,
+`test_get_app_state_screenshots_for_crop_error_uses_display_text`,
+`test_get_app_state_screenshots_for_permission_denied_uses_display_text`,
+`test_get_app_state_full_mode_primary_capture_failure_returns_failure_without_publish`,
+`test_get_app_state_full_mode_extra_capture_failure_returns_failure_without_publish`,
+`test_get_app_state_image_mode_capture_failure_returns_failure`.
 
-**`RT152` — `list_apps` `include_usage`/`sort_by_usage` [PORT] — PENDING.**
-Red tests first (functional, seam-backed): omitted/`false` never reads usage metadata;
-`include_usage=true` adds `last_used_date`/`use_count` "when available"; `sort_by_usage=true` sorts
-`use_count` desc, then `last_used_date` desc, missing last, and requires `include_usage=true` —
-matching the live description (`descriptions.rs:13`) byte-for-byte. Implement the read-only
-Spotlight metadata path behind a `cu-macos` seam (mockall `#[automock]` for core tests); mint
-`RD-36`; update the `PARITY.md` `list_apps` row; if a source detail is unrecoverable, mint the
-divergence and correct the description instead.
+**`RT152` — `list_apps` `include_usage`/`sort_by_usage` [PORT] — DONE — merged with PR #37.**
+Red tests first (unit, seam-backed): omitted/`false` never reads usage metadata;
+`include_usage=true` adds `last_used_date`/`use_count` "when available" and omits absent keys;
+`sort_by_usage=true` sorts `use_count` descending, then `last_used_date` descending, missing
+metadata last, with a stable full tie; `sort_by_usage` without `include_usage` is a no-op with
+default order — matching the live description (`descriptions.rs:13`) byte-for-byte (unchanged).
+Implemented: `cu-core::platform::AppUsage` and the default `ProcessAndWindows::app_usage` seam
+(`None`); `AppEntry` gains `last_used_date`/`use_count` (`skip_serializing_if = "Option::is_none"`,
+old four-key payload unchanged) plus `with_usage`; `list_apps::run` stamps usage only when
+`include_usage` and sorts with the stable `compare_usage` comparator only when
+`include_usage && sort_by_usage`; `cu-macos` reads Spotlight `kMDItemLastUsedDate`/`kMDItemUseCount`
+synchronously through `NSMetadataItem` behind the injectable `UsageMetadataSource` trait, resolves
+the bundle path from a running app `bundleURL` or the installed roots, and formats
+`last_used_date` as ISO 8601 UTC seconds (`2026-12-27T12:34:56Z`). Minted `RD-36` (0.7.10 symbol
+citations, unrecovered source date format, no-op `sort_by_usage` without `include_usage`, read-only
+Spotlight fallback omits keys) and updated the `PARITY.md` `list_apps` row. New tests:
+`test_list_apps_run_omitted_usage_never_reads_usage`,
+`test_list_apps_run_include_usage_false_never_reads_usage`,
+`test_list_apps_run_sort_by_usage_without_include_usage_is_noop`,
+`test_list_apps_run_include_usage_stamps_last_used_date_and_use_count`,
+`test_list_apps_run_include_usage_missing_metadata_omits_keys`,
+`test_list_apps_run_include_usage_stamps_only_present_field`,
+`test_list_apps_run_include_usage_queries_each_entry`,
+`test_list_apps_compare_usage_orders_use_count_descending`,
+`test_list_apps_compare_usage_orders_some_use_count_before_none`,
+`test_list_apps_compare_usage_breaks_tie_on_last_used_date_descending`,
+`test_list_apps_compare_usage_dates_descending_when_use_count_absent`,
+`test_list_apps_compare_usage_orders_some_date_before_none`,
+`test_list_apps_compare_usage_orders_missing_metadata_after_present`,
+`test_list_apps_compare_usage_missing_metadata_both_returns_equal`,
+`test_list_apps_compare_usage_full_tie_returns_equal`,
+`test_list_apps_run_sort_by_usage_orders_usage_and_missing_last`,
+`test_list_apps_run_sort_by_usage_is_stable_on_full_tie`;
+platform tests `test_platform_app_usage_default_returns_none`,
+`test_platform_app_entry_new_leaves_usage_none`,
+`test_platform_app_entry_with_usage_serializes_six_keys`,
+`test_platform_app_entry_with_usage_omits_absent_keys`,
+`test_platform_app_entry_deserializes_old_payload_without_usage`,
+`test_platform_app_usage_mock_returns_configured_usage`; macOS seam tests
+`test_apps_mac_apps_app_usage_delegates_to_usage_source`,
+`test_apps_mac_apps_app_usage_returns_none_when_source_returns_none`,
+`test_apps_spotlight_usage_metadata_returns_none_for_missing_bundle`,
+`test_apps_spotlight_usage_metadata_returns_none_for_unindexed_bundle`,
+`test_apps_format_last_used_date_returns_iso8601_utc_seconds`,
+`test_apps_usage_from_parts_returns_none_when_both_absent`,
+`test_apps_usage_from_parts_maps_both_fields`,
+`test_apps_usage_from_parts_maps_a_single_field`,
+`test_apps_installed_bundle_path_finds_matching_bundle`,
+`test_apps_installed_bundle_path_returns_none_for_missing_bundle`,
+`test_apps_installed_bundle_path_skips_missing_root`,
+`test_apps_installed_bundle_path_skips_non_app_child`,
+`test_apps_running_bundle_path_from_returns_matching_path`,
+`test_apps_running_bundle_path_from_skips_match_without_path`,
+`test_apps_running_bundle_path_from_returns_none_for_missing_bundle`.
 
-**`RT153` — AX framework inspection [PORT] — PENDING.**
+**`RT153` — AX framework inspection [PORT] — DONE — merged with PR #37.**
 Red tests first (functional, seam-backed fixtures): Electron/CEF classification comes from
 inspecting the app bundle's `Contents/Frameworks` (an injectable host seam) rather than
 bundle-id/display-name markers; existing `is_electron`/`has_cef`/`has_chromium_input_surface`
 results unchanged for the fixture apps. Implement in `crates/cu-macos/src/ax/chromium.rs`, remove
 the "Target heuristic OPEN" comments, mint `RD-37`, update `PARITY.md:381-383`. If
 `describe_node`'s exact format is unrecoverable, mint its RD and keep the documented heuristic.
+**Landed:** `inspect_bundle_frameworks` and the `BundleInfoSource` host seam in `crates/cu-macos/src/ax/chromium.rs`, wired through `classify_app_pid` into `LiveObservation`, `input/set_value`, `input/type_text` and `input/scroll`; fixture `fixtures/kimicu-0.7.10/ax/bundle-frameworks.json` (manifest row `ax10`, tests `-P functional: ax::ax10_bundle_frameworks` and the `ax::chromium::tests` unit set); **RD-37** minted and **RD-42** mints the frozen `describe_node` heuristic; `PARITY.md:381-383` updated.
 
-**`RT154` — Documented-limitations disposition sweep [PORT] — PENDING.**
+**`RT154` — Documented-limitations disposition sweep [PORT] — DONE — merged with PR #37.**
 Each item is either a red test + implementation, or an RD with a rationale — never invented bytes:
 clipboard non-text refusal + pending clipboard restore (`DESIGN.md:349`) -> implement or `RD-38`;
 `U-25` prior-snapshot/index usability -> run the live probe on the granted host, record the result,
@@ -369,6 +431,8 @@ close or RD (`PARITY.md:393,731`); preview route 07 stack limit / first-frame / 
 `RD-40` accepted public-API constraint (`DESIGN.md:448,787`); `U-29`/`U-32` fixture caveats ->
 re-capture with the missing evidence where the host allows, else confirm the caveat; confirm
 `RD-29`…`RD-33` remain frozen (no change).
+**Landed:** clipboard non-text refusal and pending shutdown restore wired through the `cu-service`
+lifecycle `ClipboardRestoreHook`, frozen under **RD-38 / D-39** (`crates/cu-macos/src/input/paste_deliver.rs`, `crates/cu-service/src/lifecycle.rs`, `crates/cu-service/src/main.rs`; `paste_deliver::tests` and `lifecycle::tests`); preview route 07 1 Hz refresh implemented in the shell (`Preview/PreviewRefresh.swift`, `PreviewWindow.swift`) with the stack/refresh/no-timeout targets frozen under **RD-39** (`PreviewRefreshLoopTests`, `PreviewRefreshRetryTests`, `PreviewRouteTests`, `PreviewLifecycleReviewTests`); **RD-40** mints the `permissions.guide` grant-scope acceptance (public probes return Boolean only; no scope field/probe API/admin op; `privacy_and_security_root` fallback); `U-25` prior-snapshot/index usability stays `null`/unresolved with the 2026-12-27 host state and owner-run prerequisite recorded in `docs/spikes/17-observation-plane.md` and `PARITY.md:393,735` (no value guessed; proven skip/no-publish contract unchanged); `U-29`/`U-32` fixture caveats confirmed 2026-12-27 in `PARITY.md:435,445` and `docs/spikes/06-input-injection.md` (owner-run re-capture prerequisite recorded); `RD-29`–`RD-33` confirmed frozen unchanged; `docs/ARCHITECTURE.md` §1.1, `docs/DESIGN.md`, `docs/PARITY.md` and `docs/runbooks/permissions-and-tcc.md` §1a updated.
 
 **`RT155` — `tcc-integration` job in `.github/workflows/ci.yml` [INFRA] — PENDING.**
 `config-writer` edits the workflow; direct edit records `RD-34` in `ARCHITECTURE.md` + the reviewer
@@ -747,9 +811,10 @@ last once the measured results exist.
 
 ## 9 PR & merge
 
-- **Branches:** `topic/re12-plan-registration` (`RT148`, PR #37 open);
-  `topic/re12-shellkit-fake-server-race` (`RT149`, PR #36, merged as squash `86cb91e` 2026-12-27,
-  branch deleted); further `topic/re12-*` branches per task group, cut from `origin/main`.
+- **Branches:** `topic/re12-plan-registration` (`RT148` and `RT150`–`RT154`, DONE — merged with
+  PR #37); `topic/re12-shellkit-fake-server-race` (`RT149`, PR #36, merged as squash `86cb91e`
+  2026-12-27, branch deleted); further `topic/re12-*` branches per task group, cut from
+  `origin/main`.
 - **One PR per task** (or a paired PR for `RT151`+`RT152`), except `RT148`'s registration PR which
   carries the four plan files and the decision records. `RT155` and each Phase 4 task land on their
   own PRs or the lane PR named in the PR body; no PR mixes a version bump (none in `RE12`).
@@ -847,10 +912,10 @@ last once the measured results exist.
    `ui-registry`, `gate` only (`RD-41`; no `continue-on-error` anywhere), no CJK, no telemetry, no
    version bump in `RE12`, no re-tag).
 
-**Status at 2026-12-27: IN PROGRESS.** `RT148` registration artifact set on
-`topic/re12-plan-registration` (PR #37 open); `RT149` is DONE — merged via PR #36 (squash
-`86cb91e`, 2026-12-27, branch `topic/re12-shellkit-fake-server-race` deleted); `RT150`–`RT171` are
-PENDING. `main` at `240b4ab` was red from post-merge CI run `52055812800`; the failed run is
+**Status at 2026-12-27: IN PROGRESS.** `RT148` registration artifact set and `RT150`–`RT154` are
+DONE — merged with PR #37 (`topic/re12-plan-registration`); `RT149` is DONE — merged via PR #36
+(squash `86cb91e`, 2026-12-27, branch `topic/re12-shellkit-fake-server-race` deleted);
+`RT155`–`RT171` are PENDING. `main` at `240b4ab` was red from post-merge CI run `52055812800`; the failed run is
 superseded by `86cb91e`, and the post-merge `main` CI run `52124309141` was queued/in progress at
 the time of writing (record its conclusion when it completes). The
 host-readiness blocker (`~/traillens-signing/.work/build.keychain-db` locked) gates Phase 4's live

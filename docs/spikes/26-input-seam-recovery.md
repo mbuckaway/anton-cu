@@ -456,6 +456,20 @@ the single UTI literal and symbol names, or claim a `match` row while withholdin
 4. `AXWebArea` ancestor depth 64 and `kAXErrorNoValue` −25212 stay pinned; the U-32 success message/
    backend/fields stay exact and clipboard restoration on write/post failure still passes.
 
+### Addendum (2026-12-27, RE12 `RT154`)
+
+The clipboard gaps from §3 are frozen as **RD-38 / D-39** and the feasible pending-restore path is
+now implemented: `crates/cu-macos/src/input/paste_deliver.rs` exposes
+`restore_pending_clipboard_with` (core over `&mut PendingClipboardRestoration` with injected
+generation and restore callbacks) and `restore_pending_clipboard_on_shutdown` (locks the pending
+registry, reads `ffi::clipboard_generation()`, restores each entry only when the generation is
+unchanged and skips a changed board); `crates/cu-service/src/lifecycle.rs` adds
+`ClipboardRestoreHook` (registered in `crates/cu-service/src/main.rs`), whose `on_shutdown` calls
+it before the runtime socket is removed. Non-text full-pasteboard preservation/restore remains a
+frozen target-only safety divergence: `pasteboard_is_plain_text_only` refuses a non-text board
+with typed `PlatformError::Unavailable` before any write. `inheritedPrevious` chain-inheritance is
+not implemented and is recorded as frozen unimplemented in RD-38.
+
 ---
 
 ## 5. U-53 — `drag_paths` `system_deliver_stroke`

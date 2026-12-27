@@ -53,6 +53,17 @@ module is in scope.
 **Addendum block.** None. No task was added, split or letter-suffixed: the epic is exactly
 RT29–RT34, and no existing id is renumbered.
 
+**Addendum (RE12 RT150, 2026-12-27).** The dropped RE3 to RE8 hand-off recorded under Documented
+limitations — the RT34 preview store's fake-session seam with binding to the real producer left
+to RE8 — is closed. The `RecordingCoordinator` now feeds the shared `PreviewStore`: it marks the
+session live at start, captures one display frame immediately and at 1 Hz while live through the
+platform `Capture` seam, stores only JPEG frames up to `PREVIEW_MAX_FRAME_BYTES` (6,290,688 bytes,
+so the base64 reply stays under the 8 MiB body cap), and clears the session on stop, discard,
+limit expiry, shutdown finalise and startup recovery. `preview.get` never captures. The
+coordinator-to-store-to-`preview.get` half is proven by `rec19_preview_frame_producer`;
+`rt34_preview_frame_store` stays green; the capture half is the production ScreenCaptureKit path
+proven live by `scripts/capture-conformance.sh` in the lane.
+
 ## 2 Prerequisites & entry criteria
 
 ### 2.1 UI contract references
@@ -793,13 +804,18 @@ body).**
 
 - **Live masked-auth-dialog proof.** Owned by RE7 `tcc-integration` (`RT71`); live auth-dialog and
   TCC proof cannot run in CI, and `shot06_auth_dialog_masking` remains the TCC-free seam proof.
-- **Preview frame producer.** The RT34 fake-session seam remains; binding it to the real producer
-  is owned by RE8.
+- **Preview frame producer — CLOSED by RE12 RT150 (2026-12-27).** The RT34 fake-session seam is
+  now fed by the real `RecordingCoordinator` producer (start capture, 1 Hz while live, bounded
+  JPEG cap, clear on every stop path); `rec19_preview_frame_producer` covers the coordinator to
+  store to `preview.get` chain and `rt34_preview_frame_store` stays green. See the RT150 addendum.
 - **`get_window_state` screenshot attachment wiring.** The handler wiring test
   `test_handlers_get_window_state_attaches_screenshot_through_capture_seam` now exists in
   `crates/cu-service/src/handlers/tests.rs`.
 - **`screenshots_for` `CaptureError` swallowing.** Documented RE3-follow-up limitation; a
   behaviour change needs a source decision.
+  **Superseded 2026-12-27 by RE12 `RT151` (RD-35 / D-38):** `screenshots_for` now returns
+  `Result::failure(error.to_string())` for a primary or extra-window `CaptureError` instead of
+  swallowing it; the 10 s cap and ≤ 3 extras stay unchanged.
 - **RT29–RT31 fixture-gated tests and Shot/query claim.** The gate tests are hardened in the
   remediation; the Shot/query `ShareableContentCache` claim is a documented RE10 parity-audit
   limitation.

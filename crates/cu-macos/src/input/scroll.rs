@@ -23,7 +23,7 @@ use cu_core::platform::PlatformError;
 use cu_core::result::OkResult;
 use objc2_app_kit::NSWorkspace;
 
-use crate::ax::chromium::classify_app_label;
+use crate::ax::chromium::{SystemBundleInfo, classify_app_pid};
 use crate::ffi::{AxElement, RawAxWindow, RawCgWindowInfo};
 use crate::input::type_text::string_from_raw;
 
@@ -548,7 +548,7 @@ fn system_has_cef(pid: i32) -> bool {
                 .map(|value| value.to_string()),
             name: application.localizedName().map(|value| value.to_string()),
         });
-    classify_app_label(label.as_ref()).has_cef
+    classify_app_pid(pid, label.as_ref(), &SystemBundleInfo).has_cef
 }
 
 fn system_covering_window(

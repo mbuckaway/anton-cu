@@ -16,7 +16,7 @@ Single-writer artifact. One sheet per epic; each sheet is paired 1:1 with its ex
 | 9 | [RE9-distribution-update.md](RE9-distribution-update.md) | RE9 Distribution & update | 9 | M9 | DONE — PR #31 (squash 68391f9) | `main` (branch deleted) |
 | 10 | [RE10-parity-hardening.md](RE10-parity-hardening.md) | RE10 Parity closure & 1.0 | 10 | M10 | DONE — merged via PR #33 (squash e6e56aa; branch deleted) (144 match · 33 fixed · 0 mismatch · 0 unverified; 57 fixtures; 4,769 Rust tests; 92.11% lines / 90.58% branches; Swift 28 app / 236 ShellKit) | `main` (branch deleted) |
 | 11 | [RE11-ui-contract-conformance.md](RE11-ui-contract-conformance.md) | RE11 UI contract conformance | 6–10 (continuous) | M10 | DONE — PR #35 (squash; branch deleted) | `main` (branch deleted) |
-| 12 | [RE12-conformance-closure.md](RE12-conformance-closure.md) | RE12 Conformance closure | 0–10 (completion plan Phases 0–5) | M10 | IN PROGRESS — `RT148` plan registration on `topic/re12-plan-registration` (PR #37 open); `RT149` DONE — merged via PR #36 (squash `86cb91e`, 2026-12-27, branch `topic/re12-shellkit-fake-server-race` deleted) | `topic/re12-plan-registration` (PR #37); `topic/re12-shellkit-fake-server-race` (merged via PR #36, branch deleted) |
+| 12 | [RE12-conformance-closure.md](RE12-conformance-closure.md) | RE12 Conformance closure | 0–10 (completion plan Phases 0–5) | M10 | IN PROGRESS — `RT148` plan registration and `RT150`–`RT154` DONE — merged with PR #37 (`topic/re12-plan-registration`); `RT149` DONE — merged via PR #36 (squash `86cb91e`, 2026-12-27, branch `topic/re12-shellkit-fake-server-race` deleted); `RT155`–`RT171` PENDING | `topic/re12-plan-registration` (PR #37, `RT148` and `RT150`–`RT154`); `topic/re12-shellkit-fake-server-race` (merged via PR #36, branch deleted) |
 | 13 | [RE13-release-0-9-0-1-0-0.md](RE13-release-0-9-0-1-0-0.md) | RE13 0.9.0 → 1.0.0 releases | 9–10 (completion plan Phases 6–7) | M10 | PENDING — after RE12 | — |
 
 ## ID namespace (frozen)
@@ -48,7 +48,7 @@ Dependencies are defined once in `docs/PROJECTPLAN.md` §2.2.
 | RE9 | `RE7`, `RE8` | DONE — PR #31 (squash 68391f9) | `main` (branch deleted) |
 | RE10 | `RE1`–`RE9` | DONE — merged via PR #33 (squash e6e56aa; branch deleted) (144 match · 33 fixed · 0 mismatch · 0 unverified; 57 fixtures; 4,769 Rust tests; 92.11% lines / 90.58% branches; Swift 28 app / 236 ShellKit) | `main` (branch deleted) |
 | RE11 | `RE6`, `RE10` | DONE — PR #35 (squash; branch deleted) | `main` (branch deleted) |
-| RE12 | `RE1`–`RE11` | IN PROGRESS — `RT148` plan registration on `topic/re12-plan-registration` (PR #37 open); `RT149` DONE — merged via PR #36 (squash `86cb91e`, 2026-12-27, branch `topic/re12-shellkit-fake-server-race` deleted) ([PR #36](https://github.com/mbuckaway/anton-cu/pull/36)) | `topic/re12-plan-registration` (PR #37); `topic/re12-shellkit-fake-server-race` merged via PR #36 (branch deleted) |
+| RE12 | `RE1`–`RE11` | IN PROGRESS — `RT148` plan registration and `RT150`–`RT154` DONE — merged with PR #37 (`topic/re12-plan-registration`); `RT149` DONE — merged via PR #36 (squash `86cb91e`, 2026-12-27, branch `topic/re12-shellkit-fake-server-race` deleted) ([PR #36](https://github.com/mbuckaway/anton-cu/pull/36)); `RT155`–`RT171` PENDING | `topic/re12-plan-registration` (PR #37, `RT148` and `RT150`–`RT154`); `topic/re12-shellkit-fake-server-race` merged via PR #36 (branch deleted) |
 | RE13 | `RE12` | PENDING — after RE12 | — |
 
 Remediation 2026-12-18: [PR #23](https://github.com/mbuckaway/anton-cu/pull/23) merged (`8d8780e`, squash)
@@ -249,8 +249,8 @@ on `topic/re12-plan-registration` (PR #37 open); `RT149` (ShellKit fake-server r
 flake) was awaiting merge in [PR #36](https://github.com/mbuckaway/anton-cu/pull/36) on
 `topic/re12-shellkit-fake-server-race`; superseded later on 2026-12-27: `RT149` is DONE — merged via
 PR #36 (squash `86cb91e`, 2026-12-27, branch `topic/re12-shellkit-fake-server-race` deleted;
-post-merge `main` CI run `52124309141` green). RE12 is **IN PROGRESS** (`RT148` is this PR, PR #37
-open; `RT150`–`RT171` pending) and RE13 is **PENDING** (needs RE12). On 2026-12-27 the CI trim
+post-merge `main` CI run `52124309141` green). RE12 is **IN PROGRESS** (`RT148` and `RT150`–`RT154`
+DONE — merged with PR #37; `RT155`–`RT171` pending) and RE13 is **PENDING** (needs RE12). On 2026-12-27 the CI trim
 (RD-41) rides in PR #37: the `cargo doc` step is removed from `lint` and the optional `core-linux`
 job is removed, so `ci.yml` jobs are `lint`, `test`, `swift`, `ui-registry`, `gate` only (no
 docs/rustdoc step, no `core-linux` job) and the required check remains exactly `Gate success`; the

@@ -5,6 +5,12 @@ import Foundation
 @testable import ShellKit
 import Testing
 
+/// Never ticks: the refresh loop exits at once, so these tests keep their exact request counts
+/// without depending on wall-clock time.
+private func frozenRefreshSleep(_: Duration) async throws {
+    throw CancellationError()
+}
+
 @MainActor
 @Suite(.serialized) struct PreviewRouteTests {
     private func makeServer(_ environment: TestEnvironment, replies: [FakeAdminReply]) throws -> FakeRuntimeServer {
@@ -23,7 +29,7 @@ import Testing
             .ok(#"{"ok":true,"state":"live","frame_base64":"aGVsbG8="}"#),
         ])
         defer { server.stop() }
-        let model = PreviewModel(client: environment.client())
+        let model = PreviewModel(client: environment.client(), refreshSleep: frozenRefreshSleep)
 
         let registry = try RegistryFixture.load()
         let screen = try #require(registry.screens.first { $0.route == "07-operation-preview" })
@@ -68,7 +74,7 @@ import Testing
         let live = #"{"ok":true,"state":"live","frame_base64":"aGVsbG8="}"#
         let server = try makeServer(environment, replies: [.ok(live), .ok(replyJSON)])
         defer { server.stop() }
-        let model = PreviewModel(client: environment.client())
+        let model = PreviewModel(client: environment.client(), refreshSleep: frozenRefreshSleep)
         await model.panelDidOpen()
         #expect(model.frameData != nil)
 
@@ -81,13 +87,31 @@ import Testing
         #expect(model.controls.first { $0.testID == "preview-retry" }?.isVisible == (expected == .unavailable))
     }
 
+    @Test("a missing or unknown state renders unavailable", arguments: [
+        #"{"ok":true}"#,
+        #"{"ok":true,"state":"bogus"}"#,
+    ])
+    func unknownStateRendersUnavailable(replyJSON: String) async throws {
+        let environment = try TestEnvironment()
+        defer { environment.cleanup() }
+        let server = try makeServer(environment, replies: [.ok(replyJSON)])
+        defer { server.stop() }
+        let model = PreviewModel(client: environment.client(), refreshSleep: frozenRefreshSleep)
+
+        await model.panelDidOpen()
+
+        #expect(model.state == .unavailable)
+        #expect(model.frameData == nil)
+        #expect(model.controls.first { $0.testID == "preview-retry" }?.isVisible == true)
+    }
+
     @Test("retry issues exactly one preview.get and does not poll")
     func retryIssuesOneRequest() async throws {
         let environment = try TestEnvironment()
         defer { environment.cleanup() }
         let server = try makeServer(environment, replies: [.ok(#"{"ok":true,"state":"unavailable"}"#)])
         defer { server.stop() }
-        let model = PreviewModel(client: environment.client())
+        let model = PreviewModel(client: environment.client(), refreshSleep: frozenRefreshSleep)
         await model.panelDidOpen()
         #expect(server.adminRequestCount(op: "preview.get") == 1)
 
@@ -106,7 +130,7 @@ import Testing
             .ok(#"{"ok":true,"state":"live","frame_base64":"cGF1c2Vk"}"#),
         ])
         defer { server.stop() }
-        let model = PreviewModel(client: environment.client())
+        let model = PreviewModel(client: environment.client(), refreshSleep: frozenRefreshSleep)
         await model.panelDidOpen()
         #expect(model.state == .waiting)
 
@@ -130,5 +154,27 @@ import Testing
         for token in ["Timer", "Task.sleep", "UserDefaults", "FileManager", "write(to:"] {
             #expect(!source.contains(token))
         }
+        let previewSources = RepoPaths.swiftFiles(under: "apps/AntonCU/Packages/ShellKit/Sources/ShellKit/Preview")
+        #expect(previewSources.contains { $0.lastPathComponent == "PreviewRefresh.swift" })
+        for file in previewSources {
+            let text = try String(contentsOf: file, encoding: .utf8)
+            for token in ["UserDefaults", "FileManager", "write(to:"] {
+                #expect(!text.contains(token))
+            }
+        }
+    }
+
+    @Test("the default refresh sleep seam lives in PreviewRefresh.swift, not PreviewWindow.swift")
+    func refreshSleepIsolatedInItsOwnFile() throws {
+        let window = try RepoPaths.text(
+            at: "apps/AntonCU/Packages/ShellKit/Sources/ShellKit/Preview/PreviewWindow.swift"
+        )
+        let refresh = try RepoPaths.text(
+            at: "apps/AntonCU/Packages/ShellKit/Sources/ShellKit/Preview/PreviewRefresh.swift"
+        )
+        #expect(window.contains("defaultRefreshSleep"))
+        #expect(!window.contains("Task.sleep"))
+        #expect(refresh.contains("func defaultRefreshSleep"))
+        #expect(refresh.contains("Task.sleep(for: interval)"))
     }
 }

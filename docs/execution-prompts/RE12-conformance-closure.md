@@ -22,9 +22,10 @@ This prompt and `docs/epic-task-sheets/RE12-conformance-closure.md` are a 1:1 pa
 tasks `RT148`–`RT171`, same phase/owner/exit mapping, same gate. If they ever differ, the sheet is
 the authority for scope and this prompt for execution order.
 
-**Status (2026-12-27): IN PROGRESS.** `RT148` registration artifact set on
-`topic/re12-plan-registration` (PR #37 open); `RT149` **DONE — merged via PR #36 (squash `86cb91e`,
-2026-12-27, branch `topic/re12-shellkit-fake-server-race` deleted)**; `RT150`–`RT171` **PENDING**.
+**Status (2026-12-27): IN PROGRESS.** `RT148` registration artifact set and `RT150`–`RT154` are
+**DONE — merged with PR #37** (`topic/re12-plan-registration`); `RT149` **DONE — merged via PR #36
+(squash `86cb91e`, 2026-12-27, branch `topic/re12-shellkit-fake-server-race` deleted)**;
+`RT155`–`RT171` **PENDING**.
 `main` at `240b4ab` was red from post-merge CI run `52055812800`; `RT149` landed as `86cb91e` and its
 post-merge `main` CI run `52124309141` was queued at the time of writing (record its conclusion when
 it completes; do not claim it is green); PR #35 merged as `240b4ab` with its own run `52054322360`.
@@ -154,7 +155,8 @@ docs (explicit-URL tap form only; drop the three-part shorthand claim).
    tick scheduler into `HUD/RecordingHudModel.swift` `startDisplayTimer` (2.2); PR #36 passed the
    gates, `Gate success`, squash-merged, and the branch was deleted (2.3); post-merge `main` CI
    run `52124309141` was queued at the time of writing — record its conclusion when it completes.
-4. **Phase 3 — `RT150`–`RT154`** (`tdd-rust-writer`; `mockall` `#[automock]` doubles):
+4. **Phase 3 — `RT150`–`RT154`** (`tdd-rust-writer`; `mockall` `#[automock]` doubles) — DONE,
+   merged with PR #37 (`topic/re12-plan-registration`):
    `RT150` preview frame producer wiring (functional through real `RecordingCoordinator` +
    `PreviewStore` + `test-platform` `Capture` fake; the two-halves disposition in `DESIGN.md`
    §6.5; RE3/RE8 sheet addenda); `RT151` `screenshots_for` `CaptureError` propagation (`RD-35`,
@@ -217,8 +219,9 @@ stale-fact list that starts it; (d) the owner/writer and the PR boundary; (e) th
 its evidence; (g) the gate commands from the Validation gate. Do not write code or docs before the
 plan is recorded.
 
-- **Branch:** `topic/re12-*` per task group, cut from `origin/main`; `RT148` on
-  `topic/re12-plan-registration` (PR #37 open); `RT149` DONE — merged via PR #36 (squash `86cb91e`,
+- **Branch:** `topic/re12-*` per task group, cut from `origin/main`; `RT148` DONE — merged with
+  PR #37 (`topic/re12-plan-registration`); `RT150`–`RT154` DONE — merged with PR #37; `RT149` DONE —
+  merged via PR #36 (squash `86cb91e`,
   2026-12-27, branch `topic/re12-shellkit-fake-server-race` deleted).
   Never commit to `main`; squash-merge and delete the branch after the PR. No version bump in any
   `RE12` PR: `Cargo.toml:13` stays `0.1.0` until `RE13` `RT172`.
@@ -393,8 +396,8 @@ All commands in this section must exit 0.
 - `RT148`–`RT171` are all done, each through its named writer/owner, each merged with `Gate success`;
   `RT149` (DONE — merged via PR #36, squash `86cb91e`, 2026-12-27, branch
   `topic/re12-shellkit-fake-server-race` deleted) supersedes the red run `52055812800` once the
-  post-merge `main` run `52124309141` (queued at the time of writing) is recorded green; `RT148`
-  (PR #37 open) / `RT149` status lines reflect the sheet.
+  post-merge `main` run `52124309141` (queued at the time of writing) is recorded green; `RT148` and
+  `RT150`–`RT154` (DONE — merged with PR #37) / `RT149` status lines reflect the sheet.
 - `preview.get` serves a live decodable frame (functional test green); `screenshots_for` propagates
   typed capture errors (`RD-35` + rows); `list_apps` honours both flags as its description states
   (`RD-36`); AX classification is framework-based (`RD-37`); every `RT154` item implemented or
@@ -420,10 +423,10 @@ All commands in this section must exit 0.
 
 Hand back:
 
-1. The branches and PR links for each task group (`topic/re12-plan-registration` for `RT148`
-   (PR #37 open); PR #36 for `RT149` — merged, squash `86cb91e`, branch
+1. The branches and PR links for each task group (`topic/re12-plan-registration` for `RT148` and
+   `RT150`–`RT154` (DONE — merged with PR #37); PR #36 for `RT149` — merged, squash `86cb91e`, branch
    `topic/re12-shellkit-fake-server-race` deleted; the `topic/re12-*` PRs for
-   `RT150`–`RT171`), with each PR body carrying its task checklist (`RTnn`), the red test or live
+   `RT155`–`RT171`), with each PR body carrying its task checklist (`RTnn`), the red test or live
    proof, the gates run, the `Gate success` run URL, the `RD-34`–`RD-40` references and every
    `OPEN:`/`BLOCKING:` decision with evidence.
 2. The pinned toolchain, stated once: Rust `1.100.0` (edition 2024), MSRV `1.85`, nightly

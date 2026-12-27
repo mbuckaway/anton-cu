@@ -13,10 +13,13 @@ use std::time::Duration;
 use cu_core::input::pending_writes::PendingEditorWrites;
 use cu_core::observation::snapshot::AxSnapshot;
 use cu_core::platform::{
-    AppClassification, AppEntry, AppId, AppLabel, CaptureRequest, MockObservationProvider,
-    NodeAttrs, NodeRef, ObservationProvider, PermissionStatus, Permissions, PlatformError,
-    PlatformWindow, ProcessAndWindows, SupplementalWindow, WindowBounds,
+    AppClassification, AppEntry, AppId, AppLabel, AppUsage, CaptureRequest,
+    MockObservationProvider, NodeAttrs, NodeRef, ObservationProvider, PermissionStatus,
+    Permissions, PlatformError, PlatformWindow, ProcessAndWindows, SupplementalWindow,
+    WindowBounds,
 };
+
+use objc2_foundation::NSDate;
 
 use crate::ffi::{RawAxWindow, RawCgWindowInfo};
 use crate::input::secondary_action::MacSecondaryActionHost;
@@ -63,10 +66,12 @@ impl Drop for TempHome {
 use mockall::predicate::eq;
 
 use super::{
-    LaunchDateSource, LaunchSeams, MacApps, MockLaunchDateSource, ProbeSeam, RunningAppView,
-    WorkspaceOps, activate_application_with, app_label_for, frontmost_pid_from, installed_apps_in,
-    is_app_bundle, is_targetable, launch_app_with, list_apps_with, merge_apps, running_app_ids,
-    running_apps_from, running_entry, scan_roots,
+    LaunchDateSource, LaunchSeams, MacApps, MockLaunchDateSource, MockUsageMetadataSource,
+    ProbeSeam, RunningAppView, SpotlightUsageMetadata, UsageMetadataSource, WorkspaceOps,
+    activate_application_with, app_label_for, format_last_used_date, frontmost_pid_from,
+    installed_apps_in, installed_bundle_path, is_app_bundle, is_targetable, launch_app_with,
+    list_apps_with, merge_apps, running_app_ids, running_apps_from, running_bundle_path_from,
+    running_entry, scan_roots, usage_from_parts,
 };
 
 fn default_ops() -> WorkspaceOps {
@@ -81,6 +86,7 @@ fn default_ops() -> WorkspaceOps {
         activate: Arc::new(|_, _| false),
         cg_windows: Arc::new(|| Ok(Vec::new())),
         supplemental: Arc::new(|_, _| Ok(Vec::new())),
+        usage: Arc::new(MockUsageMetadataSource::new()),
     }
 }
 
@@ -1683,4 +1689,263 @@ fn test_apps_new_builds_a_permission_runtime() {
         format!("{:?}", apps.permission_runtime()),
         "PermissionRuntime { override_pane_verified: false, .. }"
     );
+}
+
+#[test]
+fn test_apps_mac_apps_app_usage_delegates_to_usage_source() {
+    // Arrange
+    let expected = AppUsage {
+        last_used_date: Some("2026-12-27T12:34:56Z".to_owned()),
+        use_count: Some(7),
+    };
+    let mut source = MockUsageMetadataSource::new();
+    source
+        .expect_usage_metadata()
+        .with(eq("com.example.ada"))
+        .times(1)
+        .returning({
+            let expected = expected.clone();
+            move |_| Some(expected.clone())
+        });
+    let mut ops = default_ops();
+    ops.usage = Arc::new(source);
+    let apps = test_mac_apps(ops);
+
+    // Act
+    let usage = ProcessAndWindows::app_usage(&apps, "com.example.ada");
+
+    // Assert
+    assert_eq!(usage, Some(expected));
+}
+
+#[test]
+fn test_apps_mac_apps_app_usage_returns_none_when_source_returns_none() {
+    // Arrange
+    let mut source = MockUsageMetadataSource::new();
+    source
+        .expect_usage_metadata()
+        .with(eq("com.example.ada"))
+        .times(1)
+        .returning(|_| None);
+    let mut ops = default_ops();
+    ops.usage = Arc::new(source);
+    let apps = test_mac_apps(ops);
+
+    // Act
+    let usage = ProcessAndWindows::app_usage(&apps, "com.example.ada");
+
+    // Assert
+    assert_eq!(usage, None);
+}
+
+#[test]
+fn test_apps_spotlight_usage_metadata_returns_none_for_missing_bundle() {
+    // Arrange
+    let seen = Arc::new(Mutex::new(Vec::<String>::new()));
+    let record = Arc::clone(&seen);
+    let source = SpotlightUsageMetadata::with_bundle_path(move |bundle_id| {
+        let _ = record
+            .lock()
+            .map(|mut values| values.push(bundle_id.to_owned()));
+        None
+    });
+
+    // Act
+    let usage = source.usage_metadata("com.example.missing");
+
+    // Assert
+    assert_eq!(usage, None);
+    assert_eq!(
+        seen.lock().ok().map(|values| values.to_vec()),
+        Some(vec!["com.example.missing".to_owned()])
+    );
+}
+
+#[test]
+fn test_apps_spotlight_usage_metadata_returns_none_for_unindexed_bundle()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let home = TempHome::new()?;
+    let missing = home.path().join("Missing.app");
+    let resolved = missing.clone();
+    let source = SpotlightUsageMetadata::with_bundle_path(move |_| Some(resolved.clone()));
+
+    // Act
+    let usage = source.usage_metadata("com.example.missing");
+
+    // Assert
+    assert_eq!(usage, None);
+    Ok(())
+}
+
+#[test]
+fn test_apps_format_last_used_date_returns_iso8601_utc_seconds() {
+    // Arrange
+    let date = NSDate::dateWithTimeIntervalSince1970(1_798_374_896.0);
+
+    // Act
+    let formatted = format_last_used_date(&date);
+
+    // Assert
+    assert_eq!(formatted, "2026-12-27T12:34:56Z");
+}
+
+#[test]
+fn test_apps_usage_from_parts_returns_none_when_both_absent() {
+    // Act
+    let usage = usage_from_parts(None, None);
+
+    // Assert
+    assert_eq!(usage, None);
+}
+
+#[test]
+fn test_apps_usage_from_parts_maps_both_fields() {
+    // Act
+    let usage = usage_from_parts(Some("2026-12-27T12:34:56Z".to_owned()), Some(7));
+
+    // Assert
+    assert_eq!(
+        usage,
+        Some(AppUsage {
+            last_used_date: Some("2026-12-27T12:34:56Z".to_owned()),
+            use_count: Some(7),
+        })
+    );
+}
+
+#[test]
+fn test_apps_usage_from_parts_maps_a_single_field() {
+    // Act
+    let usage = usage_from_parts(None, Some(4));
+
+    // Assert
+    assert_eq!(
+        usage,
+        Some(AppUsage {
+            last_used_date: None,
+            use_count: Some(4),
+        })
+    );
+}
+
+#[test]
+fn test_apps_installed_bundle_path_finds_matching_bundle() -> Result<(), Box<dyn std::error::Error>>
+{
+    // Arrange
+    let home = TempHome::new()?;
+    let apps = home.path().join("Applications");
+    let info = plist(&string_entry("CFBundleIdentifier", "com.example.ada"));
+    let bundle = write_bundle(&apps, "Ada.app", &info)?;
+
+    // Act
+    let found = installed_bundle_path("com.example.ada", &[apps]);
+
+    // Assert
+    assert_eq!(found, Some(bundle));
+    Ok(())
+}
+
+#[test]
+fn test_apps_installed_bundle_path_returns_none_for_missing_bundle()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let home = TempHome::new()?;
+    let apps = home.path().join("Applications");
+    let info = plist(&string_entry("CFBundleIdentifier", "com.example.ada"));
+    write_bundle(&apps, "Ada.app", &info)?;
+
+    // Act
+    let found = installed_bundle_path("com.example.bo", &[apps]);
+
+    // Assert
+    assert_eq!(found, None);
+    Ok(())
+}
+
+#[test]
+fn test_apps_installed_bundle_path_skips_missing_root() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let home = TempHome::new()?;
+    let missing = home.path().join("Applications");
+
+    // Act
+    let found = installed_bundle_path("com.example.ada", &[missing]);
+
+    // Assert
+    assert_eq!(found, None);
+    Ok(())
+}
+
+#[test]
+fn test_apps_installed_bundle_path_skips_non_app_child() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let home = TempHome::new()?;
+    let apps = home.path().join("Applications");
+    let info = plist(&string_entry("CFBundleIdentifier", "com.example.ada"));
+    write_bundle(&apps, "Notes", &info)?;
+
+    // Act
+    let found = installed_bundle_path("com.example.ada", &[apps]);
+
+    // Assert
+    assert_eq!(found, None);
+    Ok(())
+}
+
+#[test]
+fn test_apps_running_bundle_path_from_returns_matching_path() {
+    // Arrange
+    let applications = vec![
+        (
+            Some("com.example.ada".to_owned()),
+            Some(PathBuf::from("/Applications/Ada.app")),
+        ),
+        (
+            Some("com.example.bo".to_owned()),
+            Some(PathBuf::from("/Applications/Bo.app")),
+        ),
+    ];
+
+    // Act
+    let found = running_bundle_path_from("com.example.bo", applications);
+
+    // Assert
+    assert_eq!(found, Some(PathBuf::from("/Applications/Bo.app")));
+}
+
+#[test]
+fn test_apps_running_bundle_path_from_skips_match_without_path() {
+    // Arrange
+    let applications = vec![
+        (Some("com.example.ada".to_owned()), None),
+        (
+            Some("com.example.ada".to_owned()),
+            Some(PathBuf::from("/Applications/Ada.app")),
+        ),
+    ];
+
+    // Act
+    let found = running_bundle_path_from("com.example.ada", applications);
+
+    // Assert
+    assert_eq!(found, Some(PathBuf::from("/Applications/Ada.app")));
+}
+
+#[test]
+fn test_apps_running_bundle_path_from_returns_none_for_missing_bundle() {
+    // Arrange
+    let applications = vec![
+        (None, None),
+        (
+            Some("com.example.bo".to_owned()),
+            Some(PathBuf::from("/Applications/Bo.app")),
+        ),
+    ];
+
+    // Act
+    let found = running_bundle_path_from("com.example.ada", applications);
+
+    // Assert
+    assert_eq!(found, None);
 }

@@ -28,8 +28,8 @@ use super::{
     PendingClipboardRestoration, PreserveRequest, PreserveSeams, ShutdownSummary,
     classify_focused_read, deliver_prepared_paste, focused_native_text_element_with,
     initial_preserve_window, paste_key_specs, paste_pending_operation, pending_paste_guard,
-    post_paste_with, restore_clipboard_state_with, system_post_paste,
-    with_preserved_inactive_text_focus, write_clipboard_for_format,
+    post_paste_with, restore_clipboard_state_with, restore_pending_clipboard_with,
+    system_post_paste, with_preserved_inactive_text_focus, write_clipboard_for_format,
 };
 
 const TARGET_PID: i32 = 42;
@@ -585,6 +585,94 @@ fn test_paste_deliver_pending_registry_restores_unchanged_and_skips_changed() {
     );
     assert_eq!(snapshot(&restored), vec![unchanged]);
     assert_eq!(second, ShutdownSummary::default());
+}
+
+#[test]
+fn test_paste_deliver_shutdown_restore_with_restores_unchanged_and_skips_changed() {
+    // Arrange
+    let mut registry = PendingClipboardRestoration::new();
+    let unchanged = saved_state(Some("first"), 3);
+    let changed = saved_state(Some("second"), 4);
+    registry.register(unchanged.clone(), Some(5));
+    registry.register(changed, Some(6));
+    let restored = Arc::new(Mutex::new(Vec::<ClipboardState>::new()));
+    let restored_c = Arc::clone(&restored);
+
+    // Act
+    let summary = restore_pending_clipboard_with(
+        &mut registry,
+        || Some(5),
+        |state| {
+            restored_c
+                .lock()
+                .map(|mut guard| guard.push(state.clone()))
+                .unwrap_or(());
+        },
+    );
+
+    // Assert
+    assert_eq!(
+        summary,
+        ShutdownSummary {
+            restored: 1,
+            skipped_changed: 1,
+        }
+    );
+    assert_eq!(snapshot(&restored), vec![unchanged]);
+}
+
+#[test]
+fn test_paste_deliver_shutdown_restore_with_none_generation_matches_none_expectation() {
+    // Arrange
+    let mut registry = PendingClipboardRestoration::new();
+    let unchanged = saved_state(None, 0);
+    registry.register(unchanged.clone(), None);
+    registry.register(saved_state(Some("other"), 1), Some(0));
+    let restored = Arc::new(Mutex::new(Vec::<ClipboardState>::new()));
+    let restored_c = Arc::clone(&restored);
+
+    // Act
+    let summary = restore_pending_clipboard_with(
+        &mut registry,
+        || None,
+        |state| {
+            restored_c
+                .lock()
+                .map(|mut guard| guard.push(state.clone()))
+                .unwrap_or(());
+        },
+    );
+
+    // Assert
+    assert_eq!(
+        summary,
+        ShutdownSummary {
+            restored: 1,
+            skipped_changed: 1,
+        }
+    );
+    assert_eq!(snapshot(&restored), vec![unchanged]);
+}
+
+#[test]
+fn test_paste_deliver_shutdown_restore_with_empty_registry_returns_default() {
+    // Arrange
+    let mut registry = PendingClipboardRestoration::new();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let calls_c = Arc::clone(&calls);
+
+    // Act
+    let summary = restore_pending_clipboard_with(
+        &mut registry,
+        || Some(1),
+        |_state| {
+            calls_c.fetch_add(1, Ordering::SeqCst);
+        },
+    );
+
+    // Assert
+    assert_eq!(summary, ShutdownSummary::default());
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
 }
 
 #[test]

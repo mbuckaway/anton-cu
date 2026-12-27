@@ -12,6 +12,7 @@ use cu_core::platform::{
     AppEntry, AppId, AppLabel, MockProcessAndWindows, ObservationProvider, Permissions,
     PlatformError, PlatformWindow, ProcessAndWindows, SupplementalWindow, WindowBounds,
 };
+use cu_core::record::{ConsentDecision, RECORDINGS_DIR};
 use cu_core::test_platform::TestPlatform;
 use cu_core::tools::registry::{self, ToolTag};
 use cu_core::tools::system_state::{
@@ -2289,5 +2290,65 @@ fn test_handlers_mac_apps_wires_recording_source_and_secure_probe()
 
     // Assert
     assert!(format!("{coordinator:?}").starts_with("RecordingCoordinator {"));
+    Ok(())
+}
+
+#[test]
+fn test_handlers_default_platform_recording_capture_is_none() {
+    // Arrange
+    let platform = MockProcessAndWindows::new();
+
+    // Act
+    let capture = HandlerPlatform::recording_capture(&platform);
+
+    // Assert
+    assert_eq!(capture.map(|_| ()), None);
+}
+
+#[test]
+fn test_handlers_mac_platform_recording_capture_is_wired() {
+    // Arrange
+    let apps = cu_macos::apps::MacApps::new(std::env::temp_dir());
+
+    // Act
+    let capture = HandlerPlatform::recording_capture(&apps);
+
+    // Assert
+    assert_eq!(capture.map(|_| ()), Some(()));
+}
+
+#[test]
+fn test_handlers_test_platform_recording_capture_is_wired() {
+    // Arrange
+    let platform = TestPlatform::new();
+
+    // Act
+    let capture = HandlerPlatform::recording_capture(&platform);
+
+    // Assert
+    assert_eq!(capture.map(|_| ()), Some(()));
+}
+
+#[test]
+fn test_handlers_test_platform_recording_coordinator_produces_preview_frame()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let platform = TestPlatform::new();
+    let coordinator =
+        HandlerPlatform::recording_coordinator(&platform, temp.path().join(RECORDINGS_DIR))
+            .ok_or_else(|| std::io::Error::other("recording coordinator missing"))?;
+
+    // Act
+    let started = coordinator.start(ConsentDecision::Granted, false)?;
+    let preview = coordinator.preview_store();
+    let reply = preview
+        .preview_get(Some(&started.session_id), &|| true)
+        .map_err(|_| std::io::Error::other("preview.get refused"))?;
+    coordinator.stop(&started.session_id)?;
+
+    // Assert
+    assert_eq!(reply.state, PreviewState::Live);
+    assert_eq!(reply.frame_jpeg, Some(vec![0xFF, 0xD8]));
     Ok(())
 }

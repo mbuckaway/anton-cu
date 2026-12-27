@@ -150,7 +150,8 @@ and later that legacy pane is assistive-technology-only; it is no longer where g
 (desktop automation) grants are enabled. App-control grants live under **Privacy & Security → System
 & App Protection Override**.
 
-- **Grant path (RD-21).** Below macOS 27.3 the guide returns variant `legacy_accessibility` and pane
+- **Grant path (RD-21; scope visibility RD-40).** Below macOS 27.3 the guide returns variant
+  `legacy_accessibility` and pane
   `accessibility` (`Privacy_Accessibility`). On macOS 27.3 and later `PermissionRuntime::guide`
   returns variant `system_app_protection_override`; `Q15` was verified on the golden host (macOS 27.4,
   26D5036g) and found no verified `x-apple.systempreferences` query token for the override pane, so
@@ -161,7 +162,9 @@ and later that legacy pane is assistive-technology-only; it is no longer where g
   instructing `+` → **Choose App** for the signed Anton-CU app. If a verified deep link is ever
   recorded, `override_pane_verified: true` returns pane `system_app_protection_override`; no URL is
   invented. The public trust probe does not report whether a grant came from Choose App or the broad
-  override, so no scope-probe API is invented.
+  override, so no scope field, scope-probe API or new admin op is invented (RD-40: an accepted
+  public-API constraint — the probes return Boolean values only and private TCC queries are out of
+  bounds; scope visibility remains a documented limitation).
 - **Fine-grained posture (RD-22).** The supported grant path on macOS 27.3 and later is per-app
   Choose App scoping for the signed Anton-CU app. The pane also offers a broad machine-wide override
   (**Bypass System Protections**); it is a platform fact and is **forbidden as a product path**:
@@ -182,7 +185,9 @@ and later that legacy pane is assistive-technology-only; it is no longer where g
 - **No grant shortcuts.** Only the user can make the grant. There is no `tccutil` grant path, never
   edit `TCC.db` (user or system), never disable SIP, and never use `sudo`.
 - **Review resolved.** The user-requested fine-grained permission review is resolved by RD-21 and
-  RD-22: the onboarding/guide flow uses the OS-aware variant and per-app Choose App scoping, never
+  RD-22 (RD-40 records the accepted public-API scope-visibility limitation: the probes return Boolean
+  values only, so no scope field or API is added): the onboarding/guide flow uses the OS-aware
+  variant and per-app Choose App scoping, never
   the broad override. Implementation landed in RE6 `RT63` (onboarding copy and guide rendering) and
   RE7 `RT71` (service guide routing and `Q15` golden-host verification with the root fallback). The
   frozen UI gap register records the follow-up (`docs/ui/UI-GAP-REGISTER.md` §4).

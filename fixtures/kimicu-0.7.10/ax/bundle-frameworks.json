@@ -1,0 +1,113 @@
+{
+  "description": "Synthetic AX framework-inspection cases for RT153; no runtime capture. Mirrors the recovered AXTree.inspectBundleFrameworks 0x100036524 / MacCapture.AppFrameworks.inspect 0x10010bd90 contract: exact Contents/Frameworks entry names set is_electron and has_cef, framework results stay authoritative when the listing is available, and missing bundle URL or unreadable listing falls back to label markers.",
+  "framework_entries": {
+    "electron": "Electron Framework.framework",
+    "cef": "Chromium Embedded Framework.framework"
+  },
+  "cases": [
+    {
+      "name": "electron_only",
+      "bundle_url": "/Applications/Ada Electron.app",
+      "directory_entries": [
+        "Electron Framework.framework",
+        "Mantle.framework",
+        "ReactiveObjC.framework"
+      ],
+      "bundle_identifier": "com.example.ada-electron",
+      "label": {
+        "bundle_id": "com.example.ada-electron",
+        "name": "Ada Electron"
+      },
+      "expected": {
+        "is_electron": true,
+        "has_cef": false,
+        "has_chromium_input_surface": true
+      }
+    },
+    {
+      "name": "cef_only",
+      "bundle_url": "/Applications/Ada CEF.app",
+      "directory_entries": [
+        "Chromium Embedded Framework.framework",
+        "libcef.dylib"
+      ],
+      "bundle_identifier": "com.example.ada-cef",
+      "label": {
+        "bundle_id": "com.example.ada-cef",
+        "name": "Ada CEF"
+      },
+      "expected": {
+        "is_electron": false,
+        "has_cef": true,
+        "has_chromium_input_surface": true
+      }
+    },
+    {
+      "name": "both",
+      "bundle_url": "/Applications/Ada Hybrid.app",
+      "directory_entries": [
+        "Electron Framework.framework",
+        "Chromium Embedded Framework.framework",
+        "Squirrel.framework"
+      ],
+      "bundle_identifier": "com.example.ada-hybrid",
+      "label": {
+        "bundle_id": "com.example.ada-hybrid",
+        "name": "Ada Hybrid"
+      },
+      "expected": {
+        "is_electron": true,
+        "has_cef": true,
+        "has_chromium_input_surface": true
+      }
+    },
+    {
+      "name": "neither_with_electron_label_markers",
+      "bundle_url": "/Applications/Slack.app",
+      "directory_entries": [
+        "Mantle.framework",
+        "Squirrel.framework"
+      ],
+      "bundle_identifier": "com.tinyspeck.slackmacgap",
+      "label": {
+        "bundle_id": "com.tinyspeck.slackmacgap",
+        "name": "Slack"
+      },
+      "expected": {
+        "is_electron": false,
+        "has_cef": false,
+        "has_chromium_input_surface": false
+      }
+    },
+    {
+      "name": "missing_bundle_fallback_to_label_markers",
+      "bundle_url": null,
+      "directory_entries": null,
+      "bundle_identifier": null,
+      "label": {
+        "bundle_id": "com.github.Electron",
+        "name": "Ada"
+      },
+      "expected": {
+        "is_electron": true,
+        "has_cef": false,
+        "has_chromium_input_surface": true
+      }
+    },
+    {
+      "name": "unreadable_listing_fallback_to_label_markers",
+      "bundle_url": "/Applications/Ada CEF.app",
+      "directory_entries": null,
+      "bundle_identifier": null,
+      "label": {
+        "bundle_id": "com.example.cef.App",
+        "name": "Ada"
+      },
+      "expected": {
+        "is_electron": false,
+        "has_cef": true,
+        "has_chromium_input_surface": true
+      }
+    }
+  ]
+}

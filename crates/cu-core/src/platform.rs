@@ -312,6 +312,18 @@ pub struct CaptureRequest {
     pub window_id: Option<u32>,
 }
 
+/// Read-only usage metadata for one application bundle.
+///
+/// The macOS implementation reads this from Spotlight. A platform without
+/// usage metadata returns `None` from [`ProcessAndWindows::app_usage`].
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct AppUsage {
+    /// The ISO 8601 UTC last-used timestamp, when known.
+    pub last_used_date: Option<String>,
+    /// The Spotlight use count, when known.
+    pub use_count: Option<i64>,
+}
+
 /// List processes and windows from the platform.
 #[cfg_attr(any(test, feature = "test-platform"), mockall::automock)]
 pub trait ProcessAndWindows {
@@ -328,6 +340,14 @@ pub trait ProcessAndWindows {
     ///
     /// Return [`PlatformError`] when the platform cannot list applications.
     fn list_apps(&self, running_only: bool) -> Result<Vec<AppEntry>, PlatformError>;
+
+    /// Return read-only usage metadata for `bundle_id`, when available.
+    ///
+    /// The default returns `None`, so platforms without usage metadata need no
+    /// override.
+    fn app_usage(&self, _bundle_id: &str) -> Option<AppUsage> {
+        None
+    }
 
     /// Return every on-screen window reported by the window server.
     ///
@@ -518,12 +538,22 @@ pub struct AppEntry {
     pub pid: i32,
     /// Whether the app is running.
     pub is_running: bool,
+    /// The ISO 8601 UTC last-used timestamp, when requested and available.
+    #[serde(
+        rename = "last_used_date",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub last_used_date: Option<String>,
+    /// The Spotlight use count, when requested and available.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub use_count: Option<i64>,
 }
 
 impl AppEntry {
     /// Build an entry from a name, a bundle id and a process id.
     ///
-    /// A non-zero pid sets `is_running`.
+    /// A non-zero pid sets `is_running`. Usage metadata starts absent.
     #[must_use]
     pub fn new(name: impl Into<String>, bundle_id: impl Into<String>, pid: i32) -> Self {
         Self {
@@ -531,7 +561,17 @@ impl AppEntry {
             bundle_id: bundle_id.into(),
             pid,
             is_running: pid > 0,
+            last_used_date: None,
+            use_count: None,
         }
+    }
+
+    /// Attach usage metadata to the entry and return it.
+    #[must_use]
+    pub fn with_usage(mut self, usage: AppUsage) -> Self {
+        self.last_used_date = usage.last_used_date;
+        self.use_count = usage.use_count;
+        self
     }
 }
 

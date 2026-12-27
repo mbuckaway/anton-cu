@@ -218,7 +218,8 @@ are portable ([`UI-PLATFORM-SEAM.md`](UI-PLATFORM-SEAM.md)).
   (`07-operation-preview.tsx:173`). **(derived)** the stack gap is 4 px: 344 − 62 − 278. Freeze 4 px;
   a 12 pt stack offset is a different layout and is not this contract.
 - **Stack cap (design):** the mockup shows two; freeze a cap of three, where a fourth request replaces
-  the oldest. The cap keeps a chatty agent from tiling the screen; the number is a choice.
+  the oldest. The cap keeps a chatty agent from tiling the screen; the number is a choice. Recorded
+  with the 4 px gap and the timing targets in [`../ARCHITECTURE.md`](../ARCHITECTURE.md) RD-39.
 - **Default position:** top-right of the screen the operation targets, 62 px below the menu bar and
   30 px from the right edge, each preview nudged down by `height + 4`, all clamped to the visible frame.
   A preview wider than the frame is the only surface that shrinks (to 280) rather than clipping.
@@ -307,7 +308,7 @@ mirrored and rearranged while the app runs, and `visibleFrame` moves with the Do
 | Gap under the menu bar | 0 px in the app | The canvas is 28 + 14; the app anchors at `visibleFrame.maxY` with no gap. |
 | Visible-frame margin | 8 px | Horizontal and vertical clamp inset. |
 | Panel attachment | Right edge on the status item's trailing edge | Not centred under the item. |
-| Preview stack cap | 3 | The mockup shows two; the 4 px inter-preview gap is derived, the cap is not. |
+| Preview stack cap | 3 | The mockup shows two; the 4 px inter-preview gap is derived, the cap is not. Recorded in [`../ARCHITECTURE.md`](../ARCHITECTURE.md) RD-39. |
 | HUD default position | Bottom-centre, 54 px above the visible-frame bottom | Screen choice and drag persistence are also design. |
 | Onboarding docking | Leading or trailing edge of the System Settings window | Side and offset are design. |
 | Shrink budget on a short display | 16 px | Applied before the body scrolls. |

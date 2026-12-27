@@ -35,8 +35,9 @@ use cu_macos::codesign::{PeerRejection, PeerTier, PeerVerdict};
 use cu_macos::lock::SingleInstanceLock;
 use serde_json::{Value, json};
 
-use cu_service::admin::PreviewStore;
+use cu_service::admin::{PreviewReply, PreviewState, PreviewStore};
 use cu_service::lifecycle::NoRecordingHook;
+use cu_service::recording::RecordingCoordinator;
 use cu_service::watchdog::{
     RebindReason, SharedWatchdogStatus, TickOutcome, Watchdog, WatchdogStatus, socket_identity,
 };
@@ -2494,5 +2495,35 @@ fn test_server_recording_coordinator_wires_live_source_and_secure_probe()
             .and_then(|app| app.bundle_identifier.as_deref()),
         Some("com.example.app")
     );
+    Ok(())
+}
+
+#[test]
+fn test_server_connection_preview_store_derives_from_coordinator_or_shared()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::TempDir::new()?;
+    let coordinator = RecordingCoordinator::new(
+        temp.path().join(RECORDINGS_DIR),
+        Arc::new(TestPlatform::new()),
+    );
+    let store = coordinator.preview_store();
+    store.start_session("live");
+    assert!(store.put_frame("live", vec![0xFF, 0xD8]));
+
+    // Act
+    let derived = super::connection_preview_store(Some(&coordinator));
+    let shared = super::connection_preview_store(None);
+
+    // Assert
+    assert_eq!(derived.live_session_count(), 1);
+    assert_eq!(
+        derived.preview_get(Some("live"), &|| true),
+        Ok(PreviewReply {
+            state: PreviewState::Live,
+            frame_jpeg: Some(vec![0xFF, 0xD8]),
+        })
+    );
+    assert_eq!(shared.live_session_count(), 0);
     Ok(())
 }

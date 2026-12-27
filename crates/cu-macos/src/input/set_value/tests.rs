@@ -17,6 +17,7 @@ use cu_core::platform::{AppClassification, AppLabel, PlatformError, WindowBounds
 use cu_core::result::OkResult;
 use cu_core::tools::type_text::Args as TypeTextArgs;
 
+use crate::ax::chromium::MockBundleInfoSource;
 use crate::ffi::{RawAxWindow, RawCgWindowInfo};
 
 use super::{
@@ -225,11 +226,27 @@ fn test_set_value_mac_classify_set_value_app_classifies_electron() {
         bundle_id: Some("com.apple.Notes".to_owned()),
         name: Some("Notes".to_owned()),
     };
+    let mut source = MockBundleInfoSource::new();
+    source
+        .expect_bundle_url()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .return_const(None);
+    source
+        .expect_bundle_url()
+        .with(mockall::predicate::eq(43))
+        .times(1)
+        .return_const(None);
+    source
+        .expect_bundle_url()
+        .with(mockall::predicate::eq(44))
+        .times(1)
+        .return_const(None);
 
     // Act
-    let electron_app = classify_set_value_app(Some(&electron));
-    let native_app = classify_set_value_app(Some(&native));
-    let missing_app = classify_set_value_app(None);
+    let electron_app = classify_set_value_app(Some(&electron), 42, &source);
+    let native_app = classify_set_value_app(Some(&native), 43, &source);
+    let missing_app = classify_set_value_app(None, 44, &source);
 
     // Assert
     assert!(electron_app.is_electron);

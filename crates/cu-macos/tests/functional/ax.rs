@@ -3,6 +3,7 @@
 //! `ax04` and `ax05`: attribute semantics and the system reader timeout.
 
 use std::cell::{Cell, RefCell};
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use cu_core::clock::MockClock;
@@ -17,11 +18,12 @@ use cu_core::test_platform::TestPlatform;
 use cu_core::tools::get_app_state::{Args, Mode, RunContext, run};
 use cu_macos::ax::MAX_DEPTH;
 use cu_macos::ax::attrs::{AttributeMap, BULK_ATTRIBUTE_NAMES, RawValue};
-use cu_macos::ax::chromium::ChromiumObservation;
+use cu_macos::ax::chromium::{BundleInspection, ChromiumObservation};
 use cu_macos::ax::read::{
     LIVE_PROVIDER_SETS_MESSAGING_TIMEOUT, LiveProvider, MESSAGING_TIMEOUT_SECONDS,
     SYSTEM_READER_SETS_MESSAGING_TIMEOUT, SystemAXReader,
 };
+use serde_json::Value;
 
 fn ax_fixture(name: &str) -> Result<String, Box<dyn std::error::Error>> {
     let path = format!(
@@ -430,6 +432,79 @@ fn ax18_image_mode_publish() -> Result<(), Box<dyn std::error::Error>> {
     assert!(fixture.contains("\"handler_observed\": false"));
     assert!(fixture.contains("U-25 / ax18"));
     Ok(())
+}
+
+#[test]
+fn ax10_bundle_frameworks() -> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let fixture: Value = serde_json::from_str(&ax_fixture("bundle-frameworks.json")?)?;
+    let cases = fixture["cases"]
+        .as_array()
+        .ok_or_else(|| "fixture cases array is missing".to_owned())?;
+
+    // Act
+    let outcomes = cases
+        .iter()
+        .map(bundle_case_outcome)
+        .collect::<Result<Vec<_>, _>>()?;
+
+    // Assert
+    assert_eq!(
+        outcomes
+            .iter()
+            .map(|(actual, _expected)| *actual)
+            .collect::<Vec<_>>(),
+        outcomes
+            .iter()
+            .map(|(_actual, expected)| *expected)
+            .collect::<Vec<_>>()
+    );
+    Ok(())
+}
+
+fn bundle_case_outcome(
+    case: &Value,
+) -> Result<(AppClassification, AppClassification), Box<dyn std::error::Error>> {
+    Ok((bundle_case_classification(case), bundle_case_expected(case)))
+}
+
+fn bundle_case_classification(case: &Value) -> AppClassification {
+    let bundle_url = optional_string(&case["bundle_url"]).map(PathBuf::from);
+    let entries = case["directory_entries"].as_array().map(|items| {
+        items
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    });
+    let identifier = optional_string(&case["bundle_identifier"]);
+    let directory_entries = |_: &Path| entries.clone();
+    let bundle_identifier = |_: &Path| identifier.clone();
+    let inspection = BundleInspection::new(
+        bundle_url.as_deref(),
+        &directory_entries,
+        &bundle_identifier,
+    );
+    let label = AppLabel {
+        bundle_id: optional_string(&case["label"]["bundle_id"]),
+        name: optional_string(&case["label"]["name"]),
+    };
+    inspection.classify(Some(&label))
+}
+
+fn bundle_case_expected(case: &Value) -> AppClassification {
+    let expected = &case["expected"];
+    AppClassification {
+        is_electron: expected["is_electron"].as_bool().unwrap_or_default(),
+        has_cef: expected["has_cef"].as_bool().unwrap_or_default(),
+        has_chromium_input_surface: expected["has_chromium_input_surface"]
+            .as_bool()
+            .unwrap_or_default(),
+    }
+}
+
+fn optional_string(value: &Value) -> Option<String> {
+    value.as_str().map(str::to_owned)
 }
 
 #[test]

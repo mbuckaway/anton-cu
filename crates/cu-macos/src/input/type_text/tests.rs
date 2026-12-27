@@ -11,13 +11,12 @@ use cu_core::input::type_text::{
     AxRedelivery, AxRedeliveryRequest, FieldSnapshot, SubmitOutcome, TypeTextHost, TypeTextTarget,
     UsedBackend, WriteInput, WriteOutcome,
 };
-use cu_core::platform::{AppLabel, PlatformError};
+use cu_core::platform::PlatformError;
 
 use super::{
     KeycodePress, MacTypeTextHost, TextSegment, TypeTextSeams, WriteBackend, focus_element_with,
     focus_indexed_target_with, indexed_element_with, keycode_text_segments, layout_modifier_flags,
-    read_field_with, redeliver_with, renderer_from_label, string_from_raw, submit_outcome_with,
-    write_text_with,
+    read_field_with, redeliver_with, string_from_raw, submit_outcome_with, write_text_with,
 };
 use crate::ax::attrs::RawValue;
 
@@ -142,29 +141,6 @@ fn test_type_text_mac_string_from_raw_accepts_only_string_values() {
     assert_eq!(text.as_deref(), Some("hello"));
     assert_eq!(boolean, None);
     assert_eq!(missing, None);
-}
-
-#[test]
-fn test_type_text_mac_renderer_from_label_classifies_families() {
-    // Arrange
-    let electron = AppLabel {
-        bundle_id: Some("com.microsoft.vscode".to_owned()),
-        name: None,
-    };
-    let native = AppLabel {
-        bundle_id: Some("com.apple.Notes".to_owned()),
-        name: Some("Notes".to_owned()),
-    };
-
-    // Act
-    let electron_renderer = renderer_from_label(Some(&electron));
-    let native_renderer = renderer_from_label(Some(&native));
-    let missing_renderer = renderer_from_label(None);
-
-    // Assert
-    assert!(electron_renderer);
-    assert!(!native_renderer);
-    assert!(!missing_renderer);
 }
 
 #[test]
@@ -1060,27 +1036,6 @@ fn test_type_text_mac_submit_outcome_with_reused_callbacks_covers_paths() {
         failed,
         SubmitOutcome::DeliveryFailed(PlatformError::Unavailable)
     );
-}
-
-#[test]
-fn test_type_text_mac_renderer_from_label_accepts_cef_and_chromium_labels() {
-    // Arrange
-    let cef = AppLabel {
-        bundle_id: Some("com.example.chromiumembedded.helper".to_owned()),
-        name: None,
-    };
-    let chrome = AppLabel {
-        bundle_id: Some("com.google.chrome".to_owned()),
-        name: None,
-    };
-
-    // Act
-    let cef_renderer = renderer_from_label(Some(&cef));
-    let chrome_renderer = renderer_from_label(Some(&chrome));
-
-    // Assert
-    assert!(cef_renderer);
-    assert!(chrome_renderer);
 }
 
 #[test]

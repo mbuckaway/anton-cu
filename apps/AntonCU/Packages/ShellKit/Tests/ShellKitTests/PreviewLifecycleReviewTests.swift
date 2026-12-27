@@ -6,6 +6,12 @@ import Foundation
 @testable import ShellKit
 import Testing
 
+/// Never ticks: the refresh loop exits at once, so these tests keep their exact request counts
+/// without depending on wall-clock time.
+private func frozenRefreshSleep(_: Duration) async throws {
+    throw CancellationError()
+}
+
 @MainActor
 @Suite(.serialized) struct PreviewLifecycleReviewTests {
     private func makeServer(_ environment: TestEnvironment, replies: [FakeAdminReply]) throws -> FakeRuntimeServer {
@@ -28,7 +34,7 @@ import Testing
         defer { environment.cleanup() }
         let server = try makeServer(environment, replies: [.ok(liveJSON), pausedReply])
         defer { server.stop() }
-        let model = PreviewModel(client: environment.client())
+        let model = PreviewModel(client: environment.client(), refreshSleep: frozenRefreshSleep)
         await model.panelDidOpen()
         #expect(model.state == .live)
         #expect(model.frameData == Data("hello".utf8))
@@ -48,7 +54,7 @@ import Testing
         let server = try makeServer(environment, replies: [.ok(liveJSON), .ok(waitingJSON)])
         defer { server.stop() }
         let client = environment.client()
-        let model = PreviewModel(client: client)
+        let model = PreviewModel(client: client, refreshSleep: frozenRefreshSleep)
         await model.panelDidOpen()
         #expect(model.frameData == Data("hello".utf8))
 
@@ -59,7 +65,7 @@ import Testing
         #expect(model.state == .waiting)
         #expect(!model.isVisible)
 
-        let second = PreviewModel(client: client)
+        let second = PreviewModel(client: client, refreshSleep: frozenRefreshSleep)
         await second.panelDidOpen()
         #expect(server.adminRequestCount(op: "preview.get") == 2)
         #expect(second.state == .waiting)
@@ -71,7 +77,7 @@ import Testing
         defer { environment.cleanup() }
         let server = try makeServer(environment, replies: [.ok(liveJSON)])
         defer { server.stop() }
-        let model = PreviewModel(client: environment.client())
+        let model = PreviewModel(client: environment.client(), refreshSleep: frozenRefreshSleep)
         await model.panelDidOpen()
         #expect(model.frameData != nil)
 
