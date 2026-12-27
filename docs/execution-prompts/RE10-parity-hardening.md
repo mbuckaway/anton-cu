@@ -130,8 +130,10 @@ each is the authority for the clause named.
 - `docs/ui/UI-COPY-DECK.md` — user-visible copy and error strings; the text the audit may not silently change.
 - `docs/ui/UI-GAP-REGISTER.md` — open UI decisions and residuals; where a residual audit finding is recorded.
 
-RE11 owns these documents and verifies by review that every epic cites its relevant UI docs; there is
-no automated docs gate (removed 2026-12-21).
+The ten `docs/ui/` documents are owned by the epics that authored them (RE6/RE8/RE10 and their
+siblings); RE11 owns the **references** only and must not rewrite the ten UI docs. RE11 verifies by
+review that every epic cites its relevant UI docs; there is no automated docs gate (removed
+2026-12-21).
 
 ## Mission
 

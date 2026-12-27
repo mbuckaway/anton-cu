@@ -8,7 +8,7 @@
 | Size | L (24 tasks: `RT97`–`RT106` plus appended `RT134`–`RT147`; epic register §2.1; `M10` is sized M in §7.1 — the epic carries the schedule buffer) |
 | Owner role(s) | `tech-lead-program` (phase owner); with `tech-lead-security` (RT98, RT102), `tech-lead-release` (RT104, RT105), `tech-lead-core` (RT99–RT103) |
 | Status | **DONE (2026-12-24) — merged via PR #33 (squash `e6e56aa`; branch `topic/re10-parity-hardening` deleted).** RT97–RT106 and appended RT134–RT147 (14 tasks) are implemented and landed; RT99–RT103 audit reports `docs/spikes/19`–`23` are committed; RT105 rehearsal `docs/spikes/24-rollback-rehearsal.md` is **PASS**; `docs/PARITY.md` §Gate summary is 177 rows — **144 `match` · 33 `fixed` · 0 `mismatch` · 0 `unverified`**; 57 fixtures; local gate on 2026-12-24: 4,769 Rust tests passed, 0 skipped (default) and 4,816 passed, 0 skipped (feature-on, `--features cu-service/debug-tap`); coverage 92.11% lines (30357/32958) / 90.58% branches (4248/4690), only `src/main.rs` excluded; Swift 28 app / 236 ShellKit tests; PR head `41398ce`, PR-head CI run `51523835574` `Gate success` green. |
-| Topic branch | `topic/re10-parity-hardening` |
+| Topic branch | `main` (branch `topic/re10-parity-hardening` deleted) |
 | Plan refs | `docs/PROJECTPLAN.md` §1.1, §2.1–§2.2, §3 Phase 10, §4 RE10 (RT97–RT106, RT134–RT147), §5.1–§5.9, §6, §7.1, §7.3, §7.4; `docs/ARCHITECTURE.md` §1.1; `docs/DESIGN.md` §3.5, §9; `docs/PARITY.md` §Gate summary, §Divergences, §Unverified register, §Blocking, §Capture and promotion, §ID integrity; `docs/CI-AND-RELEASE.md` §1, §4, §5.8–§5.10, §8–§11; `docs/REVIEW-FINDINGS.md` |
 
 **Shared defaults (restated in full; the executing agent applies these without reading the plan).**
@@ -92,8 +92,10 @@ RE10's UI/update audit (RT103) reads these six documents; each is the authority 
 - `docs/ui/UI-COPY-DECK.md` — user-visible copy and error strings; the text the audit may not silently change.
 - `docs/ui/UI-GAP-REGISTER.md` — open UI decisions and residuals; where a residual audit finding is recorded.
 
-RE11 owns these documents and verifies by review that every epic cites its relevant UI docs; there is
-no automated docs gate (removed 2026-12-21).
+The ten `docs/ui/` documents are owned by the epics that authored them (RE6/RE8/RE10 and their
+siblings); RE11 owns the **references** only and must not rewrite the ten UI docs. RE11 verifies by
+review that every epic cites its relevant UI docs; there is no automated docs gate (removed
+2026-12-21).
 
 **Entry conditions (all must be true).**
 

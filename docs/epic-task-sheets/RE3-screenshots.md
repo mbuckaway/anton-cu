@@ -69,8 +69,9 @@ It cites three canonical UI documents (`docs/PROJECTPLAN.md` §2.3):
 - `docs/ui/UI-GEOMETRY.md` — measured panel/HUD/preview/card geometry, per-route height, scroll policy
   and display clamping; the preview 320 × 278 / 280 × 210 surfaces and their 16 : 10 canvas.
 
-RE11 owns these documents and verifies these references by review; there is no automated docs gate
-(removed 2026-12-21). This block changes no task, id or acceptance: RE3 still owns RT29–RT34.
+The ten `docs/ui/` documents are owned by the epics that authored them; RE11 owns the **references**
+only and verifies these references by review; there is no automated docs gate (removed 2026-12-21).
+This block changes no task, id or acceptance: RE3 still owns RT29–RT34.
 
 **Conditions true before RT29 starts.**
 

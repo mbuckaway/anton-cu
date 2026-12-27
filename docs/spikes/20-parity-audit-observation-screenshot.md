@@ -177,6 +177,11 @@ final RE10 gate summary is 144 `match` · 33 `fixed` · 0 `mismatch` · 0 `unver
   "owner: RE10 parity audit" limitation text (`to_lowercase()` sort, `#[cfg(test)]`-only
   `ERROR_ENCODE`, cache not wired, layout not re-verified). The code and tests above close
   those four limitations; the rationales need a docs-writer/PARITY follow-up.
+  **Reconciliation (2026-12-26):** the follow-up landed under RE10 `RT146`; those rationales now carry
+  the closure text at `docs/PARITY.md:315` (list_apps), `:320` (get_window_state), `:409`
+  (Shot/query), `:414` (Shot/result) and `:420` (Shot total), and the gate summary at
+  `docs/PARITY.md:67` records the closure. The pre-RT146 wording above is retained as the historical
+  note.
 
 ## Not run by this task
 

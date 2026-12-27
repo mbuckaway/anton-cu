@@ -15,7 +15,7 @@ Single-writer artifact. One sheet per epic; each sheet is paired 1:1 with its ex
 | 8 | [RE8-record-replay.md](RE8-record-replay.md) | RE8 Record/replay | 8 | M8 | DONE — PR #29 (squash b6ffa50) | `main` (branch deleted) |
 | 9 | [RE9-distribution-update.md](RE9-distribution-update.md) | RE9 Distribution & update | 9 | M9 | DONE — PR #31 (squash 68391f9) | `main` (branch deleted) |
 | 10 | [RE10-parity-hardening.md](RE10-parity-hardening.md) | RE10 Parity closure & 1.0 | 10 | M10 | DONE — merged via PR #33 (squash e6e56aa; branch deleted) (144 match · 33 fixed · 0 mismatch · 0 unverified; 57 fixtures; 4,769 Rust tests; 92.11% lines / 90.58% branches; Swift 28 app / 236 ShellKit) | `main` (branch deleted) |
-| 11 | [RE11-ui-contract-conformance.md](RE11-ui-contract-conformance.md) | RE11 UI contract conformance | 6–10 (continuous) | M10 | Not started | `topic/re11-ui-contract-conformance` |
+| 11 | [RE11-ui-contract-conformance.md](RE11-ui-contract-conformance.md) | RE11 UI contract conformance | 6–10 (continuous) | M10 | DONE — PR #35 (squash; branch deleted) | `main` (branch deleted) |
 
 ## ID namespace (frozen)
 
@@ -33,19 +33,19 @@ Single-writer artifact. One sheet per epic; each sheet is paired 1:1 with its ex
 
 Dependencies are defined once in `docs/PROJECTPLAN.md` §2.2.
 
-| Epic | Status | Branch / PR |
-|---|---|---|
-| RE1 | DONE | `main` (PR #14, branch deleted) |
-| RE2 | DONE — PR #15 | `topic/re2-observation-plane` (branch deleted) |
-| RE3 | DONE — PR #18 (squash, 1be4b58) | `main` (branch deleted) |
-| RE4 | DONE — PR #21 | `main` (branch deleted) |
-| RE5 | DONE — PR #24 (squash 30b2c6d) | `main` (branch deleted) |
-| RE6 | DONE — PR #25 (squash 9649e73) | `main` (branch deleted) |
-| RE7 | DONE — PR #27 (squash 3cb17a8) | `main` (branch deleted) |
-| RE8 | DONE — PR #29 (squash b6ffa50) | `main` (branch deleted) |
-| RE9 | DONE — PR #31 (squash 68391f9) | `main` (branch deleted) |
-| RE10 | DONE — merged via PR #33 (squash e6e56aa; branch deleted) (144 match · 33 fixed · 0 mismatch · 0 unverified; 57 fixtures; 4,769 Rust tests; 92.11% lines / 90.58% branches; Swift 28 app / 236 ShellKit) | `main` (branch deleted) |
-| RE11 | Not started | — |
+| Epic | Depends on | Status | Branch / PR |
+|---|---|---|---|
+| RE1 | Phase-0 spike records (`docs/spikes/`) | DONE | `main` (PR #14, branch deleted) |
+| RE2 | `RE1` | DONE — PR #15 | `topic/re2-observation-plane` (branch deleted) |
+| RE3 | `RE2` | DONE — PR #18 (squash, 1be4b58) | `main` (branch deleted) |
+| RE4 | `RE2`, `RE3` | DONE — PR #21 | `main` (branch deleted) |
+| RE5 | `RE1`–`RE4` | DONE — PR #24 (squash 30b2c6d) | `main` (branch deleted) |
+| RE6 | `RE5` | DONE — PR #25 (squash 9649e73) | `main` (branch deleted) |
+| RE7 | `RE6` | DONE — PR #27 (squash 3cb17a8) | `main` (branch deleted) |
+| RE8 | `RE4`, `RE5`, `RE6` | DONE — PR #29 (squash b6ffa50) | `main` (branch deleted) |
+| RE9 | `RE7`, `RE8` | DONE — PR #31 (squash 68391f9) | `main` (branch deleted) |
+| RE10 | `RE1`–`RE9` | DONE — merged via PR #33 (squash e6e56aa; branch deleted) (144 match · 33 fixed · 0 mismatch · 0 unverified; 57 fixtures; 4,769 Rust tests; 92.11% lines / 90.58% branches; Swift 28 app / 236 ShellKit) | `main` (branch deleted) |
+| RE11 | `RE6`, `RE10` | DONE — PR #35 (squash; branch deleted) | `main` (branch deleted) |
 
 Remediation 2026-12-18: [PR #23](https://github.com/mbuckaway/anton-cu/pull/23) merged (`8d8780e`, squash)
 lands the RE1–RE4 audit remediation (RT51 peer gate landed, binding enforcement, delivery seams,
@@ -201,4 +201,10 @@ merge gate). Residuals remain: the tag-driven GitHub release round-trip is unexe
 1.0 tag; `OPEN-7` (`anton-tcc-arm64` `tcc-integration` lane planned/absent, release-blocking per
 `docs/CI-AND-RELEASE.md` §8, not a merge gate); the 1.0 version bump remains its own PR
 (`docs/CI-AND-RELEASE.md` §4.4). The remaining epic is RE11 — UI contract conformance on
-`topic/re11-ui-contract-conformance` (not started).
+`topic/re11-ui-contract-conformance` (not started) — superseded 2026-12-26: RE11 is DONE, merged via
+PR #35 (squash; branch deleted).
+
+Status 2026-12-26: **RE11 — UI contract conformance is DONE**, merged via PR #35 (squash; branch
+`topic/re11-ui-contract-conformance` deleted; RT117, RT119, RT120, RT121 landed; RT118 removed). The
+epic register is exhausted — no PENDING epic remains. Next is the separate 1.0 version-bump PR and
+the `v1.0.0` tag.

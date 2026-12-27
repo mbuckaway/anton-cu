@@ -10,8 +10,8 @@
 
 > **Review corrections**
 > - The original had two transports and one handler. The port keeps one handler and one transport (RD-2).
-> - "Port" here means behaviour and contract, not source: the original application's source is not in this workspace (`docs/source-inventory.md:718`); the target sources (`crates/` and `apps/AntonCU/`) now exist.
-> - The source has no oracle and no test suite (`docs/source-inventory.md:652`). Parity rows are authored from committed contracts, never discovered from a golden transcript.
+> - "Port" here means behaviour and contract, not source: the original application's source is not in this workspace (`docs/source-inventory.md:733`); the target sources (`crates/` and `apps/AntonCU/`) now exist.
+> - The source has no oracle and no test suite (`docs/source-inventory.md:665`). Parity rows are authored from committed contracts, never discovered from a golden transcript.
 > - Recordings use a new state root; nothing is imported from the original application.
 
 ## 1. Purpose and non-goals
@@ -29,11 +29,11 @@
 - No TCP listener, no loopback listener, LAN mode, wildcard bind or remote client.
 - No browser-bridge functionality; the panel route is a seam only (RD-10).
 - No vendor agent kernel, no prompt orchestration and no model hosting.
-- No deterministic playback engine; the source has none (`docs/source-inventory.md:712`).
+- No deterministic playback engine; the source has none (`docs/source-inventory.md:725`).
 - No Windows or Linux implementation in this phase; only the seam they will use.
 - No UI framework migration beyond the thin SwiftUI shell (RD-3).
-- No synthetic cursor overlay: the service posts no cursor warp (RD-6) and the shell draws no cursor (`D-13`).
-- No second detail window: the preview is one floating window whose paused surface is a card inside it (`preview-paused`), not a companion window (`D-13`).
+- No synthetic cursor overlay: the service posts no cursor warp (RD-6) and the shell draws no cursor (`UI-D-13`).
+- No second detail window: the preview is one floating window whose paused surface is a card inside it (`preview-paused`), not a companion window (`UI-D-13`).
 - No binary compatibility with the original application's private state or signatures.
 
 ## 2. Port strategy
@@ -66,7 +66,7 @@ Proven, low-risk cores first; each step leaves a runnable service.
 | 7 | Recording pipeline and HUD control ops | Depends on observation and input events | Filter, redaction, session finalise, discard |
 | 8 | MCP stdio front-end, admin ops, shell routes, update | Edge surfaces over a proven engine | End-to-end MCP call, nine route snapshots, update rollback |
 
-`debug_tap`'s availability gate is implemented in RT08 behind the `debug-tap` Cargo feature (the release method list omits `debug_tap`; core predicate `cu-core::tools::debug_tap::available`); the tap body is ported last in RE10 `RT97` and stays release-gated. The browser route is built with the shell but has no backend (RD-10; Q11).
+`debug_tap`'s availability gate is implemented in RT08 behind the `debug-tap` Cargo feature (the release method list omits `debug_tap`; core predicate `cu-core::tools::debug_tap::available`); the tap body was implemented in RE10 `RT97` and stays release-gated. The browser route is built with the shell but has no backend (RD-10; Q11).
 
 ### 2.3 Disposition
 
@@ -74,45 +74,45 @@ Proven, low-risk cores first; each step leaves a runnable service.
 |---|---|---|---|---|
 | UDS framing and connection state machine, server, watchdog, rebind | `docs/source-inventory.md:30-54` | Ported | `cu-core::uds` (`frame`, `conn`), `cu-service::server` | Behaviour preserved; the frame/connection state machine lives in `cu-core::uds` over `Read` + `Write`, the accept loop and bind watch stay in the service, wire types in the core; bind owned by the service (RD-2A) |
 | `hello`, `invoke`, `cancel`, `finish_cell` | `docs/source-inventory.md:60-67` | Ported | `cu-core::uds` (`conn`, `handshake`, `invoke`, `cancel`, `menu`), `cu-core::session` | Gate order preserved; admin tier added beside it (RD-4A) |
-| XPC Mach services and XPC peer validation | `docs/source-inventory.md:443-446` | Dropped | — | Replaced by the UDS peer gate (RD-2); parity rows `fixed` |
+| XPC Mach services and XPC peer validation | `docs/source-inventory.md:451-454` | Dropped | — | Replaced by the UDS peer gate (RD-2); parity rows `fixed` |
 | Shared service-handler entry | `docs/source-inventory.md:147-149` | Ported | `cu-service::dispatcher` | One entry behind UDS only |
-| 21-tool engine and dispatch table | `docs/source-inventory.md:165-192` | Ported | `cu-service::handlers`, `cu-core::tools` (`registry`, `alias`, `control_panel`, `<tool>`) | Tag order frozen; catalog order is metadata only |
-| Alias map and tool schemas | `docs/source-inventory.md:221-239` | Ported | `cu-core::tools::alias` | Names verbatim; snake_case wire (RD-5A) |
+| 21-tool engine and dispatch table | `docs/source-inventory.md:173-200` | Ported | `cu-service::handlers`, `cu-core::tools` (`registry`, `alias`, `control_panel`, `<tool>`) | Tag order frozen; catalog order is metadata only |
+| Alias map and tool schemas | `docs/source-inventory.md:229-247` | Ported | `cu-core::tools::alias` | Names verbatim; snake_case wire (RD-5A) |
 | Admission gate and maintenance queue | `docs/source-inventory.md:92-96` | Ported | `cu-core::admission` | Bounded lock waits preserved |
 | Deadline, cancellation, interruption records | `docs/source-inventory.md:102-106` | Ported | `cu-core::pending` | First-wins completion latch |
-| Pending registry and menu-owner tokens | `docs/source-inventory.md:112-116,503-507` | Ported | `cu-core::pending`, `cu-core::menuowners` | Opaque 72-char token preserved |
+| Pending registry and menu-owner tokens | `docs/source-inventory.md:112-116,516-520` | Ported | `cu-core::pending`, `cu-core::menuowners` | Opaque 72-char token preserved |
 | Snapshot store, page lease, pinning, burst context | `docs/source-inventory.md:122-141` | Ported | `cu-core::observation` (`snapshot`, `page`, `binding`) | Depth 63 (RD-5; Q1) |
-| AX capture and text rendering | `docs/source-inventory.md:283-309` | Ported | `cu-macos::ax`, `cu-core::observation::render` | Multi-attribute reads, 0.2 s timeout, bounds |
-| Chromium/Electron flags and priming | `docs/source-inventory.md:315-317` | Ported | `cu-macos::apps` | Flags are load-bearing for routing |
-| ScreenCaptureKit capture, JPEG, masks | `docs/source-inventory.md:336-359` | Ported | `cu-macos::capture` | Auth dialog masks preserved |
-| Input substrate: `CGEventPostToPid`, SkyLight | `docs/source-inventory.md:372-376` | Ported | `cu-macos::input`, `cu-macos::skylight` | No global post, no cursor warp (RD-6) |
-| Context-menu recovery | `docs/source-inventory.md:409-416` | Ported | `cu-macos::input::ctxmenu` | 2.5 s deadline, guard conditions preserved |
-| Pending editor writes | `docs/source-inventory.md:422-426` | Ported | `cu-core::input` state machine | Decision ladder and replay predicate |
-| Recording capture, normalise, filter, redact, JSONL | `docs/source-inventory.md:529-584` | Ported | `cu-core::record`, `cu-service::recording` | Consent enforced by the service (Q8) |
-| Recording action journal | `docs/source-inventory.md:583` | Ported | `cu-service::recording` | Sidecar of agent tool calls |
-| Recording playback | `docs/source-inventory.md:712` | Not ported | — | Did not exist; not invented |
-| Browser bridge: extension, relay, installer | `docs/source-inventory.md:617-627` | Dropped | `apps/AntonCU` route seam only | RD-10 |
-| Telemetry: app, daemon, extension stacks | `docs/source-inventory.md:604-615` | Dropped | — | RD-7; zero retained surfaces |
-| MCP stdio front-end | `docs/source-inventory.md:268-269` | Rewritten | `cu-service::mcp` | UDS client, not XPC client (RD-4) |
-| Menu-bar app, panel, onboarding, HUD | `docs/source-inventory.md:482-497` | Rewritten | `apps/AntonCU` | SwiftUI, presentation only (RD-3; Q7) |
-| Updater | `docs/source-inventory.md:513-515` | Rewritten | `cu-core::update` + `cu-service::update` | Pure check/verify/apply/state/env/fence engine in `cu-core`; `GitHubReleases` (`ureq` + native-tls), `UpdateManager`, `MacUpdatePlatform` and the `anton-cu update` helper in `cu-service`; in-process `minisign-verify` crate; user-initiated GitHub Releases only (RD-9; Q13) |
-| `debug_tap` | `docs/source-inventory.md:215` | Ported, gated | `cu-core::tools::debug_tap`, `cu-service::handlers` | Availability gate implemented in RT08 (`debug-tap` feature, release method list omits `debug_tap`); tap body implemented in RE10 `RT97`; release-disabled unless explicitly enabled |
-| Permissions flow and TCC probes | `docs/source-inventory.md:462-467` | Ported | `cu-macos::permissions`, shell onboarding | Probe without prompting |
-| Desktop-access settings | `docs/source-inventory.md:473-475` | Ported | `cu-service::admin`, `cu-macos::paths` | New versioned schema (RD-14; Q6) |
-| Launch agent and registration | `docs/source-inventory.md:441-442` | Rewritten | `cu-macos::launchd` | No MachServices; service binds (RD-2A) |
-| Agent detection and connect toggles | `docs/source-inventory.md:488` | Partial | `cu-service::admin`, `cu-core::agentconfig` | Per-agent switches stay copy-only; the separate `Use Safari MCP` toggle is the only writer, through `mcp.safari.get`/`mcp.safari.set` and the per-agent adapters (RD-15; Q12) |
+| AX capture and text rendering | `docs/source-inventory.md:291-317` | Ported | `cu-macos::ax`, `cu-core::observation::render` | Multi-attribute reads, 0.2 s timeout, bounds |
+| Chromium/Electron flags and priming | `docs/source-inventory.md:323-325` | Ported | `cu-macos::apps` | Flags are load-bearing for routing |
+| ScreenCaptureKit capture, JPEG, masks | `docs/source-inventory.md:344-367` | Ported | `cu-macos::capture` | Auth dialog masks preserved |
+| Input substrate: `CGEventPostToPid`, SkyLight | `docs/source-inventory.md:380-384` | Ported | `cu-macos::input`, `cu-macos::skylight` | No global post, no cursor warp (RD-6) |
+| Context-menu recovery | `docs/source-inventory.md:417-424` | Ported | `cu-macos::input::ctxmenu` | 2.5 s deadline, guard conditions preserved |
+| Pending editor writes | `docs/source-inventory.md:430-434` | Ported | `cu-core::input` state machine | Decision ladder and replay predicate |
+| Recording capture, normalise, filter, redact, JSONL | `docs/source-inventory.md:542-597` | Ported | `cu-core::record`, `cu-service::recording` | Consent enforced by the service (Q8) |
+| Recording action journal | `docs/source-inventory.md:596` | Ported | `cu-service::recording` | Sidecar of agent tool calls |
+| Recording playback | `docs/source-inventory.md:725` | Not ported | — | Did not exist; not invented |
+| Browser bridge: extension, relay, installer | `docs/source-inventory.md:630-640` | Dropped | `apps/AntonCU` route seam only | RD-10 |
+| Telemetry: app, daemon, extension stacks | `docs/source-inventory.md:617-628` | Dropped | — | RD-7; zero retained surfaces |
+| MCP stdio front-end | `docs/source-inventory.md:276-277` | Rewritten | `cu-service::mcp` | UDS client, not XPC client (RD-4) |
+| Menu-bar app, panel, onboarding, HUD | `docs/source-inventory.md:490-500` | Rewritten | `apps/AntonCU` | SwiftUI, presentation only (RD-3; Q7) |
+| Updater | `docs/source-inventory.md:526-528` | Rewritten | `cu-core::update` + `cu-service::update` | Pure check/verify/apply/state/env/fence engine in `cu-core`; `GitHubReleases` (`ureq` + native-tls), `UpdateManager`, `MacUpdatePlatform` and the `anton-cu update` helper in `cu-service`; in-process `minisign-verify` crate; user-initiated GitHub Releases only (RD-9; Q13) |
+| `debug_tap` | `docs/source-inventory.md:223` | Ported, gated | `cu-core::tools::debug_tap`, `cu-service::handlers` | Availability gate implemented in RT08 (`debug-tap` feature, release method list omits `debug_tap`); tap body implemented in RE10 `RT97`; release-disabled unless explicitly enabled |
+| Permissions flow and TCC probes | `docs/source-inventory.md:470-475` | Ported | `cu-macos::permissions`, shell onboarding | Probe without prompting |
+| Desktop-access settings | `docs/source-inventory.md:481-483` | Ported | `cu-service::admin`, `cu-macos::paths` | New versioned schema (RD-14; Q6) |
+| Launch agent and registration | `docs/source-inventory.md:449-450` | Rewritten | `cu-macos::launchd` | No MachServices; service binds (RD-2A) |
+| Agent detection and connect toggles | `docs/source-inventory.md:496` | Partial | `cu-service::admin`, `cu-core::agentconfig` | Per-agent switches stay copy-only; the separate `Use Safari MCP` toggle is the only writer, through `mcp.safari.get`/`mcp.safari.set` and the per-agent adapters (RD-15; Q12) |
 
 Deliberate wire divergences from the source, each recorded as `fixed` with the deciding RD rather than silently matched:
 
 | Divergence | Decision | Why |
 |---|---|---|
-| No XPC transport; every client is UDS | RD-2 | Both source transports converged on one handler (`docs/source-inventory.md:191-192`); the port keeps the handler and one authenticated plane |
-| Token compared in constant time | RD-2 | The source evidence contradicts itself (`docs/source-inventory.md:656`) |
-| Wire keys snake_case, explicitly mapped | RD-5A | The source's mapping strategy is unknown (`docs/source-inventory.md:661`) |
-| Attachment `sha256` populated | RD-12 | Declared but never populated in the source (`docs/source-inventory.md:684`); every attachment carries a digest over the decoded bytes so integrity is checkable locally |
-| `drag_paths` result carries a top-level `ok` | RD-13 | The source result struct omits it while its schema promises it (`docs/source-inventory.md:668`); `ok` is uniform across every other tool result |
-| Recording start requires a service-side consent assertion | Q8 | The source enforced consent only in one front-end (`docs/source-inventory.md:711`) |
-| Desktop-access file has a versioned envelope | RD-14 | The source schema is unrecovered (`docs/source-inventory.md:700`); R-73 already requires the write to be versioned (Q6) |
+| No XPC transport; every client is UDS | RD-2 | Both source transports converged on one handler (`docs/source-inventory.md:199-200`); the port keeps the handler and one authenticated plane |
+| Token compared in constant time | RD-2 | The source evidence contradicts itself (`docs/source-inventory.md:669`) |
+| Wire keys snake_case, explicitly mapped | RD-5A | The source's mapping strategy is unknown (`docs/source-inventory.md:674`) |
+| Attachment `sha256` populated | RD-12 | Declared but never populated in the source (`docs/source-inventory.md:697`); every attachment carries a digest over the decoded bytes so integrity is checkable locally |
+| `drag_paths` result carries a top-level `ok` | RD-13 | The source result struct omits it while its schema promises it (`docs/source-inventory.md:681`); `ok` is uniform across every other tool result |
+| Recording start requires a service-side consent assertion | Q8 | The source enforced consent only in one front-end (`docs/source-inventory.md:724`) |
+| Desktop-access file has a versioned envelope | RD-14 | The source schema is unrecovered (`docs/source-inventory.md:713`); R-73 already requires the write to be versioned (Q6) |
 
 ## 3. Crate graph and workspace layout
 
@@ -224,18 +224,18 @@ crates/cu-service/src/
 | Source fact | Target |
 |---|---|
 | `RuntimeSocketServer` and connection lifecycle (`docs/source-inventory.md:30-54`) | `cu-service::server`, `conn`, `watchdog` |
-| `RuntimeInvokeRequest` and response envelope (`docs/source-inventory.md:268`) | `cu-core::protocol`, `wire` |
-| 21-tag dispatch table (`docs/source-inventory.md:165-185`) | `cu-core::tools` (`registry`), `cu-service::handlers` |
+| `RuntimeInvokeRequest` and response envelope (`docs/source-inventory.md:276`) | `cu-core::protocol`, `wire` |
+| 21-tag dispatch table (`docs/source-inventory.md:173-193`) | `cu-core::tools` (`registry`), `cu-service::handlers` |
 | `ToolExecutionGate` (`docs/source-inventory.md:92-96`) | `cu-core::admission` |
 | `ObservedSnapshotStore`, `PageLease` (`docs/source-inventory.md:122-132`) | `cu-core::observation` (`snapshot`, `page`) |
-| `AXTree`, `TraversalBudget` (`docs/source-inventory.md:283-298`) | `cu-macos::ax` |
-| `Screenshot.Screenshot.capture` (`docs/source-inventory.md:336-348`) | `cu-macos::capture` |
-| `BackgroundInput`, SkyLight wrappers (`docs/source-inventory.md:372-376`) | `cu-macos::input`, `skylight` |
-| `PermissionFlow` (`docs/source-inventory.md:462-467`) | `cu-macos::permissions` |
-| `RecordingPipeline`, `JSONLStore` (`docs/source-inventory.md:545-584`) | `cu-core::record`, `cu-service::recording` |
-| `ControlPanelPresenter`, routes (`docs/source-inventory.md:482-497`) | `apps/AntonCU` |
-| `LaunchAgent.install` (`docs/source-inventory.md:441-442`) | `cu-macos::launchd` |
-| Telemetry and browser bridge (`docs/source-inventory.md:604-627`) | No target; excluded |
+| `AXTree`, `TraversalBudget` (`docs/source-inventory.md:291-306`) | `cu-macos::ax` |
+| `Screenshot.Screenshot.capture` (`docs/source-inventory.md:344-356`) | `cu-macos::capture` |
+| `BackgroundInput`, SkyLight wrappers (`docs/source-inventory.md:380-384`) | `cu-macos::input`, `skylight` |
+| `PermissionFlow` (`docs/source-inventory.md:470-475`) | `cu-macos::permissions` |
+| `RecordingPipeline`, `JSONLStore` (`docs/source-inventory.md:558-597`) | `cu-core::record`, `cu-service::recording` |
+| `ControlPanelPresenter`, routes (`docs/source-inventory.md:490-500`) | `apps/AntonCU` |
+| `LaunchAgent.install` (`docs/source-inventory.md:449-450`) | `cu-macos::launchd` |
+| Telemetry and browser bridge (`docs/source-inventory.md:617-640`) | No target; excluded |
 
 ### 3.4 Async boundary
 
@@ -282,18 +282,18 @@ Seven source-inventory passes were collapsed into one design. This section recor
 
 | Evidence | Fact | Forced decision |
 |---|---|---|
-| Two transports, one handler (`docs/source-inventory.md:191-192`) | XPC and UDS converged on `ServiceHandler` | One UDS plane and one dispatcher (RD-2) |
-| 21 tags, two orderings (`docs/source-inventory.md:187-192`; the three 0.7.10 system-state tools extend both) | Only tag order is load-bearing | Freeze tag order in the catalog; catalog order is display metadata |
-| Wire keys are snake_case while interfaces are camelCase (`docs/source-inventory.md:661`) | No coding-key strategy recovered | Freeze snake_case on the wire (RD-5A; Q2) |
-| Capture bounds 4000 / 63 / 2 MiB / 5 s (`docs/source-inventory.md:284-288`) | Bounds are the contract | Bounds live in `cu-core::observation::bounds`, not in a handler |
-| Input is pid-scoped (`docs/source-inventory.md:372`) | No global post, no cursor warp | Input trait exposes only pid-scoped delivery (RD-6) |
-| Page lease 60 s; snapshots have no TTL (`docs/source-inventory.md:127`) | Two different lifetimes | Model them separately; never collapse to one TTL |
-| Consent enforced only in a front-end (`docs/source-inventory.md:711`) | Service accepts a start without consent | Service requires an admin consent assertion (Q8) |
-| No oracle and no tests (`docs/source-inventory.md:652`) | Parity cannot be discovered | Author fixtures from committed artifacts; parity rows are reviewed |
-| Telemetry default-on, no opt-out (`docs/source-inventory.md:604-615`) | Three independent stacks | Zero telemetry; no opt-out to design (RD-7) |
-| Bridge had unauthenticated local control (`docs/source-inventory.md:626`) | Security findings | Exclude the bridge; route seam only (RD-10) |
-| Updater had no Sparkle symbols and background state files (`docs/source-inventory.md:513-515`) | Custom background updater | User-initiated download, verify, stage, rollback (RD-9) |
-| XPC grants do not transfer across code identity (`docs/source-inventory.md:467`) | TCC binds to the signature | Expect re-prompt; never assume inherited grants |
+| Two transports, one handler (`docs/source-inventory.md:199-200`) | XPC and UDS converged on `ServiceHandler` | One UDS plane and one dispatcher (RD-2) |
+| 21 tags, two orderings (`docs/source-inventory.md:195-200`; the three 0.7.10 system-state tools extend both) | Only tag order is load-bearing | Freeze tag order in the catalog; catalog order is display metadata |
+| Wire keys are snake_case while interfaces are camelCase (`docs/source-inventory.md:674`) | No coding-key strategy recovered | Freeze snake_case on the wire (RD-5A; Q2) |
+| Capture bounds 4000 / 63 / 2 MiB / 5 s (`docs/source-inventory.md:292-296`) | Bounds are the contract | Bounds live in `cu-core::observation::bounds`, not in a handler |
+| Input is pid-scoped (`docs/source-inventory.md:380`) | No global post, no cursor warp | Input trait exposes only pid-scoped delivery (RD-6) |
+| Page lease 60 s; snapshots have no TTL (`docs/source-inventory.md:123,127`) | Two different lifetimes | Model them separately; never collapse to one TTL |
+| Consent enforced only in a front-end (`docs/source-inventory.md:724`) | Service accepts a start without consent | Service requires an admin consent assertion (Q8) |
+| No oracle and no tests (`docs/source-inventory.md:665`) | Parity cannot be discovered | Author fixtures from committed artifacts; parity rows are reviewed |
+| Telemetry default-on, no opt-out (`docs/source-inventory.md:617-628`) | Three independent stacks | Zero telemetry; no opt-out to design (RD-7) |
+| Bridge had unauthenticated local control (`docs/source-inventory.md:639`) | Security findings | Exclude the bridge; route seam only (RD-10) |
+| Updater had no Sparkle symbols and background state files (`docs/source-inventory.md:526-528`) | Custom background updater | User-initiated download, verify, stage, rollback (RD-9) |
+| XPC grants do not transfer across code identity (`docs/source-inventory.md:475`) | TCC binds to the signature | Expect re-prompt; never assume inherited grants |
 
 ### 4.2 Boundary rules
 
@@ -381,7 +381,7 @@ There is no thread pool and no work stealing. One admitted tool at a time is a f
 ### 5.3 Cancellation and deadlines
 
 - Every admitted request carries a cancellation token and a deadline.
-- Cancellation is polled inside AX traversal per node, inside capture stages, and inside input loops; cancel wins over deadline (`docs/source-inventory.md:290`).
+- Cancellation is polled inside AX traversal per node, inside capture stages, and inside input loops; cancel wins over deadline (`docs/source-inventory.md:298`).
 - A deadline reply marks the request completed before I/O, so the timer and the handler cannot both reply (`docs/source-inventory.md:116`).
 - Cancelling input calls the input-session cancel path; a stale input must not continue after a deadline (`docs/source-inventory.md:106`).
 - Disconnect cancels all pending requests on that connection with `disconnected` and closes the input session (`docs/source-inventory.md:54`).
@@ -395,7 +395,7 @@ There is no thread pool and no work stealing. One admitted tool at a time is a f
 - Responses over 8 MiB become `response_too_large`, then close if still oversize (`docs/source-inventory.md:41`).
 - The watchdog rebinds on an invalid fd or a replaced path with exponential backoff capped at 30 s (`docs/source-inventory.md:51-52`).
 - The service is idle without clients; the only periodic work is the watchdog. No poll of network, desktop or filesystem exists.
-- Shutdown stops accepting, cancels pending, finalises a live recording as interrupted, removes the socket, releases the lock and exits. Startup marks unfinished recordings as interrupted (`docs/source-inventory.md:576`).
+- Shutdown stops accepting, cancels pending, finalises a live recording as interrupted, removes the socket, releases the lock and exits. Startup marks unfinished recordings as interrupted (`docs/source-inventory.md:589`).
 
 Deadlock avoidance: fixed lock order (connection send lock, then session lock, never the reverse), bounded gate acquisition in about 25 ms slices (`docs/source-inventory.md:94`), platform callbacks through channels with timeouts, and no blocking call while holding the gate.
 
@@ -477,7 +477,7 @@ automation write (RD-16). Other agents stay copy-only.
 
 **Detection is ported, not invented.** The source already discovered local agents and reported them in
 the panel; Claude Code, Codex and Gemini are the three it detected (`R-83`;
-`docs/source-inventory.md:484`). This port keeps those three signals as they are and adds **Kimi Code**
+`docs/source-inventory.md:492,496`). This port keeps those three signals as they are and adds **Kimi Code**
 as a fourth, using Kimi's own data directory and `kimi` binary. What is genuinely new is the *writer*:
 the source detected agents but wrote no config, so the adapters, the ownership classification and the
 journal below are the design addition (RD-15). Keep the two halves separate when reading this section —
@@ -621,7 +621,7 @@ API and no elevation. The probe is local, short-lived and sends nothing anywhere
 
 - The `id` field is echoed exactly as received, including JSON null, not re-typed.
 - The token comparison is constant-time and length-safe (Q3).
-- `screenshot_id` fallback is the literal `"screenshot"` when absent; per-window attachment ids use `"screenshot:<window_id>"` and dedupe against the top-level id (`docs/source-inventory.md:356-357`).
+- `screenshot_id` fallback is the literal `"screenshot"` when absent; per-window attachment ids use `"screenshot:<window_id>"` and dedupe against the top-level id (`docs/source-inventory.md:364-365`).
 - `sha256` is computed over the decoded image bytes, not the base64 text.
 - Non-finite floats are rejected when encoding frames and paths; JSON has no NaN.
 - A frame length that is short, huge or non-monotonic closes the connection without a reply.
@@ -633,6 +633,7 @@ code constants. The ten documents and their concern:
 
 | Concern | Document |
 |---|---|
+| Index and change process | [`docs/ui/README.md`](ui/README.md) |
 | Control inventory, roles, states, ids | [`docs/ui/UI-INVENTORY.md`](ui/UI-INVENTORY.md) |
 | Service op / shell-state bindings | [`docs/ui/UI-DATA-MAP.md`](ui/UI-DATA-MAP.md) |
 | Focus, keyboard, VoiceOver | [`docs/ui/UI-BEHAVIOUR.md`](ui/UI-BEHAVIOUR.md) |
@@ -642,7 +643,6 @@ code constants. The ten documents and their concern:
 | String catalog (English ships; additional languages by resource) | [`docs/ui/UI-LOCALISATION.md`](ui/UI-LOCALISATION.md) |
 | Closed UI decisions and residuals | [`docs/ui/UI-GAP-REGISTER.md`](ui/UI-GAP-REGISTER.md) |
 | Portable vs macOS-only surface | [`docs/ui/UI-PLATFORM-SEAM.md`](ui/UI-PLATFORM-SEAM.md) |
-| Index and change process | [`docs/ui/README.md`](ui/README.md) |
 
 RE11 keeps the cross-doc references current and verifies them by review (no automated docs gate; the docs gate was removed 2026-12-21).
 
@@ -655,15 +655,15 @@ RE11 keeps the cross-doc references current and verifies them by review (no auto
 | Transport | Silent close, `response_too_large` | `docs/source-inventory.md:74-75` | Reconnect; no automatic resend of an in-flight tool call |
 | Authentication | `unauthorized` (handshake or admin-tier refusal) | Same | Fix token or signature; never retry blindly |
 | Protocol | `invalid_request` (including unknown admin op and non-string `args.session_id`), `duplicate_request`, `request_not_found` | Same | New request id; correct the field |
-| Policy | `approval_required`, `desktop_access_denied` | Same; `docs/source-inventory.md:474` | Obtain approval or enable desktop access, then retry |
+| Policy | `approval_required`, `desktop_access_denied` | Same; `docs/source-inventory.md:482` | Obtain approval or enable desktop access, then retry |
 | Deadline and cancel | `deadline_exceeded`, `cancelled` | Same | Re-observe before retrying input |
 | Menu ownership | `invalid_menu_owner` | Same | Acquire or refresh an owner |
-| Tool | `stale_window`, stale or foreign binding (`STALE_BINDING_ERROR`, 120 B), `native_sheet_guard`, `ax_window_move`, `unverifiable` | `docs/source-inventory.md:382` | Re-list or re-observe; `unverifiable` requires a screenshot check |
-| Permission | Recovery record `{permission, entrypoint, retry_after}` | `docs/source-inventory.md:384` | Guide the user, then retry after the stated delay |
+| Tool | `stale_window`, stale or foreign binding (`STALE_BINDING_ERROR`, 120 B), `native_sheet_guard`, `ax_window_move`, `unverifiable` | `docs/source-inventory.md:390` | Re-list or re-observe; `unverifiable` requires a screenshot check |
+| Permission | Recovery record `{permission, entrypoint, retry_after}` | `docs/source-inventory.md:392` | Guide the user, then retry after the stated delay |
 | Full Disk Access | `webdriver_plist_denied` with a recovery record naming `SystemPolicyAllFiles` and no retry-after | RD-16; R-77 | Guide only: open the pane, the user grants and relaunches the app; never retry in a loop and never escalate |
 | Safari restart | `safari_restart_required` | RD-16; R-121 | Retry after the user has quit and reopened Safari; `Check Again` re-reads the launch date, it does not probe |
-| Platform | AX error, capture error, missing SkyLight symbol | `docs/source-inventory.md:297,344,374` | No fallback; report typed failure |
-| Recording | `session_busy`, `invalid_session`, `consent_required`, `write_failure`, `limit_expired`, `journal_cap`, `traversal` | `docs/source-inventory.md:591` | Stop the live session, supply consent or fix storage/path |
+| Platform | AX error, capture error, missing SkyLight symbol | `docs/source-inventory.md:305,352,381` | No fallback; report typed failure |
+| Recording | `session_busy`, `invalid_session`, `consent_required`, `write_failure`, `limit_expired`, `journal_cap`, `traversal` | `docs/DESIGN.md` §6.4; `docs/runbooks/protocol-compatibility.md:266-269` | Stop the live session, supply consent or fix storage/path |
 | Update | `update_signature_mismatch`, `update_checksum_mismatch`, `update_download_failed`, `update_staging_failed`, `update_apply_failed`, `update_schema_unreadable`, `update_blocked_recording`, `update_blocked_operation`, `update_not_prepared` | RD-9 | Abort; roll back; no unattended retry; blocked recordings/operations leave the prepared update staged and report the blocked copy |
 
 ### 7.2 Typed outcomes
@@ -704,7 +704,7 @@ The port does not retry a tool on the caller's behalf. An agent retries only aft
 ### 8.2 Coverage, TDD and parity
 
 - TDD for `cu-core` and `cu-service`: red, green, refactor, validate. A handler lands with its success case and at least one refusal case.
-- Coverage floor is 90 line and 90 branch for `cu-core`, `cu-service` and `cu-macos`, with a non-zero test count and no exclusions. The Swift shell is exempt from the Rust floor but must pass the route snapshot suite; the ~3,000-line Swift budget is a design goal tracked in review (not a gate).
+- Coverage floor is 90 line and 90 branch for `cu-core`, `cu-service` and `cu-macos`, with a non-zero test count and only `crates/cu-service/src/main.rs` excluded. The Swift shell is exempt from the Rust floor but must pass the route snapshot suite; the ~3,000-line Swift budget is a design goal tracked in review (not a gate).
 - Parity rows use the fixed schema `area | module | contract | source_oracle | target_impl | target_tests | tier | status | rationale`; `source_oracle` is `<binary>:<symbol>@<address>` plus the committed artifact line.
 - There is no oracle. Fixtures are authored from the committed UDS protocol, tool-schema and dispatch artifacts listed under "Evidence provenance" in `docs/source-inventory.md`, and from the inventory itself; a self-asserting round-trip test is not acceptable evidence.
 - Status vocabulary: `match`, `fixed`, `mismatch`, `unverified`. `fixed` requires an RD and a rationale; `mismatch` and `unverified` block the seam.
@@ -712,7 +712,7 @@ The port does not retry a tool on the caller's behalf. An agent retries only aft
 
 ### 8.3 Fixtures and the golden host
 
-- One golden host: macOS 27.3 (build 26C60), arm64, adopted as the plan's golden host with the recorded accepted deviations from the macOS 14 recipe — macOS 27.3 (26C60) instead of macOS 14, network on, and the daily-use user (`docs/spikes/15-golden-host.md`, `docs/spikes/17-observation-plane.md:94-98`). Fixed display scaling and synthetic-app provisioning were not accepted; they remain host-preparation/RT06 items (`docs/spikes/15-golden-host.md:5-8,49-57`). macOS 14 remains the deployment floor (RD-20). Host OS drift (recorded 2026-12-18, confirmed 2026-12-20): the same adopted golden host now runs **macOS 27.4 (26D5036g)** arm64; the drift is recorded, RID/RD-20's host identity is unchanged, and the fixtures that name 27.3 (26C60) remain the historical capture record.
+- One golden host: macOS 27.3 (build 26C60), arm64, adopted as the plan's golden host with the recorded accepted deviations from the macOS 14 recipe — macOS 27.3 (26C60) instead of macOS 14, network on, and the daily-use user (`docs/spikes/15-golden-host.md`, `docs/spikes/17-observation-plane.md:99-103`). Fixed display scaling and synthetic-app provisioning were not accepted; they remain host-preparation/RT06 items (`docs/spikes/15-golden-host.md:5-8,49-57`). macOS 14 remains the deployment floor (RD-20). Host OS drift (recorded 2026-12-18, confirmed 2026-12-20): the same adopted golden host now runs **macOS 27.4 (26D5036g)** arm64; the drift is recorded, RID/RD-20's host identity is unchanged, and the fixtures that name 27.3 (26C60) remain the historical capture record.
 - The default `macos-15` gate proves AX conformance through the `cu-core` platform seam, the `test-platform` fake and committed fixtures. The golden-host ENTRY/bootstrap record (signing identity, signed harness, `AXIsProcessTrusted() == true`) is recorded in `docs/spikes/17-observation-plane.md`; real-AX conformance remains ENTRY for the `tcc-integration` lane (planned self-hosted lane target `anton-tcc-arm64`), not a GitHub CI job (RD-20).
 - Signed-bundle grants follow the LaunchServices-launched signed bundle identity, not a shell child attributed to its responsible parent. The golden-host harness is the signed bundle `ca.buckaway.anton-cu.harness` at `~/Applications/Anton-CU Harness.app` with hardened runtime; the G2 identity is `Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)` from `~/traillens-signing` (public path only; no key material or secrets recorded) (RD-20).
 - AX and screenshot goldens are host-specific; they pin structure and bounds, not exact pixels where the OS version changes rendering.
@@ -727,7 +727,7 @@ The port does not retry a tool on the caller's behalf. An agent retries only aft
 
 - The port creates its own state root and token. Nothing is read from the original application's directories, and no original recording is imported.
 - A user can run both applications, but only one should drive the desktop at a time. The port never disables, stops or edits the other app.
-- TCC grants re-prompt because the code identity differs (`docs/source-inventory.md:467`).
+- TCC grants re-prompt because the code identity differs (`docs/source-inventory.md:475`).
 - Settings and desktop-access files are new; their schemas are versioned from day one (Q6).
 
 ### 9.2 Cutover gate
@@ -756,7 +756,7 @@ A seam does not flip until:
 | TCP or loopback HTTP control API | Broadens exposure, needs an HTTP auth and origin model, and contradicts RD-7. There is no cross-process need that AF_UNIX does not meet. |
 | Engine linked into the Swift app | Agents need a long-lived service without the app window open, and permissions should survive UI restarts. A daemon also gives one admission gate. |
 | MCP server embedded in the daemon | stdio lifetime belongs to the agent host; a wedged or exited agent must not affect other clients. A separate invocation is a UDS client (RD-4). |
-| Porting the browser bridge | Out of scope, and the source bridge had unauthenticated local control and broad extension permissions (`docs/source-inventory.md:626`). Only the UI seam is kept (RD-10). |
+| Porting the browser bridge | Out of scope, and the source bridge had unauthenticated local control and broad extension permissions (`docs/source-inventory.md:639`). Only the UI seam is kept (RD-10). |
 | Telemetry with an opt-out | The prohibition is absolute (RD-7); an opt-out still creates the channel, the identity and the failure mode. |
 | Sparkle or any background updater | RD-9 requires user-initiated updates and forbids polls; a background updater is also a persistent network and privilege surface. |
 | launchd socket activation | Ties bind semantics to launchd, splits socket ownership from the code that watches and rebinds it, and has no analogue on Windows or Linux (RD-2A). |
@@ -770,20 +770,20 @@ A seam does not flip until:
 
 | # | Question | Owner | Resolution path |
 |---|---|---|---|
-| Q1 | Is the capture depth bound 63 or 64? The binary note says 63; the artifact says 64 (`docs/source-inventory.md:653`). | `cu-macos` | Fix 63 per RD-5; add a synthetic 64-deep tree fixture asserting truncation at 63; record the artifact drift in the parity row. |
-| Q2 | Which casing and coding-key strategy is canonical on the wire? (`docs/source-inventory.md:661`) | `cu-core` | RD-5A freezes snake_case; build a codec golden from the committed UDS protocol artifact; keep camelCase in memory only. |
-| Q3 | Is the wire token the file contents verbatim, and when does it rotate? (`docs/source-inventory.md:660`) | `cu-service` | Adopt the 36-byte UUID file contents verbatim; rotate on reinstall or explicit user action; test mode 0600 and constant-time compare. |
-| Q4 | What is the default peer allow-list, and is an unsigned override allowed? (`docs/source-inventory.md:658-659`) | `cu-macos` security | Default to the app's Developer ID designated requirement plus explicit bundle and team allow-lists; unsigned override off in release; capture source policy facts before marking the row `fixed`. |
-| Q5 | **Resolved (D-24/RD-24).** Does `invoke` inherit the 180 s default when `deadline_ms` is absent? (`docs/source-inventory.md:657`) | `cu-core` | `invoke` requires a positive deadline; the service supplies no default; the MCP front-end supplies 180 s; the source accepted an absent deadline per `fixtures/kimicu-0.7.10/uds/invoke-deadline-default.json`; recorded as `fixed` under D-24/RD-24. |
-| Q6 | What is the desktop-access filename and schema? (`docs/source-inventory.md:700`) | `cu-service` | Adopt `desktop-access.json` with `{version, enabled, updated_at}`; exclusive lock plus atomic rename; parity row `fixed`. |
-| Q7 | What are the panel route enum and per-route heights? (`docs/source-inventory.md:698`) | `apps/AntonCU` | **Resolved.** The route enum stands — the nine frozen ids are the panel's only routes, and 03/06/07 are content-sized floating surfaces outside the stack. Per-route heights and scroll policy are measured, not chosen, and are frozen in [`docs/ui/UI-GEOMETRY.md`](ui/UI-GEOMETRY.md); the shell sets each route's content size from the table below and keeps one snapshot golden per route. |
-| Q8 | Where is recording consent enforced? The source enforces it only in a front-end (`docs/source-inventory.md:711`). | `cu-service` | Require `consent:true` on the admin start, refuse tool-tier peers, prompt in the MCP front-end, and test the refusal. |
-| Q9 | Is the recording limit 1800 s, and which clock enforces it? (`docs/source-inventory.md:708`) | `cu-service` | Setting with a 1800 s default; monotonic clock; expiry finalises with an end reason; test with an injected clock. |
-| Q10 | How is secure input recorded? Only the flag is proven (`docs/source-inventory.md:715`). | `cu-core` recording | Stamp the Rust field `secure_input` while the secure-input probe reports a live owner (`owner_pid()` is `Some`), independent of the event target pid; persisted as the JSON key `secureInput` (source camelCase, nested under `keyboard` in the persisted row), with keyboard `text`/`keyEquivalent` stripped and payload text redacted; tap/AX events are enriched with resolved app/window/target context before filtering so excluded apps and private windows suppress in the production path; verify with the secure-field fixture and production-path tests; document in `session.json`. |
-| Q11 | What feeds the Browser bridge route while the bridge is out of scope? (`docs/source-inventory.md:727`) | `apps/AntonCU` | Read only a bridge status file if a future bridge writes one; otherwise show `not-installed`; no socket, no HTTP, no polling (RD-10). |
-| Q12 | What does an agent-connection "connect" toggle change? (`docs/source-inventory.md:488`) | `cu-service` | **Amended by RD-15 and RD-16.** The per-agent connect switches stay copy-only; the Dashboard `Use Safari MCP` toggle is the only writer. It configures detected agents at user scope through per-agent adapters (Claude Code CLI, Codex `toml_edit`, Gemini JSONC, Kimi Code plain-JSON merge), classifies each entry absent/equivalent/conflict, never overwrites a user entry, and journals, backs up, reads back and rolls back every write. The same toggle performs the Safari automation write through `mcp.safari.enable`, gated on Full Disk Access and followed by the Restart-Safari dialog. It never runs `safaridriver --enable` and never wraps, spawns or proxies Apple's Safari MCP server. |
-| Q13 | **Resolved (RE9 RT93/RT94/RT131).** What is the update commit choreography and journal schema? (`docs/source-inventory.md:701`) | `cu-service` | Journal schema pinned by `fixtures/kimicu-0.7.10/update/state-schemas.json` (`update-recovery.json` fields and `beforeSwap`/`newServicePending`/`rollbackPending`/`committed` phases). The shell has one three-press control (`update.check` → `update.prepare` with additive `staged:true` → spawn `anton-cu update` helper); `update.prepare` is not fenced, a failed prepare removes its staging directory, and `ownerPID` is the preparing process id with `checkedAt`/`ownerStartedAt` from the monotonic `Clock` (seconds from the process's monotonic clock origin, not Unix epoch). The helper stops the agent, backs up, swaps, restarts (`launchctl bootstrap` fallback), verifies one healthy session, cleans up only then (backup, journal and staging directory are removed after the healthy session), and rolls back on failure; a live recording or in-flight operation blocks apply via the activity lease (`update_blocked_recording`/`update_blocked_operation`), stale-lease reclamation holds the exclusive advisory lock on the stale lease inode and re-verifies that the path still names that inode before unlink, so only one concurrent owner wins; `LeasePlatform::process_alive` compares process start time to `startedAt` (pid-only fallback when unavailable). `up03_stage_backup_rollback` exercises apply and forced-failure rollback with the fake platform; the golden-host rehearsal is the release-path proof. |
-| Q14 | **Resolved (D-25/RD-25).** Should `get_window_state` be exempt from the approval token? (`docs/source-inventory.md:677`) | `cu-service` | The target requires the token for `get_window_state`; approval is on by default against the distinct 0600 `runtime.approval` secret; recorded as `fixed` under D-25/RD-25. |
+| Q1 | Is the capture depth bound 63 or 64? The binary note says 63; the artifact says 64 (`docs/source-inventory.md:666`). | `cu-macos` | Fix 63 per RD-5; add a synthetic 64-deep tree fixture asserting truncation at 63; record the artifact drift in the parity row. |
+| Q2 | Which casing and coding-key strategy is canonical on the wire? (`docs/source-inventory.md:674`) | `cu-core` | RD-5A freezes snake_case; build a codec golden from the committed UDS protocol artifact; keep camelCase in memory only. |
+| Q3 | Is the wire token the file contents verbatim, and when does it rotate? (`docs/source-inventory.md:673`) | `cu-service` | Adopt the 36-byte UUID file contents verbatim; rotate on reinstall or explicit user action; test mode 0600 and constant-time compare. |
+| Q4 | What is the default peer allow-list, and is an unsigned override allowed? (`docs/source-inventory.md:671-672`) | `cu-macos` security | Default to the app's Developer ID designated requirement plus explicit bundle and team allow-lists; unsigned override off in release; capture source policy facts before marking the row `fixed`. |
+| Q5 | **Resolved (D-24/RD-24).** Does `invoke` inherit the 180 s default when `deadline_ms` is absent? (`docs/source-inventory.md:670`) | `cu-core` | `invoke` requires a positive deadline; the service supplies no default; the MCP front-end supplies 180 s; the source accepted an absent deadline per `fixtures/kimicu-0.7.10/uds/invoke-deadline-default.json`; recorded as `fixed` under D-24/RD-24. |
+| Q6 | What is the desktop-access filename and schema? (`docs/source-inventory.md:713`) | `cu-service` | Adopt `desktop-access.json` with `{version, enabled, updated_at}`; exclusive lock plus atomic rename; parity row `fixed`. |
+| Q7 | What are the panel route enum and per-route heights? (`docs/source-inventory.md:711`) | `apps/AntonCU` | **Resolved.** The route enum stands — the nine frozen ids are the panel's only routes, and 03/06/07 are content-sized floating surfaces outside the stack. Per-route heights and scroll policy are measured, not chosen, and are frozen in [`docs/ui/UI-GEOMETRY.md`](ui/UI-GEOMETRY.md); the shell sets each route's content size from the table below and keeps one snapshot golden per route. |
+| Q8 | Where is recording consent enforced? The source enforces it only in a front-end (`docs/source-inventory.md:724`). | `cu-service` | Require `consent:true` on the admin start, refuse tool-tier peers, prompt in the MCP front-end, and test the refusal. |
+| Q9 | Is the recording limit 1800 s, and which clock enforces it? (`docs/source-inventory.md:721`) | `cu-service` | Setting with a 1800 s default; monotonic clock; expiry finalises with an end reason; test with an injected clock. |
+| Q10 | How is secure input recorded? Only the flag is proven (`docs/source-inventory.md:728`). | `cu-core` recording | Stamp the Rust field `secure_input` while the secure-input probe reports a live owner (`owner_pid()` is `Some`), independent of the event target pid; persisted as the JSON key `secureInput` (source camelCase, nested under `keyboard` in the persisted row), with keyboard `text`/`keyEquivalent` stripped and payload text redacted; tap/AX events are enriched with resolved app/window/target context before filtering so excluded apps and private windows suppress in the production path; verify with the secure-field fixture and production-path tests; document in `session.json`. |
+| Q11 | What feeds the Browser bridge route while the bridge is out of scope? (`docs/source-inventory.md:642-651`) | `apps/AntonCU` | Read only a bridge status file if a future bridge writes one; otherwise show `not-installed`; no socket, no HTTP, no polling (RD-10). |
+| Q12 | What does an agent-connection "connect" toggle change? (`docs/source-inventory.md:496`) | `cu-service` | **Amended by RD-15 and RD-16.** The per-agent connect switches stay copy-only; the Dashboard `Use Safari MCP` toggle is the only writer. It configures detected agents at user scope through per-agent adapters (Claude Code CLI, Codex `toml_edit`, Gemini JSONC, Kimi Code plain-JSON merge), classifies each entry absent/equivalent/conflict, never overwrites a user entry, and journals, backs up, reads back and rolls back every write. The same toggle performs the Safari automation write through `mcp.safari.enable`, gated on Full Disk Access and followed by the Restart-Safari dialog. It never runs `safaridriver --enable` and never wraps, spawns or proxies Apple's Safari MCP server. |
+| Q13 | **Resolved (RE9 RT93/RT94/RT131).** What is the update commit choreography and journal schema? (`docs/source-inventory.md:714`) | `cu-service` | Journal schema pinned by `fixtures/kimicu-0.7.10/update/state-schemas.json` (`update-recovery.json` fields and `beforeSwap`/`newServicePending`/`rollbackPending`/`committed` phases). The shell has one three-press control (`update.check` → `update.prepare` with additive `staged:true` → spawn `anton-cu update` helper); `update.prepare` is not fenced, a failed prepare removes its staging directory, and `ownerPID` is the preparing process id with `checkedAt`/`ownerStartedAt` from the monotonic `Clock` (seconds from the process's monotonic clock origin, not Unix epoch). The helper stops the agent, backs up, swaps, restarts (`launchctl bootstrap` fallback), verifies one healthy session, cleans up only then (backup, journal and staging directory are removed after the healthy session), and rolls back on failure; a live recording or in-flight operation blocks apply via the activity lease (`update_blocked_recording`/`update_blocked_operation`), stale-lease reclamation holds the exclusive advisory lock on the stale lease inode and re-verifies that the path still names that inode before unlink, so only one concurrent owner wins; `LeasePlatform::process_alive` compares process start time to `startedAt` (pid-only fallback when unavailable). `up03_stage_backup_rollback` exercises apply and forced-failure rollback with the fake platform; the golden-host rehearsal is the release-path proof. |
+| Q14 | **Resolved (D-25/RD-25).** Should `get_window_state` be exempt from the approval token? (`docs/source-inventory.md:690`) | `cu-service` | The target requires the token for `get_window_state`; approval is on by default against the distinct 0600 `runtime.approval` secret; recorded as `fixed` under D-25/RD-25. |
 | Q15 | **Resolved (RE7 `RT71`, 2026-12-20).** What is the System and App Protection Override deep link on macOS 27.3, and does a public probe expose grant scope? | `cu-macos` | Verified on the adopted golden host (macOS 27.4, 26D5036g): the system preference extension (`com.apple.settings.PrivacySecurity.extension`) exports the UTType token `privacy-autonomous-control` and the legacy `x-apple.systempreferences` pane tokens (`Privacy_Accessibility`, `Privacy_AllFiles`, `Privacy_ScreenCapture`, …) but no verified `x-apple.systempreferences` query token for the System & App Protection Override pane. The service therefore returns `pane` `privacy_and_security_root` (Privacy & Security root fallback) for the override variant; no URL is invented. Scope visibility remains a limitation: the public trust probe does not report Choose App versus the broad override, so no scope-probe API is invented (RD-21). |
 
 Questions Q1 to Q15 are owned by the named component. An answer that changes a wire shape or a security gate also updates `docs/ARCHITECTURE.md` in the same change.

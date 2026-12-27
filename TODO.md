@@ -1,15 +1,23 @@
 # TODO — Anton-CU
 
 ## Delivery
-- Branch: `main` (RE10 — Parity closure and 1.0 hardening merged via PR #33, squash `e6e56aa`,
+- Branch: `main` (RE11 — UI contract conformance merged via PR #35, squash; branch
+  `topic/re11-ui-contract-conformance` deleted; RE10 — Parity closure and 1.0 hardening merged via
+  PR #33, squash `e6e56aa`,
   merged 2026-12-24; branch `topic/re10-parity-hardening` deleted; RE9 — Distribution & update
   merged via PR #31, squash `68391f9`, branch `topic/re9-distribution-update` deleted; RE8 —
   Record/replay merged via PR #29, squash `b6ffa50`,
   branch `topic/re8-record-replay` deleted; RE7 — Lifecycle & install merged via PR #27, squash
   `3cb17a8`; RE6 merged via PR #25, squash `9649e73`; RE5 merged via PR #24, squash `30b2c6d`;
   RE4 merged via PR #21; RE3 merged via PR #18, squash `1be4b58`; RE2 merged via PR #15; RE1/RE2
-  remediation merged via PR #17; RE1 merged via PR #14; branches deleted). Working branch: `main`.
-- Current work: **RE10 — Parity closure and 1.0 hardening is DONE** (merged to `main` via PR #33
+  remediation merged via PR #17; RE1 merged via PR #14; branches deleted). Working branch: `main` —
+  **RE11 — UI contract conformance is DONE** (merged via PR #35, squash; branch
+  `topic/re11-ui-contract-conformance` deleted); the epic register is exhausted (all RE1..RE11
+  DONE); the next step is the separate 1.0 version-bump PR and the `v1.0.0` tag.
+- Current work: **RE11 — UI contract conformance is DONE** (merged via PR #35, squash; branch
+  `topic/re11-ui-contract-conformance` deleted); the epic register is exhausted (all RE1..RE11
+  DONE); the next step is the separate 1.0 version-bump PR and the `v1.0.0` tag. Prior: **RE10 —
+  Parity closure and 1.0 hardening is DONE** (merged to `main` via PR #33
   ([mbuckaway/anton-cu#33](https://github.com/mbuckaway/anton-cu/pull/33)), squash `e6e56aa`,
   merged 2026-12-24; branch `topic/re10-parity-hardening` deleted; PR head `41398ce` with PR-head CI
   run 51523835574 `Gate success` green). RT97–RT106 and appended RT134–RT147 (14 tasks) landed;
@@ -25,8 +33,7 @@
   Honest residuals: the tag-driven GitHub release round-trip is unexercised until the 1.0 tag;
   `OPEN-7` (`anton-tcc-arm64` `tcc-integration` lane) is planned/absent and release-blocking per
   `docs/CI-AND-RELEASE.md` §8, not a merge gate; the 1.0 version bump remains its own PR
-  (`docs/CI-AND-RELEASE.md` §4.4). Next: **RE11 — UI contract conformance**
-  (`topic/re11-ui-contract-conformance`, not started).
+  (`docs/CI-AND-RELEASE.md` §4.4).
 - Prior: RE9 — Distribution & update is DONE (merged to `main` via PR #31, squash `68391f9`;
   branch `topic/re9-distribution-update` deleted; 4,622 Rust tests, 92.20% lines / 90.75% branches,
   49 fixtures; Swift 23 app / 227 ShellKit; CI run `51187486466` green on `c21283c` including
@@ -81,7 +88,9 @@
       `OPEN-7` (`anton-tcc-arm64` `tcc-integration` lane) is planned/absent and release-blocking per
       `docs/CI-AND-RELEASE.md` §8, not a merge gate; the 1.0 version bump remains its own PR
       (`docs/CI-AND-RELEASE.md` §4.4). Next: RE11 — UI contract conformance
-      (`topic/re11-ui-contract-conformance`, not started).
+      (`topic/re11-ui-contract-conformance`, not started) — superseded 2026-12-26: **RE11 — UI
+      contract conformance is DONE** (merged via PR #35, squash; branch
+      `topic/re11-ui-contract-conformance` deleted).
 - [x] RT97 — `debug_tap` release-gated (RD-19/D-22); new cu-service
       `test_dispatch_invoke_debug_tap_feature_off_returns_unknown_tool`; cu-macos `MacDebugTap`
       tests; `in18_debug_tap_availability` green at `crates/cu-core/tests/integration/in.rs:67`.
@@ -137,8 +146,11 @@
       D-01…D-37; RD-1…RD-33; honest residuals: tag-driven release round-trip unexercised until the
       1.0 tag, `OPEN-7` release-blocking per `CI-AND-RELEASE.md` §8, 1.0 version bump its own PR per
       §4.4).
-- [ ] RE11 — UI contract conformance: next epic (not started; branch
-      `topic/re11-ui-contract-conformance`).
+- [x] RE11 — UI contract conformance: DONE — merged via PR #35 (squash; branch
+      `topic/re11-ui-contract-conformance` deleted); the epic register is exhausted (all
+      RE1..RE11 DONE).
+- [ ] Next: the separate 1.0 version-bump PR and the `v1.0.0` tag (`docs/CI-AND-RELEASE.md`
+      §4.4, §5.1).
 
 ## Non-goals — do not implement
 
@@ -340,14 +352,17 @@
       absent and release-blocking per `docs/CI-AND-RELEASE.md` §8, not a merge gate; the tag-driven
       release round-trip is unexercised until the 1.0 tag (`O-18`); the 1.0 version bump remains its
       own PR (`docs/CI-AND-RELEASE.md` §4.4). Next: RE11 — UI contract conformance
-      (`topic/re11-ui-contract-conformance`, not started).
+      (`topic/re11-ui-contract-conformance`, not started) — superseded 2026-12-26: **RE11 — UI
+      contract conformance is DONE** (merged via PR #35, squash; branch
+      `topic/re11-ui-contract-conformance` deleted).
 
 ## UI contract (mockups → Mac app)
 - [x] Control spec at **120 controls** over nine screens: 01=26, 02=11, 03=9, 04=19, 05=16, 06=7,
       07=8, 08=11, 09=13 (`mockups/src/screens/control-spec.json`).
 - [x] Generated `docs/ui-control-registry.json` and `docs/ui/UI-INVENTORY.md` from the spec.
-- [x] `docs/ui/` build contract written: data map, design system, behaviour, copy deck, geometry,
-      localisation, and gap register.
+- [x] `docs/ui/` build contract written: the ten-document set (README, UI-INVENTORY, UI-DATA-MAP,
+      UI-BEHAVIOUR, UI-DESIGN-SYSTEM, UI-COPY-DECK, UI-GEOMETRY, UI-LOCALISATION, UI-GAP-REGISTER,
+      UI-PLATFORM-SEAM).
 - [x] Mockup geometry measured (`docs/ui/ui-measurements.json`, `scripts/measure-mockups.mjs`).
 - [x] Runbook written: `docs/runbooks/mockups-to-mac-app.md` (frozen mockups → signed Mac app).
 - [x] UI docs referenced from architecture, design, project plan and every epic sheet/prompt; RE11

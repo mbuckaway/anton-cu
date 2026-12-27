@@ -4,7 +4,7 @@
 
 | Epic | Phase(s) | Milestone | Size | Owner role(s) | Status | Topic branch | Plan refs |
 |---|---|---|---|---|---|---|---|
-| `RE11` — UI contract conformance | 6–10 (continuous; no dedicated phase — dispatched alongside RE6–RE10, `docs/PROJECTPLAN.md` §2.1, §3) | No milestone of its own; runs beside `M6`–`M10`, and the 1.0 lock lands on `M10` (`docs/PROJECTPLAN.md` §7.1) | S (4 active tasks: `RT117`, `RT119`, `RT120`, `RT121`; `RT118` removed 2026-12-21) | `docs-writer` (RT117, the RT119 fix pass, RT120, RT121); the RT119 review swarm (`adversarial-reviewer` / `refuter` / `judge` / `completeness-critic`) is dispatched by the main session, not a writer | Not started | `topic/re11-ui-contract-conformance` | `docs/PROJECTPLAN.md` §2.1–§2.3, §4 RE11 (`RT117`–`RT121`), §5.1–§5.2, §5.6–§5.7, §6 (`PR-16`), §7.1, §7.3–§7.4; `docs/ARCHITECTURE.md` §4.3 (and RD-1, RD-3, RD-10, RD-15, RD-16, RD-20, RD-21, RD-22 in §1.1); `docs/DESIGN.md` §6.8, §11 (`Q7`, `Q11`, `Q12`, `Q15`); `docs/REQUIREMENTS.md` register integrity + `R-81`, `R-82`, `R-83`, `R-89`, `R-92`; `docs/CI-AND-RELEASE.md` §4.1 step 10, §4.2, §4.4–§4.5; `docs/PARITY.md` `RFR-11`; `docs/ui/README.md`; `docs/REVIEW-FINDINGS.md` |
+| `RE11` — UI contract conformance | 6–10 (continuous; no dedicated phase — dispatched alongside RE6–RE10, `docs/PROJECTPLAN.md` §2.1, §3) | No milestone of its own; runs beside `M6`–`M10`, and the 1.0 lock lands on `M10` (`docs/PROJECTPLAN.md` §7.1) | S (4 active tasks: `RT117`, `RT119`, `RT120`, `RT121`; `RT118` removed 2026-12-21) | `docs-writer` (RT117, the RT119 fix pass, RT120, RT121); the RT119 review swarm (`adversarial-reviewer` / `refuter` / `judge` / `completeness-critic`) is dispatched by the main session, not a writer | DONE — PR #35 (squash; branch deleted) | `main` (branch deleted) | `docs/PROJECTPLAN.md` §2.1–§2.3, §4 RE11 (`RT117`–`RT121`), §5.1–§5.2, §5.6–§5.7, §6 (`PR-16`), §7.1, §7.3–§7.4; `docs/ARCHITECTURE.md` §4.3 (and RD-1, RD-3, RD-10, RD-15, RD-16, RD-20, RD-21, RD-22 in §1.1); `docs/DESIGN.md` §6.8, §11 (`Q7`, `Q11`, `Q12`, `Q15`); `docs/REQUIREMENTS.md` register integrity + `R-81`, `R-82`, `R-83`, `R-89`, `R-92`; `docs/CI-AND-RELEASE.md` §4.1 step 10, §4.2, §4.4–§4.5; `docs/PARITY.md` `RFR-11`; `docs/ui/README.md`; `docs/REVIEW-FINDINGS.md` |
 
 **Shared defaults (restated in full; the executing agent applies these without reading the plan).**
 
@@ -23,7 +23,7 @@
 - **Oracle:** the pinned UI contract — `mockups/src/screens/control-spec.json` (schema `version: 2`,
   120 controls — 26/11/9/19/16/7/8/11/13 by route) generated into `docs/ui-control-registry.json` and
   `docs/ui/UI-INVENTORY.md`, with `docs/ui/ui-measurements.json` for geometry; UI facts recovered from
-  the pin are cited at `docs/source-inventory.md:482-497,698`. Never `main`, a branch, a date, or
+  the pin are cited at `docs/source-inventory.md:490-500,711`. Never `main`, a branch, a date, or
   "latest".
 - **Verification:** conformance is proven by a manual review walk against the canonical ten-doc list
   (§2.1, §4), not by a script. There is no automated docs check and no `scripts/check-docs.sh`. No
@@ -39,10 +39,10 @@
   package. Rejected crates, repeated in full: any HTTP server crate, any telemetry/analytics/
   event-upload crate, any crate that opens a TCP or UDP listener, any async runtime, and any crate that
   would resolve to a browser-bridge relay or a playback engine (`RD-7`, `RD-10`).
-- **Branch / PR / merge:** `topic/re11-ui-contract-conformance`; one PR per epic for RT117, RT119,
-  RT120, with the RT121 lock as the documented OPEN-4 exception (it must land after RE10 exits, and
-  `main` is PR-only); squash-merge; delete the branch after each PR; the only required context is
-  exactly `Gate success`; no commit to `main`.
+- **Branch / PR / merge:** `topic/re11-ui-contract-conformance`; one PR for all four tasks (RT117,
+  RT119, RT120, RT121) — the OPEN-4 one-PR disposition, resolved by owner decision 2026-12-26 (RE10 has
+  exited and `main` is PR-only); squash-merge; delete the branch after the PR; the only required
+  context is exactly `Gate success`; no commit to `main`.
 - **Deferral:** not allowed; `BLOCKING:` instead.
 - **Change control:** a scope change updates `docs/PROJECTPLAN.md` and the design decision list in the
   same PR; ids append at the next free number and are never renumbered.
@@ -70,7 +70,7 @@ is cut against a dated trace matrix whose control count matches the generated re
 | `docs/ARCHITECTURE.md` §4.3 | the concern table (one row per canonical doc) | `docs-writer` |
 | `docs/DESIGN.md` §6.8 | the concern table (one row per canonical doc) | `docs-writer` |
 | `docs/epic-task-sheets/RE1-…` … `RE10-…` | a `### 2.1 UI contract references` block in each sheet | `docs-writer` |
-| `docs/execution-prompts/RE1-…` … `RE10-…` | a `### UI contract references` block under `## Read first (in order)` | `docs-writer` |
+| `docs/execution-prompts/RE1-…` … `RE10-…` | a `### UI contract (read first)` block under `## Read first (in order)` | `docs-writer` |
 | `docs/epic-task-sheets/RE11-ui-contract-conformance.md`, `docs/execution-prompts/RE11-ui-contract-conformance.md` | this pair, kept 1:1 | `docs-writer` |
 | `docs/REVIEW-FINDINGS.md` | the appended RT119 round | `docs-writer` |
 | `docs/epic-task-sheets/00-README.md`, `docs/execution-prompts/00-README.md` | the RE11 rows and dependency | `docs-writer` |
@@ -98,7 +98,7 @@ below is an obligation to verify, not a present result.
 - Do not add or restore an automated docs check, the CI `docs` job or `scripts/check-docs.sh`.
 - Do not rename a UI document, a route slug or title, a test id, a copy key, or a control id; no source
   id is aliased.
-- Do not reopen the residual decisions in `docs/ui/UI-GAP-REGISTER.md` §4 (`D-13`, `OPEN-1`, `PR-16`,
+- Do not reopen the residual decisions in `docs/ui/UI-GAP-REGISTER.md` §4 (`UI-D-13`, `OPEN-1`, `PR-16`,
   `RE6-O4`, `RC-01`…`RC-08`); RE11 keeps their cross-links true and leaves the decision where it lives.
 - No `BLOCKING:` is expected: every prerequisite in §2 is a repo state this epic can verify.
 
@@ -134,8 +134,13 @@ again), leaving four active tasks: `RT117`, `RT119`, `RT120`, `RT121`. The id `R
 
 - Do not edit the normative body of any file under `docs/ui/`; this epic edits index rows, concern
   tables and reference blocks.
-- Do not edit `docs/source-inventory.md`, `docs/REQUIREMENTS.md`, `docs/PARITY.md`, `docs/UI-CONTRACT.md`,
-  the source binary, or any artifact under `artifacts/`.
+- Do not edit the source binary or any artifact under `artifacts/`. (Scope amendment 2026-12-26, RT119:
+  `docs/REQUIREMENTS.md` R-92 enumeration order and the source-inventory citations of `R-80`…`R-89` and
+  the other active rows; `docs/PARITY.md` and `docs/source-inventory.md` citation-only edits; the
+  `docs/UI-CONTRACT.md` / `docs/DESIGN.md` `UI-D-13` qualifier; stale-fact corrections in the RE6–RE10
+  sheets and prompts and the `docs/spikes/20-…` reconciliation note. No control id, route, copy key,
+  test id or frozen D-/RD-/R-/RT- id is renumbered or reused; see the `docs/PROJECTPLAN.md` §4
+  change-control addendum 2026-12-26.)
 - Do not change `deny.toml`, the coverage floor, the `src/main.rs` exclusion, branch protection, or the
   required-context list.
 - Do not add an automated docs check, a workflow job or a script to assert references; conformance is
@@ -146,9 +151,7 @@ again), leaving four active tasks: `RT117`, `RT119`, `RT120`, `RT121`. The id `R
 
 The ten documents below are the frozen UI build contract (`R-92`; `docs/PROJECTPLAN.md` §2.3). Each
 epic cites the subset it consumes; RE6 and RE11 cite all ten. The per-epic subset is the
-`Referenced from` column in §2.3 and is not re-derived here. `docs/runbooks/mockups-to-mac-app.md` is
-the process companion, cited by `docs/ui/README.md`, but it is **not** one of the ten frozen documents
-and the review walk does not count it.
+`Referenced from` column in §2.3 and is not re-derived here.
 
 | Document | What it governs |
 |---|---|
@@ -162,7 +165,9 @@ and the review walk does not count it.
 | `docs/ui/UI-LOCALISATION.md` | String Catalog layout, key rules, English plurals and formatting, and extensible localisation (English ships; the language picker appears when more than one localization is present) |
 | `docs/ui/UI-GAP-REGISTER.md` | the thirteen closed gaps, their decisions, and the residual open items and residual control gaps in §4 |
 | `docs/ui/UI-PLATFORM-SEAM.md` | the portable-versus-macOS-only seam row by row: what a Windows/Linux shell copies verbatim and what only the macOS shell implements |
-| `docs/runbooks/mockups-to-mac-app.md` | the process for taking a frozen mockup set to a signed Mac app — process companion, outside the frozen ten |
+
+`docs/runbooks/mockups-to-mac-app.md` is the process companion, cited by `docs/ui/README.md`, but it
+is **not** one of the ten frozen documents and the review walk does not count it.
 
 ---
 
@@ -179,13 +184,16 @@ correct only what has drifted:
 - `docs/ARCHITECTURE.md` §4.3 — the concern table (one row per canonical doc).
 - `docs/DESIGN.md` §6.8 — the concern table (one row per canonical doc).
 - Every epic: a `### 2.1 UI contract references` block in
-  `docs/epic-task-sheets/RE<n>-*.md`, and a `### UI contract references` block under
+  `docs/epic-task-sheets/RE<n>-*.md`, and a `### UI contract (read first)` block under
   `## Read first (in order)` in `docs/execution-prompts/RE<n>-*.md`. The block is one table
   (`Document | Governs | Used for`) naming only canonical files; RE11's own pair already carries the
   full ten. The subset for each epic is the union of §2.3 rows whose `Referenced from` names that epic;
-  every epic's subset is non-empty (README is referenced from RE1–RE11).
+  every epic's subset is non-empty (for example `docs/ui/UI-DATA-MAP.md` and
+  `docs/ui/UI-BEHAVIOUR.md` are referenced from RE2–RE11, while `docs/ui/README.md` is referenced
+  only from ARCHITECTURE, DESIGN, PROJECTPLAN, RE1, RE6 and RE11).
 
-No new document, no new section number outside the `2.1` slot (no sheet has a `### 2.1` today), and no
+No new document, no new section number outside the `2.1` slot (every RE1–RE11 sheet already carries
+`### 2.1 UI contract references`), and no
 restatement of purposes that already live in §2.3 — the blocks cite, they do not fork.
 
 **Dev-steps.**
@@ -376,7 +384,7 @@ list (§2.1), not by a script. There is no automated docs check. For each task t
 1. Reads `docs/PROJECTPLAN.md` §2.3, `docs/ui/README.md`, `docs/ARCHITECTURE.md` §4.3 and
    `docs/DESIGN.md` §6.8 and confirms all ten canonical documents appear, in the frozen order.
 2. Reads every RE1–RE11 epic sheet `### 2.1 UI contract references` block and every RE1–RE11 execution
-   prompt `### UI contract references` block, confirming each is non-empty, names only canonical
+   prompt `### UI contract (read first)` block, confirming each is non-empty, names only canonical
    documents, and equals the §2.3 union for that epic.
 3. Records the files inspected, the command or diff used, and the result in the PR body; a verdict with
    no recorded inputs is not a pass.
@@ -490,20 +498,21 @@ parallel.
 ## 9 PR & merge
 
 - **Branch:** `topic/re11-ui-contract-conformance`, cut from `origin/main`.
-- **One PR** carries RT117, RT119 and RT120. Its body states: the task checklist with each `RTnn` and
-  `RFR-11`; the §2.3 diff and the list of epic blocks verified, with each epic's subset and the §2.3
-  rows it comes from; the manual review walk record against the canonical ten-doc list (files
-  inspected, command or diff used); the RT119 round and every disposition; the index rows verified;
-  the `Gate success` run URL for the PR; and every `OPEN:` decision with its evidence.
-  RT121's 1.0 lock cannot be in that PR because its entry is RE10 exit; it lands as a second, small PR
-  cut from `main` at RE10 exit (OPEN-4), which is the documented exception to the one-PR default, not a
-  second branch name.
+- **One PR** carries RT117, RT119, RT120 and RT121 — the OPEN-4 one-PR disposition resolved by owner
+  decision 2026-12-26 (option (a); RE10 has exited and the RT121 lock rides the same PR). Its body
+  states: the task checklist with each `RTnn` and `RFR-11`; the §2.3 diff and the list of epic blocks
+  verified, with each epic's subset and the §2.3 rows it comes from; the manual review walk record
+  against the canonical ten-doc list (files inspected, command or diff used); the RT119 round and
+  every disposition; the index rows verified; the dated 1.0 matrix and the registry count; the
+  `Gate success` run URL for the PR; and every `OPEN:` decision with its evidence.
 - **Green policy:** the required context is exactly `Gate success`, green on this epic's own PR head with
   the branch up to date with `main`; the run URL is recorded in the PR body. No bypass, no admin merge,
   no skipped job.
-- **Merge:** squash-merge, delete the branch after each PR. No commit is pushed to `main`; no tag is
-  created by either PR. The 1.0 version bump and the `v1.0.0` tag are separate and belong to RE10
-  (`docs/CI-AND-RELEASE.md` §4.4, §5.1).
+- **Merge:** squash-merge, delete the branch after the PR. No commit is pushed to `main`; no tag is
+  created by the PR. RE10 is DONE; the 1.0 version bump is a separate post-RE10 PR
+  (`docs/CI-AND-RELEASE.md` §4.4, `docs/PROJECTPLAN.md:274`) and the `v1.0.0` tag is cut only against
+  the merged bump on `origin/main` (`docs/CI-AND-RELEASE.md` §5.1); root `Cargo.toml:13` is still
+  `0.1.0`.
 - **Ownership:** the PR body is signed by the `docs-writer` owner for the doc set; a UI-doc content
   change is signed by its owning epic.
 
@@ -514,15 +523,17 @@ parallel.
 RE11 deploys nothing; it changes documents only, and no release artifact. The ordering of repo
 artifacts against the 1.0 release is fixed:
 
-1. RT117's matrix corrections land first in the epic PR; the manual review walk against the canonical
-   ten-doc list is clean. From that commit, the reference graph is verified by manual walk on each task
-   and at the 1.0 lock.
-2. RT119's audit round and RT120's index rows land in the same PR before RE10 exits.
-3. RE10 exits; the 1.0 version bump merges through its own PR (`docs/CI-AND-RELEASE.md` §4.4).
-4. RT121 runs on that state as the second PR (OPEN-4): the three gates are re-run, the manual review
-   walk is repeated, the matrix is dated and frozen, and `README.md`/`STATUS.md`/`TODO.md` carry no
-   stale current-state count.
-5. Tag `v1.0.0` after the lock commit is on `main`; the release notes quote the dated matrix. No
+1. RT117's reference-graph corrections land first in the RE11 PR; the manual review walk against the
+   canonical ten-doc list is clean. From that commit, the reference graph is verified by manual walk
+   on each task and at the 1.0 lock.
+2. RT119's audit round and RT120's index rows land in the same PR.
+3. RT121's dated freeze line lands in the same PR (OPEN-4 one-PR disposition, owner decision
+   2026-12-26; RE10 has already exited and merged as PR #33 `e6e56aa`): the three gates are re-run,
+   the manual review walk is repeated, the matrix is dated and frozen, and
+   `README.md`/`STATUS.md`/`TODO.md` carry no stale current-state count.
+4. The RE11 PR merges (squash-merge); the 1.0 version bump follows as its own separate PR
+   (`docs/CI-AND-RELEASE.md` §4.4; root `Cargo.toml` is still `0.1.0` at the RE10 merge).
+5. Tag `v1.0.0` after the bump merge on `main`; the release notes quote the dated matrix. No
    workflow, job or asset changes because of this epic.
 
 A reference walk that is clean on a branch but stale on `main` is not merged; the walk is recorded in
@@ -552,12 +563,15 @@ RE11 exits when, at RE10 exit / the 1.0 cutover:
    id or route name was renamed, and no id was renumbered.
 6. This epic's own PR is green under `Gate success` on its head commit, with the run URL recorded.
 
-**Status at 2026-12-21: the wiring change has landed; RT118 is removed; the recurring verify/audit/lock
-work is not started.** The UI-reference blocks and both index rows already exist in the tree. On
-2026-12-21 the owner removed the CI `docs` job (`Docs gate`) and `scripts/check-docs.sh`, never to run
-again; RT118 is obsolete and RE11 has four active tasks (`RT117`, `RT119`, `RT120`, `RT121`). RT117
-verifies the graph is current by manual review walk against the canonical ten-doc list, and RT119–RT121
-remain open. Every acceptance above is an obligation to verify, not a present result.
+**Status at 2026-12-21 (SUPERSEDED 2026-12-26 — see the dated status below): the wiring change has
+landed; RT118 is removed; the recurring verify/audit/lock work is not started.** The UI-reference
+blocks and both index rows already exist in the tree. On 2026-12-21 the owner removed the CI `docs`
+job (`Docs gate`) and `scripts/check-docs.sh`, never to run again; RT118 is obsolete and RE11 has four
+active tasks (`RT117`, `RT119`, `RT120`, `RT121`). RT117 verifies the graph is current by manual review
+walk against the canonical ten-doc list, and RT119–RT121 remain open. Every acceptance above is an
+obligation to verify, not a present result.
+
+**Status at 2026-12-26: DONE — merged via PR #35 (squash; branch topic/re11-ui-contract-conformance deleted).** RT117, RT119, RT120 and RT121 landed and merged; the dated freeze line is in docs/PROJECTPLAN.md §2.3; next is the separate 1.0 version-bump PR and the v1.0.0 tag.
 
 ---
 
@@ -572,28 +586,31 @@ remain open. Every acceptance above is an obligation to verify, not a present re
   §3 Phase 6–10. — Owner: the main session (dispatch); fallback: (a), because it honours the declared
   dependency at the task that needs it and does not serialise a continuous epic behind Phase 10.
 - **OPEN: how does `docs/ui/README.md` satisfy its own "appears in docs/ui/README.md" assertion
-  (OPEN-2)?** — The document map lists the nine docs and the runbook but not `README.md` itself. —
-  Options: add a `README.md` row to the document map, or exempt README from the "appears in itself"
-  clause. — Evidence: `docs/ui/README.md` document map (lines 38–49), `Referenced by` (lines 56–63),
-  `R-92`. — Owner: `docs-writer`; fallback: add the row, so the manual review walk needs no exception
-  list and R-92's "README plus the nine" reads literally.
+  (OPEN-2)? — Resolved by its fallback.** — The document map now carries a `README.md` row
+  (`docs/ui/README.md:40`), and the runbook note sits below the table (`docs/ui/README.md:51`). —
+  Evidence: `docs/ui/README.md` document map (lines 38–49), `README.md` row (line 40), runbook note
+  (line 51), `Referenced by` (lines 58–65), `R-92`. — Owner: `docs-writer`; fallback: add the row, so
+  the manual review walk needs no exception list and R-92's "README plus the nine" reads literally.
 - **OPEN-3 (retired 2026-12-21).** — Retired with RT118; the question is moot and the id is kept to
   avoid renumbering OPEN-4.
 - **OPEN: how does RT121 land under the one-PR-per-epic default when its entry is RE10 exit
-  (OPEN-4)?** — The epic's other three tasks are live from Phase 6, but the lock must be a commit after
-  RE10 exits, and `main` is PR-only. — Options: (a) one long-lived epic PR held open until RE10 exit;
-  (b) the epic PR lands RT117, RT119 and RT120 and RT121 lands as a second small PR cut from `main` at
-  RE10 exit, on the same branch name. — Evidence: `docs/PROJECTPLAN.md` §4 RT121 ("at RE10 exit"),
-  `docs/CI-AND-RELEASE.md` §4.5 (PR-only `main`). — Owner: the main session (dispatch); fallback: (b),
-  because it keeps `main` PR-only and the lock commit after RE10; the exception is recorded in both PR
-  bodies.
+  (OPEN-4)? — Resolved 2026-12-26 by option (a), owner decision: one PR carries RT117–RT121.** — The
+  epic's other three tasks are live from Phase 6, but the lock must be a commit after RE10 exits, and
+  `main` is PR-only. — Options: (a) one long-lived epic PR held open until RE10 exit; (b) the epic PR
+  lands RT117, RT119 and RT120 and RT121 lands as a second small PR cut from `main` at RE10 exit, on
+  the same branch name. — Evidence: `docs/PROJECTPLAN.md` §4 RT121 ("at RE10 exit"),
+  `docs/CI-AND-RELEASE.md` §4.5 (PR-only `main`). — Owner: the main session (dispatch), decided
+  2026-12-26; the historical fallback was (b), because it keeps `main` PR-only and the lock commit
+  after RE10. Now that RE10 has exited, option (a) is taken: one PR carries RT117, RT119, RT120 and
+  RT121 (the OPEN-4 one-PR disposition, recorded in the `docs/PROJECTPLAN.md` change-control addendum
+  2026-12-26).
 
 **Hand-off note (not a blocker).** The two index files (`docs/epic-task-sheets/00-README.md`,
 `docs/execution-prompts/00-README.md`) carry the RE11 row landed with the wiring change. RT120 verifies
 both rows are present and current rather than adding them.
 
 **Residual UI decisions — cross-link only, none reopened here.** `docs/ui/UI-GAP-REGISTER.md` §4 owns
-`D-13` (synthetic cursor and second detail window are v1 non-goals), `OPEN-1` (Safari's
+`UI-D-13` (synthetic cursor and second detail window are v1 non-goals), `OPEN-1` (Safari's
 Developer-features prerequisite cannot be detected), `PR-16` (Full Disk Access may not reach the
 launch-agent child) and `RE6-O4` (the preview frame shape on the wire), plus the residual control gaps
 `RC-01`…`RC-08`. RE11 keeps their cross-links true and decides none of them; a change to one is made in

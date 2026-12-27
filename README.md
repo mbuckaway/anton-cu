@@ -105,14 +105,15 @@ advertises **21 tools** and 14 capabilities. Captures are pinned under
 [`fixtures/kimicu-0.7.10/`](fixtures/kimicu-0.7.10/) (`manifest.json` carries the per-fixture
 hashes, 57 fixtures at RE10).
 
-**RE1–RE10 are DONE and merged to `main`**: RE1 walking skeleton (PR #14), RE2 observation plane
+**RE1–RE11 are DONE and merged to `main`**: RE1 walking skeleton (PR #14), RE2 observation plane
 (PR #15), RE3 screenshots and attachments (PR #18, `1be4b58`; golden-host real-SCK conformance
 green 2026-12-17), RE4 input plane (PR #21), RE5 control surfaces (PR #24, `30b2c6d`), RE6 menu-bar
 app and onboarding (PR #25, `9649e73`), RE7 lifecycle and install (PR #27, `3cb17a8`), RE8
 record/replay (PR #29, `b6ffa50`), RE9 distribution and update (PR #31, `68391f9`), and RE10
 parity closure and 1.0 hardening (PR #33,
 [mbuckaway/anton-cu#33](https://github.com/mbuckaway/anton-cu/pull/33), squash-merged to `main` on
-2026-12-24, squash commit `e6e56aa`; branch `topic/re10-parity-hardening` deleted). The
+2026-12-24, squash commit `e6e56aa`; branch `topic/re10-parity-hardening` deleted), and RE11 UI
+contract conformance (PR #35, squash; branch `topic/re11-ui-contract-conformance` deleted). The
 distribution is GitHub-only: four release assets
 (`anton-cu-<version>-arm64.dmg`, `anton-cu-<version>-arm64.pkg`, `SHA256SUMS`,
 `SHA256SUMS.minisig`; no `.zip`), the Homebrew cask [`Casks/anton-cu.rb`](Casks/anton-cu.rb), and
@@ -138,8 +139,10 @@ job, never a merge gate). Honest residuals: the tag-driven GitHub release round-
 until the 1.0 tag; `OPEN-7` (`anton-tcc-arm64` `tcc-integration` lane) is planned/absent and
 release-blocking per `docs/CI-AND-RELEASE.md` §8, not a merge gate; the 1.0 version bump remains
 its own PR (`docs/CI-AND-RELEASE.md` §4.4). The product-level cutover record is
-[`STATUS.md`](STATUS.md) `## Cutover record (1.0)`. Next: **RE11 — UI contract conformance**
-(`topic/re11-ui-contract-conformance`, not started). See
+[`STATUS.md`](STATUS.md) `## Cutover record (1.0)`. **RE11 — UI contract conformance is DONE**
+(merged via PR #35, squash; branch `topic/re11-ui-contract-conformance` deleted); working branch
+`main`; the epic register is exhausted (all RE1..RE11 DONE). Next: the separate 1.0 version-bump PR
+and the `v1.0.0` tag. See
 [`STATUS.md`](STATUS.md) and [`TODO.md`](TODO.md) for the current state.
 
 ## Documents
@@ -182,9 +185,11 @@ The plan deliverables — the specification this port is executed from:
   pipeline, and rollback.
 - [`docs/PROJECTPLAN.md`](docs/PROJECTPLAN.md) — epics, phases, tasks (`RTnn`), and milestones.
 - [`docs/UI-CONTRACT.md`](docs/UI-CONTRACT.md) — routes, states, and the frozen UI test ids.
-- [`docs/ui/README.md`](docs/ui/README.md) — the Mac-app UI build contract: the 120-control
-  inventory, data map, design system, behaviour, copy deck, geometry, localisation, and gap register,
-  all derived from [`mockups/src/screens/control-spec.json`](mockups/src/screens/control-spec.json).
+- [`docs/ui/README.md`](docs/ui/README.md) — the Mac-app UI build contract: the ten-document set
+  (README, UI-INVENTORY, UI-DATA-MAP, UI-BEHAVIOUR, UI-DESIGN-SYSTEM, UI-COPY-DECK, UI-GEOMETRY,
+  UI-LOCALISATION, UI-GAP-REGISTER, UI-PLATFORM-SEAM) covering the 120-control inventory over nine
+  screens, all derived from
+  [`mockups/src/screens/control-spec.json`](mockups/src/screens/control-spec.json).
 - [`docs/source-inventory.md`](docs/source-inventory.md) — the reverse-engineering inventory the
   design cites.
 - [`docs/REVIEW-FINDINGS.md`](docs/REVIEW-FINDINGS.md) — the review findings and their dispositions.
