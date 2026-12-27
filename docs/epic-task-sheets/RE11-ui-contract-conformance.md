@@ -4,7 +4,7 @@
 
 | Epic | Phase(s) | Milestone | Size | Owner role(s) | Status | Topic branch | Plan refs |
 |---|---|---|---|---|---|---|---|
-| `RE11` — UI contract conformance | 6–10 (continuous; no dedicated phase — dispatched alongside RE6–RE10, `docs/PROJECTPLAN.md` §2.1, §3) | No milestone of its own; runs beside `M6`–`M10`, and the 1.0 lock lands on `M10` (`docs/PROJECTPLAN.md` §7.1) | S (4 active tasks: `RT117`, `RT119`, `RT120`, `RT121`; `RT118` removed 2026-12-21) | `docs-writer` (RT117, the RT119 fix pass, RT120, RT121); the RT119 review swarm (`adversarial-reviewer` / `refuter` / `judge` / `completeness-critic`) is dispatched by the main session, not a writer | IN PROGRESS — RT117, RT119, RT120, RT121 landed 2026-12-26; PR pending | `topic/re11-ui-contract-conformance` | `docs/PROJECTPLAN.md` §2.1–§2.3, §4 RE11 (`RT117`–`RT121`), §5.1–§5.2, §5.6–§5.7, §6 (`PR-16`), §7.1, §7.3–§7.4; `docs/ARCHITECTURE.md` §4.3 (and RD-1, RD-3, RD-10, RD-15, RD-16, RD-20, RD-21, RD-22 in §1.1); `docs/DESIGN.md` §6.8, §11 (`Q7`, `Q11`, `Q12`, `Q15`); `docs/REQUIREMENTS.md` register integrity + `R-81`, `R-82`, `R-83`, `R-89`, `R-92`; `docs/CI-AND-RELEASE.md` §4.1 step 10, §4.2, §4.4–§4.5; `docs/PARITY.md` `RFR-11`; `docs/ui/README.md`; `docs/REVIEW-FINDINGS.md` |
+| `RE11` — UI contract conformance | 6–10 (continuous; no dedicated phase — dispatched alongside RE6–RE10, `docs/PROJECTPLAN.md` §2.1, §3) | No milestone of its own; runs beside `M6`–`M10`, and the 1.0 lock lands on `M10` (`docs/PROJECTPLAN.md` §7.1) | S (4 active tasks: `RT117`, `RT119`, `RT120`, `RT121`; `RT118` removed 2026-12-21) | `docs-writer` (RT117, the RT119 fix pass, RT120, RT121); the RT119 review swarm (`adversarial-reviewer` / `refuter` / `judge` / `completeness-critic`) is dispatched by the main session, not a writer | DONE — PR #35 (squash; branch deleted) | `main` (branch deleted) | `docs/PROJECTPLAN.md` §2.1–§2.3, §4 RE11 (`RT117`–`RT121`), §5.1–§5.2, §5.6–§5.7, §6 (`PR-16`), §7.1, §7.3–§7.4; `docs/ARCHITECTURE.md` §4.3 (and RD-1, RD-3, RD-10, RD-15, RD-16, RD-20, RD-21, RD-22 in §1.1); `docs/DESIGN.md` §6.8, §11 (`Q7`, `Q11`, `Q12`, `Q15`); `docs/REQUIREMENTS.md` register integrity + `R-81`, `R-82`, `R-83`, `R-89`, `R-92`; `docs/CI-AND-RELEASE.md` §4.1 step 10, §4.2, §4.4–§4.5; `docs/PARITY.md` `RFR-11`; `docs/ui/README.md`; `docs/REVIEW-FINDINGS.md` |
 
 **Shared defaults (restated in full; the executing agent applies these without reading the plan).**
 
@@ -571,11 +571,7 @@ active tasks (`RT117`, `RT119`, `RT120`, `RT121`). RT117 verifies the graph is c
 walk against the canonical ten-doc list, and RT119–RT121 remain open. Every acceptance above is an
 obligation to verify, not a present result.
 
-**Status at 2026-12-26: IN PROGRESS — RT117, RT119, RT120 and RT121 landed; PR pending.** RT117,
-RT119, RT120 and RT121 landed on `topic/re11-ui-contract-conformance` on 2026-12-26, and the one PR
-carrying all four tasks (the OPEN-4 one-PR disposition, owner decision 2026-12-26) is pending. The
-2026-12-21 status above is superseded and kept as the historical record; every acceptance above
-remains an obligation until that PR is green under `Gate success`.
+**Status at 2026-12-26: DONE — merged via PR #35 (squash; branch topic/re11-ui-contract-conformance deleted).** RT117, RT119, RT120 and RT121 landed and merged; the dated freeze line is in docs/PROJECTPLAN.md §2.3; next is the separate 1.0 version-bump PR and the v1.0.0 tag.
 
 ---
 

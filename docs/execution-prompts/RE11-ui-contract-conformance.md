@@ -20,6 +20,10 @@ active tasks `RT117`, `RT119`, `RT120`, `RT121` (`RT118` removed 2026-12-21), sa
 same gate. If they ever differ, the sheet is the authority for scope and this prompt for execution
 order.
 
+**Status (2026-12-26): DONE — merged via PR #35 (squash; branch `topic/re11-ui-contract-conformance`
+deleted).** RT117, RT119, RT120 and RT121 landed and merged; next is the separate 1.0 version-bump PR
+and the `v1.0.0` tag.
+
 **Writer and coverage mandates.** Strict TDD, tests first: this epic is docs work, so the "test" is
 the failing reference walk against the canonical ten-doc list, and it is written before the document
 that makes it pass. Every artifact lands through its named writer: `docs-writer` for Markdown; there

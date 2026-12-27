@@ -52,8 +52,8 @@ generated [`UI-INVENTORY.md`](UI-INVENTORY.md) and the JSON both come from it. E
 
 **Freeze (2026-12-26).** The ten documents above and the control registry are frozen at **9 screens,
 120 controls** (`node scripts/gen-ui-registry.mjs --check`); the dated trace-matrix freeze line lives
-in [`../PROJECTPLAN.md`](../PROJECTPLAN.md) §2.3 (the authoritative count), and the squash-merge SHA
-on `main` is recorded in the post-merge board-close PR.
+in [`../PROJECTPLAN.md`](../PROJECTPLAN.md) §2.3 (the authoritative count), and the freeze commit is
+the RE11 squash-merge commit of PR #35 on `main` (branch deleted).
 
 ## Referenced by
 
