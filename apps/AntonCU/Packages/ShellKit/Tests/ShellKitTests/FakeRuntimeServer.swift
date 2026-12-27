@@ -81,7 +81,7 @@ enum InvokeReply: Sendable {
     case silent
 }
 
-private enum ServerResponse {
+enum ServerResponse {
     case frames([Data])
     case raw(Data)
     case truncated
@@ -96,10 +96,28 @@ final class FakeRuntimeServer: @unchecked Sendable {
     private let listenFD: Int32
     private let configuration: FakeRuntimeConfiguration
     private let queue = DispatchQueue(label: "AntonCU.FakeRuntimeServer")
-    private let stopSignal = DispatchSemaphore(value: 0)
+    let stopSignal = DispatchSemaphore(value: 0)
     private let lock = NSLock()
+    private let gateLock = NSLock()
+    private let lifecycleLock = NSLock()
     private var storedMessages: [[String: Any]] = []
     private var adminCursors: [String: Int] = [:]
+    private var serveGateStorage: DispatchSemaphore?
+    private var isStopped = false
+
+    /// Test-only gate: when set, `serve()` waits on it before entering `accept()`.
+    var serveGate: DispatchSemaphore? {
+        get {
+            gateLock.lock()
+            defer { gateLock.unlock() }
+            return serveGateStorage
+        }
+        set {
+            gateLock.lock()
+            serveGateStorage = newValue
+            gateLock.unlock()
+        }
+    }
 
     init(socketPath: String, configuration: FakeRuntimeConfiguration) throws {
         self.socketPath = socketPath
@@ -144,54 +162,46 @@ final class FakeRuntimeServer: @unchecked Sendable {
     }
 
     func stop() {
-        shutdown(listenFD, SHUT_RDWR)
-        close(listenFD)
+        lifecycleLock.lock()
+        isStopped = true
+        lifecycleLock.unlock()
         stopSignal.signal()
     }
 
     private func serve() {
+        serveGate?.wait()
+        defer { close(listenFD) }
+        guard waitForClient() else { return }
         let clientFD = accept(listenFD, nil, nil)
         guard clientFD >= 0 else { return }
-        defer { close(clientFD) }
-        Self.setNoSigPipe(clientFD)
-        Self.setReceiveTimeout(clientFD, seconds: 5)
-        var buffer: [UInt8] = []
-        while true {
-            guard let body = Self.readFrame(fileDescriptor: clientFD, buffer: &buffer) else { return }
-            guard let object = try? JSONSerialization.jsonObject(with: Data(body)),
-                  let message = object as? [String: Any]
-            else {
-                Self.writeFrame(fileDescriptor: clientFD, body: Data("not json".utf8))
-                continue
-            }
-            record(message)
-            switch response(for: message) {
-            case let .frames(frames):
-                for frame in frames {
-                    Self.writeFrame(fileDescriptor: clientFD, body: frame)
-                }
-            case let .raw(data):
-                Self.writeRaw(fileDescriptor: clientFD, data: data)
-                return
-            case .truncated:
-                Self.writeRaw(fileDescriptor: clientFD, data: Data([100, 0, 0, 0, 0x7B, 0x7D, 0x00]))
-                return
-            case .hang:
-                stopSignal.wait()
-                return
-            case .close:
-                return
-            }
-        }
+        serveClient(clientFD)
     }
 
-    private func record(_ message: [String: Any]) {
+    /// Wait for a pending connection without blocking in `accept()`, so a stop signal ends the
+    /// loop and `serve()` — the only owner of `listenFD` — closes the listener exactly once.
+    private func waitForClient() -> Bool {
+        while !stopRequested() {
+            var descriptor = pollfd(fd: listenFD, events: Int16(POLLIN), revents: 0)
+            if poll(&descriptor, 1, 20) > 0, (descriptor.revents & Int16(POLLIN)) != 0 {
+                return true
+            }
+        }
+        return false
+    }
+
+    private func stopRequested() -> Bool {
+        lifecycleLock.lock()
+        defer { lifecycleLock.unlock() }
+        return isStopped
+    }
+
+    func record(_ message: [String: Any]) {
         lock.lock()
         storedMessages.append(message)
         lock.unlock()
     }
 
-    private func response(for message: [String: Any]) -> ServerResponse {
+    func response(for message: [String: Any]) -> ServerResponse {
         switch message["type"] as? String {
         case "hello":
             let requestID = message["id"] ?? ""
@@ -270,98 +280,5 @@ final class FakeRuntimeServer: @unchecked Sendable {
         let reply = nextAdminReply(for: op)
         let envelope = FakeRuntimeReplies.adminEnvelope(id: message["id"] ?? "", reply: reply)
         return .frames([FakeRuntimeReplies.json(envelope)])
-    }
-
-    static func makeListener(at path: String) throws -> Int32 {
-        let fileDescriptor = socket(AF_UNIX, SOCK_STREAM, 0)
-        guard fileDescriptor >= 0 else { throw TestServerError.listenFailed }
-        var address = sockaddr_un()
-        address.sun_family = sa_family_t(AF_UNIX)
-        let bytes = Array(path.utf8)
-        guard bytes.count < MemoryLayout.size(ofValue: address.sun_path) else {
-            close(fileDescriptor)
-            throw TestServerError.pathTooLong
-        }
-        withUnsafeMutableBytes(of: &address.sun_path) { buffer in
-            buffer.initializeMemory(as: UInt8.self, repeating: 0)
-            buffer.copyBytes(from: bytes)
-        }
-        let bound = withUnsafePointer(to: &address) { pointer in
-            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { socketAddress in
-                Darwin.bind(fileDescriptor, socketAddress, socklen_t(MemoryLayout<sockaddr_un>.size))
-            }
-        }
-        guard bound == 0, listen(fileDescriptor, 4) == 0 else {
-            close(fileDescriptor)
-            throw TestServerError.listenFailed
-        }
-        return fileDescriptor
-    }
-
-    private static func readFrame(fileDescriptor: Int32, buffer: inout [UInt8]) -> [UInt8]? {
-        while true {
-            if buffer.count >= 4 {
-                let length = Int(buffer[0]) | Int(buffer[1]) << 8 | Int(buffer[2]) << 16 | Int(buffer[3]) << 24
-                if buffer.count >= 4 + length {
-                    let body = Array(buffer[4 ..< (4 + length)])
-                    buffer.removeFirst(4 + length)
-                    return body
-                }
-            }
-            var chunk = [UInt8](repeating: 0, count: 4096)
-            let capacity = chunk.count
-            let received = chunk.withUnsafeMutableBytes { raw in
-                recv(fileDescriptor, raw.baseAddress, capacity, 0)
-            }
-            if received <= 0 {
-                return nil
-            }
-            buffer.append(contentsOf: chunk[0 ..< received])
-        }
-    }
-
-    private static func writeFrame(fileDescriptor: Int32, body: Data) {
-        var frame = Data()
-        let length = UInt32(body.count).littleEndian
-        withUnsafeBytes(of: length) { frame.append(contentsOf: $0) }
-        frame.append(body)
-        writeRaw(fileDescriptor: fileDescriptor, data: frame)
-    }
-
-    private static func writeRaw(fileDescriptor: Int32, data: Data) {
-        data.withUnsafeBytes { raw in
-            guard let base = raw.baseAddress else { return }
-            var offset = 0
-            while offset < raw.count {
-                let sent = send(fileDescriptor, base.advanced(by: offset), raw.count - offset, 0)
-                if sent <= 0 {
-                    return
-                }
-                offset += sent
-            }
-        }
-    }
-
-    private static func setNoSigPipe(_ fileDescriptor: Int32) {
-        var enabled: Int32 = 1
-        setsockopt(fileDescriptor, SOL_SOCKET, SO_NOSIGPIPE, &enabled, socklen_t(MemoryLayout<Int32>.size))
-    }
-
-    private static func setReceiveTimeout(_ fileDescriptor: Int32, seconds: Int) {
-        var timeout = timeval(tv_sec: seconds, tv_usec: 0)
-        setsockopt(fileDescriptor, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
-    }
-}
-
-enum TestServerError: Error {
-    case listenFailed
-    case pathTooLong
-}
-
-enum TestSocket {
-    /// Leaves a bound socket file with no listener, so `connect` gets ECONNREFUSED.
-    static func makeRefused(at path: String) throws {
-        let fileDescriptor = try FakeRuntimeServer.makeListener(at: path)
-        close(fileDescriptor)
     }
 }

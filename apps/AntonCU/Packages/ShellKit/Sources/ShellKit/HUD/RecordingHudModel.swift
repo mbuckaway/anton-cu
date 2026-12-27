@@ -56,6 +56,7 @@ public final class RecordingHudModel {
     private let client: UDSClient
     private let now: () -> UInt64
     private let tickInterval: Duration
+    private let displaySleep: @Sendable (Duration) async throws -> Void
     private var timerTask: Task<Void, Never>?
 
     public private(set) var isLive = false
@@ -83,12 +84,16 @@ public final class RecordingHudModel {
         now: @escaping () -> UInt64 = {
             UInt64(Date().timeIntervalSince1970 * 1000)
         },
-        tickInterval: Duration = .seconds(1)
+        tickInterval: Duration = .seconds(1),
+        displaySleep: @escaping @Sendable (Duration) async throws -> Void = {
+            try await Task.sleep(for: $0)
+        }
     ) {
         self.client = client
         self.mode = mode
         self.now = now
         self.tickInterval = tickInterval
+        self.displaySleep = displaySleep
     }
 
     public func refreshStatus() async {
@@ -123,10 +128,11 @@ public final class RecordingHudModel {
     func startDisplayTimer() {
         stopDisplayTimer()
         let interval = tickInterval
+        let sleep = displaySleep
         timerTask = Task { [weak self] in
             while !Task.isCancelled {
                 do {
-                    try await Task.sleep(for: interval)
+                    try await sleep(interval)
                 } catch {
                     return
                 }
