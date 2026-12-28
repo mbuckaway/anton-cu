@@ -10,7 +10,7 @@ final class DashboardModel {
     private let client: UDSClient
     private let safariLaunchDate: () -> Date?
     private let openSafari: () -> Void
-    private let quit: () -> Void
+    private let quit: @MainActor () -> Void
     private let announce: @MainActor (String) -> Void
     private(set) var launchAgentStatus: AgentRegistrationStatus?
     private(set) var isVisible = false
@@ -30,7 +30,7 @@ final class DashboardModel {
         client: UDSClient,
         safariLaunchDate: @escaping () -> Date? = HostActions.safariLaunchDate,
         openSafari: @escaping () -> Void = HostActions.openSafari,
-        quit: @escaping () -> Void = HostActions.quit,
+        quit: @escaping @MainActor () -> Void = HostActions.quit,
         announce: @escaping @MainActor (String) -> Void = { AccessibilityAnnouncement.post($0) }
     ) {
         self.client = client

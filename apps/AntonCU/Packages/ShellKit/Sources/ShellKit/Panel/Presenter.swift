@@ -15,6 +15,7 @@ public enum HostActions {
         NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
     }
 
+    @MainActor
     static func quit() {
         NSApplication.shared.terminate(nil)
     }
