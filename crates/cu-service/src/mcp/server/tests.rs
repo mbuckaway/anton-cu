@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! Unit tests for the line-delimited JSON-RPC 2.0 loop and the tool-call
 //! dispatch.

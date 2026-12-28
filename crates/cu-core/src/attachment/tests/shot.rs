@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! Frozen RE3 parity selectors shot09–shot11 (unit).
 

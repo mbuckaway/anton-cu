@@ -455,6 +455,21 @@
           "enabledWhen": "update-not-applying",
           "action": "update.check",
           "copyKey": "panel.check-updates"
+        },
+        {
+          "id": "panel-dashboard.quit",
+          "testid": "quit",
+          "a11y": "anton-cu.panel-dashboard.quit",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "host:quit",
+          "copyKey": "panel.quit"
         }
       ]
     },

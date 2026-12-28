@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! Unit tests for ordered pid-scoped key batch delivery (RE4 RT39).
 

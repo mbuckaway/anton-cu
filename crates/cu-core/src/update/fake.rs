@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! A deterministic update platform double for tests (DESIGN.md §3.5).
 //!

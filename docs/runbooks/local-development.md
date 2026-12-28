@@ -5,8 +5,11 @@ the SwiftUI shell (`apps/AntonCU`, generated from `apps/AntonCU/project.yml`; th
 `AntonCU.xcodeproj` is never committed; local package `apps/AntonCU/Packages/ShellKit`),
 `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `scripts/release-macos.sh`,
 `scripts/release-negative.sh`, `packaging/check-signing.sh`, `scripts/gen-ui-registry.mjs`,
-`scripts/fixtures-verify.sh` and `scripts/fixtures-verify-selftest.sh` exist. RE1–RE9 are merged to
-`main` (RE9 distribution/update merged via PR #31, squash `68391f9`). The gate commands below match
+`scripts/fixtures-verify.sh` and `scripts/fixtures-verify-selftest.sh` exist. RE1–RE11 are merged to
+`main` (RE9 distribution/update merged via PR #31, squash `68391f9`; RE10 parity closure via PR #33,
+squash `e6e56aa`; RE11 UI contract conformance via PR #35, squash `240b4ab`); RE12 is in progress
+(`RT148`–`RT163` DONE, `RT160` and `RT164`–`RT171` DONE in the closeout PR, `RT161`/`RT162` PENDING
+owner-run). The gate commands below match
 `docs/CI-AND-RELEASE.md` §4 and §9 and `.github/workflows/ci.yml` exactly. There is no docs gate
 (removed 2026-12-21; docs conformance is verified in review, RE11).
 

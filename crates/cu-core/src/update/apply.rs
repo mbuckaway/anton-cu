@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! The pure apply state machine and the update platform seam (RT93/RT94).
 //!

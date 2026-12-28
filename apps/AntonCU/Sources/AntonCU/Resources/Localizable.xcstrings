@@ -1707,6 +1707,16 @@
         }
       }
     },
+    "panel.quit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quit Anton-CU"
+          }
+        }
+      }
+    },
     "panel.restart-safari-dialog": {
       "localizations": {
         "en": {

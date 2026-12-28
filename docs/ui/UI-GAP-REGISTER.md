@@ -73,6 +73,9 @@ not describe it as recovered behaviour.
 | `09-security-local-only` | 13 | 0 | — |
 | **Total** | **120** | **+19** | **101 → 120** |
 
+**2026-12-28:** RE12 `RT164` adds the additive 121st control `panel-dashboard.quit` on `01`
+(`01` now has 27 controls); the freeze delta above is kept as history at the 1.0 lock.
+
 The 19 added registrations split into **12 new-side registrations and 7 cross-screen testid
 reuses**:
 
@@ -129,14 +132,14 @@ existing text, not new decisions.
 | §5.4 item 4 | "Its container (`preview-paused`) is not in the frozen registry; the shell may reuse the preview window's identifiers." | `preview-paused` is registered; the shell must use it and must not alias the live preview. |
 | §6 shared-chrome row | Listed `security-line` among unregistered shared chrome. | Removed from that row; it is per-screen on `01`, `02` and `04` (`G-04`). The row keeps `menu-bar` and `panel-back`. |
 | §0 "machine-checked"; §2 schema | "The contract is machine-checked", schema `version: 1`. | Machine-checked for spec → JSON → inventory only; the prose and the mockup markup are not scanned, which is how §6 drifted. Schema is `version: 2`. |
-| `RE6` task sheet | RT59 prerequisite 4 (`registry.ts` as source, `version: 1`, 101 controls); RT61 nineteen, RT62 eight, RT63 seven, RT64 15, RT65 17 plus "19 tasks / 101 controls" and "route 04 still owns 17 ids"; RT66 "eight and twelve"; RT67 seven and "`preview-paused` … is not added". | 26 / 11 / 9 / 19 / 16 / 7 / 8 / 11 / 13 at 120 controls; source is `control-spec.json`, schema 2. The task count is unchanged (19: RT59–RT68, RT107–RT115), and the `14 capability keys` figure in RT62 is a service capability count, not a UI count, so it stands. |
+| `RE6` task sheet | RT59 prerequisite 4 (`registry.ts` as source, `version: 1`, 101 controls); RT61 nineteen, RT62 eight, RT63 seven, RT64 15, RT65 17 plus "19 tasks / 101 controls" and "route 04 still owns 17 ids"; RT66 "eight and twelve"; RT67 seven and "`preview-paused` … is not added". | 26 / 11 / 9 / 19 / 16 / 7 / 8 / 11 / 13 at the 1.0 lock (121 after RE12 `RT164` adds `panel-dashboard.quit` on `01`, 2026-12-28); source is `control-spec.json`, schema 2. The task count is unchanged (19: RT59–RT68, RT107–RT115), and the `14 capability keys` figure in RT62 is a service capability count, not a UI count, so it stands. |
 | Protocol runbook §1.4 | 11 admin ops. | 17: adds `settings.get`, `settings.set`, `mcp.safari.get`, `mcp.safari.set`, `mcp.safari.check`, `mcp.safari.enable`, matching [`../ARCHITECTURE.md`](../ARCHITECTURE.md) §4.2. |
 
 ## 4. Residual open items (not gaps)
 
-These four are open on purpose. None of them leaves a control unregistered, so none blocks the
-freeze. The control-shaped residuals in the subsection at the end of this section are a separate
-class: they are decisions or cross-links, not unresolved values.
+These rows are residuals, not gaps: none leaves a control unregistered or blocks the freeze. The
+control-shaped residuals in the subsection at the end of this section are a separate class: they are
+decisions or cross-links, not unresolved values.
 
 **2026-12-27 owner decisions.** All four rows moved on 2026-12-27: `RE6-O4` is closed by accepting
 fallback (a); `OPEN-1` and `PR-16` each carry a recorded owner-run test-and-decide spike (RE12
@@ -144,12 +147,19 @@ fallback (a); `OPEN-1` and `PR-16` each carry a recorded owner-run test-and-deci
 for implementation (`RT164`, `RT165`). Each row keeps the earlier wording where it still explains
 the item.
 
+**2026-12-28 closeout.** `RE6-O4` fallback (a) is recorded closed by RE12 `RT166`; `RC-05` and
+`RC-06` are implemented by `RT164` and `RT165` and marked resolved below. `OPEN-1` and `PR-16`
+remain owner-blocked: the spike procedures are prepared in `docs/runbooks/safari-automation.md`, but
+the agent session lacks Full Disk Access (`ls ~/Library/WebDriver` and the Safari container prefs
+return Operation not permitted), so the owner must run both spikes; no decision is recorded yet and
+the ids, states and copy are unchanged. The only open rows left are `OPEN-1` and `PR-16`.
+
 | Item | What stays open | Why it is not a gap here | Tracked by |
 |---|---|---|---|
 | `UI-D-13` | The synthetic cursor overlay and a second detail window are **v1 non-goals**. | There is no cursor warp (RD-6), so the shell draws no cursor at all; the preview is one floating window and the paused surface is a card inside it (`preview-paused`). Neither is a control to register. | `UI-D-13`; [`../DESIGN.md`](../DESIGN.md) §1 non-goals; RD-6. |
-| `OPEN-1` | Safari's Developer-features prerequisite — Settings ▸ Advanced ▸ Show features for web developers must be on before automation can be enabled. Anton-CU cannot detect it. | It stays copy in `safari-setup-steps`; no probe, no control, no state. A failed or timed-out probe renders `Unknown`, never `Disabled`. | Safari automation runbook; RT65 acceptance. **Decision pending the RE12 `RT162` spike (2026-12-27):** the owner-run spike tests whether writing the plist key alone enables Safari automation without Settings ▸ Advanced ▸ Show features for web developers, and the `safari-setup-steps` copy follows the recorded result. |
-| `PR-16` | Full Disk Access may not reach the launch-agent child that performs the Safari write, and an update may lose it. | The UI is already honest: `permission-full-disk-access` reports `Granted` / `Needs action` from a real `open(O_RDONLY\|O_DIRECTORY\|O_CLOEXEC)` probe, and a denial renders `webdriver_plist_denied` plus the pane guide. The ids do not change with the answer. | `PR-16`; RT115/RT116; the implementation spike must prove the grant before the write ships. **Decision pending the RE12 `RT161` spike (2026-12-27):** the owner-run spike on the granted host tests whether Full Disk Access reaches the launch-agent child that writes Safari's plist and survives an update; if denied, the product path switches to the documented user-run helper route, and the row closes with the recorded decision. |
-| `RE6-O4` | What feeds the browser route (Q11): the bridge-status source while the bridge is excluded (`docs/epic-task-sheets/RE6-menu-bar-app.md:1191`). | The bridge is excluded (RD-10): no path for a status file exists, and the route needs no new control — the four connection states render from the resolver. | **Closed (2026-12-27): fallback (a) accepted** — render `not-installed` unconditionally, read no file, no poll; the resolver stays one function so a future RD can supply a path without touching the view. The earlier "preview frame shape" description here was a mislabel (the preview frame producer is RE12 `RT150`); this row and `docs/UI-CONTRACT.md` §6 are corrected here, and RE12 `RT166` records the closure in the RE6 sheet §12/prompt and fixes the remaining mislabel in the RE11 sheet. |
+| `OPEN-1` | Safari's Developer-features prerequisite — Settings ▸ Advanced ▸ Show features for web developers must be on before automation can be enabled. Anton-CU cannot detect it. | It stays copy in `safari-setup-steps`; no probe, no control, no state. A failed or timed-out probe renders `Unknown`, never `Disabled`. | Safari automation runbook; RT65 acceptance. **Decision pending the RE12 `RT162` spike (2026-12-27):** the owner-run spike tests whether writing the plist key alone enables Safari automation without Settings ▸ Advanced ▸ Show features for web developers, and the `safari-setup-steps` copy follows the recorded result. **Owner-blocked (2026-12-28):** the spike procedure is prepared (see `docs/runbooks/safari-automation.md`, owned by another agent); the agent session lacks Full Disk Access (`ls ~/Library/WebDriver` and the Safari container prefs return Operation not permitted), so the owner must run the spike. No decision is recorded yet; the id, state and copy are unchanged. |
+| `PR-16` | Full Disk Access may not reach the launch-agent child that performs the Safari write, and an update may lose it. | The UI is already honest: `permission-full-disk-access` reports `Granted` / `Needs action` from a real `open(O_RDONLY\|O_DIRECTORY\|O_CLOEXEC)` probe, and a denial renders `webdriver_plist_denied` plus the pane guide. The ids do not change with the answer. | `PR-16`; RT115/RT116; the implementation spike must prove the grant before the write ships. **Decision pending the RE12 `RT161` spike (2026-12-27):** the owner-run spike on the granted host tests whether Full Disk Access reaches the launch-agent child that writes Safari's plist and survives an update; if denied, the product path switches to the documented user-run helper route, and the row closes with the recorded decision. **Owner-blocked (2026-12-28):** the spike procedure is prepared (see `docs/runbooks/safari-automation.md`, owned by another agent); the agent session lacks Full Disk Access (`ls ~/Library/WebDriver` and the Safari container prefs return Operation not permitted), so the owner must run the spike. No decision is recorded yet; the id, state and copy are unchanged. |
+| `RE6-O4` | What feeds the browser route (Q11): the bridge-status source while the bridge is excluded (`docs/epic-task-sheets/RE6-menu-bar-app.md:1191`). | The bridge is excluded (RD-10): no path for a status file exists, and the route needs no new control — the four connection states render from the resolver. | **Closed (2026-12-27; recorded closed by RE12 `RT166` 2026-12-28): fallback (a) accepted** — render `not-installed` unconditionally, read no file, no poll; the resolver stays one function so a future RD can supply a path without touching the view. The earlier "preview frame shape" description here was a mislabel (the preview frame producer is RE12 `RT150`); this row and `docs/UI-CONTRACT.md` §6 are corrected here, and RE12 `RT166` records the closure in the RE6 sheet §12/prompt and fixes the remaining mislabel in the RE11 sheet. |
 
 `UI-D-13` is the UI decision identifier recorded in this register (the plan uses UI-D-13 for the same
 non-goal); bare `D-13` is the PARITY divergence id owned by [`../PARITY.md`](../PARITY.md) (the UDS
@@ -157,15 +167,17 @@ peer-gate divergence, RD-2, row `uds21`), so the two never collide. It is not an
 
 The difference is what each item blocks. A gap left an *id* ambiguous, so an implementer could not
 write the view. These items leave a *value* or a *behaviour* to a recorded decision while the ids,
-states and copy stay fixed: `RE6-O4` closes without a new control (fallback (a)), and `OPEN-1`/`PR-16`
-stay inside controls that already exist until their owner-run spikes record the answer.
+states and copy stay fixed: `RE6-O4` closed without a new control (fallback (a)), `RC-05` and
+`RC-06` are resolved (RT164, RT165), and `OPEN-1`/`PR-16` stay inside controls that already exist
+until their owner-run spikes record the answer.
 
 ### Residual control gaps
 
 The thirteen gaps left ids ambiguous. These residuals are the other shape: places where a reviewer
 might expect a control and the frozen registry deliberately has none. Every row is either a
-**decision** (do not add an id) or a **cross-link** to the document that owns the answer; two are now
-resolved inside ids that already exist.
+**decision** (do not add an id) or a **cross-link** to the document that owns the answer; the
+resolved rows (`RC-03`, `RC-05`, `RC-06` and `RC-07`) are recorded against ids that already exist
+or, for `RC-05`, the added registered control.
 
 | Id | Residual | Status | Tracked by |
 |---|---|---|---|
@@ -173,8 +185,8 @@ resolved inside ids that already exist.
 | `RC-02` | Safari ownership conflict diff | **Decision:** no control. The diff renders inside `panel-dashboard.safari-mcp-status`, which already carries each agent's `absent` / `equivalent` / `conflict` state. | Cross-link: [`UI-DATA-MAP.md`](UI-DATA-MAP.md) §6 and §6.2 item 2. |
 | `RC-03` | Update download/apply | **Resolved:** `settings-updates.settings-check-updates` is the single three-press multi-state action (Check for updates → Download update → Apply update): press 1 sends `update.check`, press 2 (`update.prepare`) is the download press, and press 3 (the local `anton-cu update` helper) is the apply press, so no separate download or apply control exists. | Cross-link: [`UI-BEHAVIOUR.md`](UI-BEHAVIOUR.md) §4.1; [`UI-DATA-MAP.md`](UI-DATA-MAP.md) §2.1 and §3.8. |
 | `RC-04` | Restart-Safari dialog close X | **Decision:** not a frozen control. The dialog's three buttons are the contract; the shell must not add a silent fourth control. | Cross-link: [`UI-BEHAVIOUR.md`](UI-BEHAVIOUR.md) §10 item 4. |
-| `RC-05` | Quit reachability | **Decided — implementation RT164 (2026-12-27):** register a Quit entry point — the additive control `panel-dashboard.quit` on `01` (the 121st control), role `button`, action `host:quit`, copy key `panel.quit`, VoiceOver label `Quit Anton-CU`; not an interception of `⌘Q`. Not yet added: the frozen registry stays at 120 controls until RT164 lands. Earlier wording (kept as history): open decision because `⌘Q` is menu-only and the accessory app is almost never active, so a keyboard-only user cannot quit. | Cross-link: [`UI-BEHAVIOUR.md`](UI-BEHAVIOUR.md) §10 item 1; [`../UI-CONTRACT.md`](../UI-CONTRACT.md) §6; RE12 `RT164`. |
-| `RC-06` | `hud-grip` keyboard move | **Decided — implementation RT165 (2026-12-27):** keep the arrow nudge **and** persist the HUD origin across launches (restored clamped to the visible frame); the nudge still works and updates the persisted origin. Not yet implemented. Earlier wording (kept as history): open decision because the arrow nudge is this document set's choice, not recovered behaviour; if rejected, the HUD position must persist instead. | Cross-link: [`UI-BEHAVIOUR.md`](UI-BEHAVIOUR.md) §10 item 2; RE12 `RT165`. |
+| `RC-05` | Quit reachability | **Resolved (RT164, 2026-12-28):** the dashboard footer carries the additive control `panel-dashboard.quit` (`quit`) on `01`, appended after `check-updates` and the 121st control; a11y id `anton-cu.panel-dashboard.quit`, role `button`, kind `button`, mockup action `host:quit`, copy key `panel.quit`, VoiceOver label `Quit Anton-CU` (`a11yLabelKey` `panel.quit`; the identifier is not spoken). `HostActions.quit()` calls `NSApplication.shared.terminate(nil)`, injected into `DashboardModel` (default `HostActions.quit`); `DashboardModel.handle("quit")` calls it, and `DashboardView` dispatches `quit` through the model. Copy key `panel.quit` is in `CopyKeys.swift` and the en catalog (`CopyKeys.all.count` 313); the registry is 9 screens / 121 controls (`01` has 27); the snapshot golden `01-panel-dashboard.txt` is updated; `RouteRegistryTests`, `RegistryDriftTests`, `AppShellTests`, `LocalisationTests` and `DashboardRouteTests` cover it; not an interception of `⌘Q`. Earlier wording (kept as history): open decision because `⌘Q` is menu-only and the accessory app is almost never active, so a keyboard-only user cannot quit; then decided 2026-12-27 for implementation in RT164. | Cross-link: [`UI-BEHAVIOUR.md`](UI-BEHAVIOUR.md) §10 item 1; [`../UI-CONTRACT.md`](../UI-CONTRACT.md) §6; RE12 `RT164`. |
+| `RC-06` | `hud-grip` keyboard move | **Resolved (RT165, 2026-12-28):** the arrow nudge is kept (8 pt per press, 1 pt with Shift) **and** the HUD origin persists across launches. `RecordingHudWindow` takes an injected `UserDefaults` (default `.standard`) and stores the origin under `recordingHud.origin.x` / `recordingHud.origin.y`; on init it restores the saved origin clamped to the visible frame via `RecordingHudGeometry.clamped` (anchor size), else anchors bottom-centre. The origin is persisted after nudge, `dragGrip` and `fitContent`; `RecordingHudOriginPersistenceTests` adds 6 tests. Earlier wording (kept as history): open decision because the arrow nudge is this document set's choice, not recovered behaviour; if rejected, the HUD position must persist instead; then decided 2026-12-27 for implementation in RT165. | Cross-link: [`UI-BEHAVIOUR.md`](UI-BEHAVIOUR.md) §10 item 2; RE12 `RT165`. |
 | `RC-07` | Accessibility mirror | **Resolved:** `settings-accessibility-toggle` is a button (role `button`, action `host:system-settings`) that opens Settings rather than flipping a grant, so no second switch exists. | Cross-link: [`UI-BEHAVIOUR.md`](UI-BEHAVIOUR.md) §10 item 3; [`UI-DATA-MAP.md`](UI-DATA-MAP.md) §3.3. |
 | `RC-08` | App-menu copy keys (**Settings…**, **Close Window**, **Quit Anton-CU**) | **Decision:** host chrome, not per-screen controls. If a menu item needs a copy key it is recorded here, never as a control. | Cross-link: [`../UI-CONTRACT.md`](../UI-CONTRACT.md) §1. |
 
@@ -187,8 +199,9 @@ Privacy & Security → Accessibility; on macOS 27.3 and later it opens the Priva
 The per-app Choose App scope is the supported grant path; the broad machine-wide override is never
 instructed or relied on as a product path. The onboarding copy and guide now carry OS variants selected
 by the service and rendered by the shell (`UI-COPY-DECK.md` §5.3; `UI-BEHAVIOUR.md` §3.3), and the
-shell decides no permission. No control id or registry entry changes, so the frozen 120-control registry
-is unchanged; no new admin op is added and `admin_version` stays 1. Implementation is tracked in RE6
+shell decides no permission. No control id or registry entry changes, so the frozen registry is
+unchanged (121 controls after RT164's additive `panel-dashboard.quit`); no new admin op is added and
+`admin_version` stays 1. Implementation is tracked in RE6
 `RT63` and RE7 `RT71`. `Q15` in `docs/DESIGN.md` was resolved in RE7 `RT71` (2026-12-20): the
 golden-host check found no verified deep link for the override pane, so the service returns `pane`
 `privacy_and_security_root` on macOS 27.3 and later and no URL is invented; the public trust probe

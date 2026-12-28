@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! The `hello` handshake, the `invoke` admission and the handler handoff.
 //!
@@ -66,7 +66,8 @@ const ERROR_ENCODE: &str = "response could not be encoded";
 /// non-hello message.
 const ERROR_OWNER_AND_FINISHED: &str = "owner and finished-cell connections cannot invoke tools";
 
-/// The prefix of the refusal for a known tool without a handler.
+/// The prefix of the refusal for a known tool without a handler; the wire text
+/// retains the historical `Anton-CU RE1` wording.
 const ERROR_UNIMPLEMENTED: &str = "tool not implemented in Anton-CU RE1: ";
 
 /// The refusal message when desktop access is off for a desktop-driving tool.
@@ -365,6 +366,7 @@ fn route<P: HandlerPlatform>(
         "finish_cell" => finish_cell_message(session, &object, &id, &state.menu_owners),
         "admin" => admin_message(session, &object, &id, apps, state),
         _ => {
+            // Unknown message types keep the historical `Anton-CU RE1` refusal text.
             let error = ProtocolError::invalid_request(format!(
                 "message type not implemented in Anton-CU RE1: {kind}"
             ));

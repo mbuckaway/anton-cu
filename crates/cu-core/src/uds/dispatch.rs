@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! The envelope rules, the message-type gate and the eight-code error vocabulary.
 //!

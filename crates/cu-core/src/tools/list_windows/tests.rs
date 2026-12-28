@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! Unit tests for the `list_windows` scope, filter, sort and supplement rules.
 

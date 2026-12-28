@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! The annotated-session listen-only tap and the macOS context-menu recovery
 //! seams (RE4 RT46).

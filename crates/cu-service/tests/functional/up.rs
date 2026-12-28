@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! `up04_update_state_schemas`: the update state and recovery-journal structs
 //! serialize with the keys and phase values pinned by the U-48 fixture

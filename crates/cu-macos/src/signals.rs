@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! The shutdown signal flag set by SIGTERM and SIGINT (RT70).
 //!

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! The TCC permission runtime, waiter and OS-aware guide (RT71).
 //!

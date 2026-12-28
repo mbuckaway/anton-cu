@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 //
 // ax-target.m — synthetic AppKit target for the RT157 real-AX conformance
 // harness. It creates one standard window with a label, an editable text

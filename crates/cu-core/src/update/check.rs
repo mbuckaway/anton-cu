@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! The pure update check: release version, deterministic asset URLs, the
 //! signed `SHA256SUMS` trust chain and the offline fixture source/fetcher.

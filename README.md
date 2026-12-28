@@ -30,7 +30,7 @@ DMG + PKG) and `SHA256SUMS.minisig`; there is no distribution `.zip`.
 ### Homebrew (recommended)
 
 This repository is also a Homebrew tap and carries the cask at
-[`Casks/anton-cu.rb`](Casks/anton-cu.rb):
+[`Casks/anton-cu.rb`](Casks/anton-cu.rb). Tap it with the explicit URL, trust the tap, then install:
 
 ```bash
 brew tap mbuckaway/anton-cu https://github.com/mbuckaway/anton-cu
@@ -39,10 +39,11 @@ brew install --cask anton-cu
 ```
 
 Homebrew requires a non-official tap to be trusted (tap trust, introduced in Homebrew 5 and
-enforced by default since Homebrew 6.0.0). `brew tap` followed by `brew trust mbuckaway/anton-cu`
-trusts the whole tap for the short-name form; the shorthand
-`brew install --cask mbuckaway/anton-cu/anton-cu` auto-taps the repository and trusts only that
-cask.
+enforced by default since Homebrew 6.0.0); `brew tap ... https://github.com/mbuckaway/anton-cu`
+followed by `brew trust mbuckaway/anton-cu` trusts the whole tap for the short-name form. The
+three-part shorthand `brew install --cask mbuckaway/anton-cu/anton-cu` does **not** work: Homebrew
+maps `user/repo/cask` to `github.com/user/homebrew-repo` and `mbuckaway/homebrew-anton-cu` does not
+exist (corrected 2026-12-28, RT168; the earlier claim that the shorthand auto-taps was wrong).
 
 Each release updates the cask through a `chore(release): update the Homebrew cask` PR, so the
 tap always tracks the latest published `.pkg`.
@@ -196,8 +197,8 @@ The plan deliverables — the specification this port is executed from:
 - [`docs/UI-CONTRACT.md`](docs/UI-CONTRACT.md) — routes, states, and the frozen UI test ids.
 - [`docs/ui/README.md`](docs/ui/README.md) — the Mac-app UI build contract: the ten-document set
   (README, UI-INVENTORY, UI-DATA-MAP, UI-BEHAVIOUR, UI-DESIGN-SYSTEM, UI-COPY-DECK, UI-GEOMETRY,
-  UI-LOCALISATION, UI-GAP-REGISTER, UI-PLATFORM-SEAM) covering the 120-control inventory over nine
-  screens, all derived from
+  UI-LOCALISATION, UI-GAP-REGISTER, UI-PLATFORM-SEAM) covering the 121-control inventory over nine
+  screens (the 121st control is the Dashboard Quit button `panel-dashboard.quit`), all derived from
   [`mockups/src/screens/control-spec.json`](mockups/src/screens/control-spec.json).
 - [`docs/source-inventory.md`](docs/source-inventory.md) — the reverse-engineering inventory the
   design cites.
@@ -245,3 +246,11 @@ See [`docs/REA-RUNBOOK.md`](docs/REA-RUNBOOK.md) for tool setup (REA, Ghidra, r2
 
 Target: `kimi-cu` v0.7.10, Mach-O arm64, sha256
 `30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398`.
+
+## Licence
+
+MIT — see [`LICENSE`](LICENSE) (Copyright (c) 2026 Mark Buckaway). The workspace `Cargo.toml` sets
+`license = "MIT"` and every crate inherits it via `license.workspace = true`; the 400 first-party
+source files under `crates/`, `scripts/` and `apps/` carry `SPDX-License-Identifier: MIT`
+(superseding the earlier `LicenseRef-Proprietary` headers, 2026-12-28, RT167). `cargo deny check` is
+green (`deny.toml` already allowed MIT).

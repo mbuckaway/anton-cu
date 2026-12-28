@@ -15,6 +15,10 @@ public enum HostActions {
         NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
     }
 
+    static func quit() {
+        NSApplication.shared.terminate(nil)
+    }
+
     public static func openPane(_ pane: GuidePane) {
         NSWorkspace.shared.open(pane.systemSettingsURL)
     }

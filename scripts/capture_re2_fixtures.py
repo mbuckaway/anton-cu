@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: LicenseRef-Proprietary
+# SPDX-License-Identifier: MIT
 """Regenerate the RE2 observation-plane fixtures for KimiCU 0.7.10.
 
 This helper is invoked by scripts/capture-re2-fixtures.sh. It is read-only with

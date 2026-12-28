@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! The action journal sidecar `actions.jsonl` (RT84; `DESIGN.md` §6.5; D-18).
 //!

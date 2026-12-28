@@ -44,7 +44,7 @@ struct RouteRegistryTests {
         #expect(Route.securityLocalOnly.title == "Security & privacy")
     }
 
-    @Test("maps all 120 registered controls to their frozen accessibility identifiers")
+    @Test("maps all 121 registered controls to their frozen accessibility identifiers")
     func allControlIdentifiersMatchHelper() throws {
         let registry = try RegistryFixture.load()
         var count = 0
@@ -56,7 +56,7 @@ struct RouteRegistryTests {
                 count += 1
             }
         }
-        #expect(count == 120)
+        #expect(count == 121)
         #expect(registry.version == 2)
     }
 
@@ -118,6 +118,36 @@ struct RouteRegistryTests {
         let catalogKeys = try CatalogFixture.allKeys()
 
         #expect(Set(CopyKeys.all) == Set(catalogKeys))
-        #expect(CopyKeys.all.count == 312)
+        #expect(CopyKeys.all.count == 313)
+    }
+
+    @Test("registers the Quit entry point as the 121st control with a spoken label")
+    @MainActor
+    func quitEntryPointRegistered() throws {
+        let registry = try RegistryFixture.load()
+        let screen = try #require(registry.screens.first { $0.route == "01-panel-dashboard" })
+        let quit = try #require(screen.controls.first { $0.testid == "quit" })
+        #expect(quit.id == "panel-dashboard.quit")
+        #expect(quit.a11y == "anton-cu.panel-dashboard.quit")
+        #expect(quit.role == "button")
+        #expect(quit.kind == "button")
+        #expect(quit.action == "host:quit")
+        #expect(quit.copyKey == "panel.quit")
+        #expect(screen.controls.last?.testid == "quit")
+
+        let configuration = UDSClientConfiguration(socketPath: "/tmp/quit.sock", tokenPath: "/tmp/quit.token")
+        let model = DashboardModel(client: UDSClient(configuration: configuration))
+        let control = try #require(model.controls.first { $0.testID == "quit" })
+        #expect(model.controls.last?.testID == "quit")
+        #expect(control.a11y == "anton-cu.panel-dashboard.quit")
+        #expect(control.role == quit.role)
+        #expect(control.kind == quit.kind)
+        #expect(control.copyKey == quit.copyKey)
+        let labelKey = try #require(control.a11yLabelKey)
+        let label = try #require(try CatalogFixture.value(for: labelKey))
+        #expect(label == "Quit Anton-CU")
+        #expect(!label.contains("anton-cu"))
+        #expect(!label.contains("panel-dashboard"))
+        #expect(!label.contains(control.a11y))
     }
 }

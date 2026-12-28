@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! ScreenCaptureKit capture pipeline (RE3 RT29–RT31).
 

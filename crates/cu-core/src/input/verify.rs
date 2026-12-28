@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! Shared verification outcomes and the no-auto-repeat contract (RE4 RT37).
 //!

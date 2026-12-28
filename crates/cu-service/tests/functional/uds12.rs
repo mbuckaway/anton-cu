@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! `uds12`: the hello reply, the release methods and the negotiated capabilities.
 

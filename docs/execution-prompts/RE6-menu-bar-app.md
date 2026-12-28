@@ -58,11 +58,11 @@ two ever differ, the sheet and the plan set win; fix the pair in one pass — do
    revision; the layout is `DESIGN.md` §3.1–§3.2 and `ARCHITECTURE.md` §4.1.
 5. **`docs/PARITY.md`** — §9 (rows `ui01`–`ui14`), Gate summary, Divergences (`D-09`, `D-21`),
    Unverified register (`U-46`), Findings (`F-1`, `F-7`), Capture and promotion procedure.
-6. **`docs/UI-CONTRACT.md`** — §2 (identifier scheme), §3 (nine screens, 120 controls), §4 (control counts; the ordered table is `docs/ui/UI-INVENTORY.md`),
+6. **`docs/UI-CONTRACT.md`** — §2 (identifier scheme), §3 (nine screens, 121 controls after RE12 `RT164`, 2026-12-28; 120 at the 1.0 lock), §4 (control counts; the ordered table is `docs/ui/UI-INVENTORY.md`),
    §5 (flows), §6 (contract status), §7 (change process); and **`docs/ui-control-registry.json`**
    (generated; read it as the a11y oracle, never hand-edit it — regenerate with
    `node scripts/gen-ui-registry.mjs --write`).
-7. **The frozen UI oracle:** `mockups/src/screens/control-spec.json` (120 controls; the generated
+7. **The frozen UI oracle:** `mockups/src/screens/control-spec.json` (121 controls after RE12 `RT164`, 2026-12-28; 120 at the 1.0 lock; the generated
    registry is the schema-2 contract);
    `mockups/README.md`; `mockups/src/screens/registry.ts`;
    `mockups/src/screens/01-panel-dashboard.tsx`, `02-computer-apps.tsx`,
@@ -119,7 +119,7 @@ state, copy or geometry. RE11 verifies these references by review; there is no a
 | `docs/ui/UI-COPY-DECK.md` | every user-visible string with its stable key, context and plural rules; the OS-variant onboarding copy and accessibility labels (below macOS 27.3 legacy Accessibility pane; macOS 27.3 and later `+` → Choose App per-app scoping; never Bypass System Protections) |
 | `docs/ui/UI-GEOMETRY.md` | measured panel/HUD/preview/card geometry, per-route height and scroll policy |
 | `docs/ui/UI-LOCALISATION.md` | String Catalog layout, key rules, English plurals and formatting, and extensible localisation (English ships; the language picker appears when more than one localization is present) |
-| `docs/ui/UI-GAP-REGISTER.md` | the thirteen closed gaps, their decisions and the residual open items; the §4 macOS 27.3 permission-flow follow-up closed by RD-21/RD-22 with the 120 control ids unchanged |
+| `docs/ui/UI-GAP-REGISTER.md` | the thirteen closed gaps, their decisions and the residual open items; the §4 macOS 27.3 permission-flow follow-up closed by RD-21/RD-22 with the control ids unchanged (121 after RE12 `RT164`, 2026-12-28) |
 | `docs/ui/UI-PLATFORM-SEAM.md` | the portable-versus-macOS-only seam row by row |
 
 ## Mission
@@ -145,15 +145,14 @@ and the shell stays within the ~3,000-line design goal tracked in review (not a 
    `docs/ui/UI-GEOMETRY.md` §5 (panel sizing, anchoring and non-activation);
    `docs/ui/UI-PLATFORM-SEAM.md` (the status item is macOS-only).
 2. **`RT60` — Route registry and frozen identity** (`ui01`–`ui11` identity,
-   `ui11_route_stack_heights`; `R-80`, `R-81`, `R-87`, `R-92`). Acceptance: every frozen id (120
-   controls across nine routes) is an accessibility identifier; the nine titles match the registry and route 04 is **"Browser bridge"**
+   `ui11_route_stack_heights`; `R-80`, `R-81`, `R-87`, `R-92`). Acceptance: every frozen id across the nine routes (120 at the 1.0 lock, 121 after RE12 `RT164`, 2026-12-28) is an accessibility identifier; the nine titles match the registry and route 04 is **"Browser bridge"**
    (`F-1`); the registry is generated, never hand-edited; the identity tests pass; the `U-46` fixture
    `fixtures/kimicu-0.7.10/ui/panel-navigation.json` records the case names and heights, and its SHA-256
    is entered in `fixtures/kimicu-0.7.10/manifest.json` for `scripts/fixtures-verify.sh`.
 
    **UI contract:** `docs/ui/UI-INVENTORY.md` (frozen ids, roles and copy keys);
    `docs/ui/UI-GEOMETRY.md` (per-route height); `docs/ui/UI-LOCALISATION.md` (copy-key and plural rules).
-3. **`RT61` — Dashboard route** (`ui01_panel_dashboard`; `R-83`). Acceptance: twenty-six frozen controls;
+3. **`RT61` — Dashboard route** (`ui01_panel_dashboard`; `R-83`). Acceptance: twenty-six frozen controls at the 1.0 lock (27 after RE12 `RT164` adds `quit`, 2026-12-28);
    the security line renders the loopback/no-cloud copy; `status.get` is requested on open and after an
    action, never while hidden.
 
@@ -183,8 +182,8 @@ and the shell stays within the ~3,000-line design goal tracked in review (not a 
    **UI contract:** `docs/ui/UI-BEHAVIOUR.md` §3.3 and §10 (focus, VoiceOver and OS-aware guide
    routing for the card); `docs/ui/UI-COPY-DECK.md` (OS-variant permission copy and accessibility
    labels, never Bypass wording); `docs/ui/UI-DATA-MAP.md` (`permissions.guide` variant binding);
-   `docs/ui/UI-GEOMETRY.md` (card size); `docs/ui/UI-GAP-REGISTER.md` §4 (closed by RD-21/RD-22, 120
-   control ids unchanged).
+   `docs/ui/UI-GEOMETRY.md` (card size); `docs/ui/UI-GAP-REGISTER.md` §4 (closed by RD-21/RD-22, control
+   ids unchanged; 121 after RE12 `RT164`, 2026-12-28).
 6. **`RT64` — Agent connections route** (`ui05_agent_connections`; `R-74`, `R-86`). Acceptance: the
    copied block matches the shipped front-end invocation; the connect switch is copy-only and never
    writes config (Q12, amended by RD-15: the Dashboard `Use Safari MCP` toggle is the only writer).
@@ -197,7 +196,8 @@ and the shell stays within the ~3,000-line design goal tracked in review (not a 
    `safaridriver --mcp` and is not wrapped by Anton-CU; the card has four steps (developer features,
    **Allow remote automation and external agents**, the `--mcp` client entry, then quit Safari fully
    with Cmd+Q and reopen it once after enabling); a static test proves no install, poll,
-   WebSocket or network call; the status source is a local file if one exists, else `not-installed`.
+   WebSocket or network call; the browser route always renders `not-installed`, reads no bridge status
+   file and never polls (fallback (a), closed by RE12 `RT166`, 2026-12-28).
 
    **UI contract:** `docs/ui/UI-INVENTORY.md` (19 route-04 controls); `docs/ui/UI-COPY-DECK.md`
    (Safari setup card copy); `docs/ui/UI-GAP-REGISTER.md` (the route-entry, security-line and
@@ -353,10 +353,10 @@ epic.
   `RT71`; `open-security` is registered on `08-settings-updates` so no control id is minted here;
   `RE6-O5` is resolved by option (a) as recorded in the sheet §12 (2026-12-26): one generic block
   built from `Bundle.main.bundleURL`, landed as `AgentConnectionsModel.mcpBlock` in `AgentsView.swift`;
-  and the panel opens only from the status item and the shell's own actions. Only `RE6-O4` remains
-  open: pick the option the source behaviour and repo constraints imply, record the choice and its
-  evidence in the PR body, and update the changed contract in the same PR. An OPEN is never closed by
-  silence.
+  and the panel opens only from the status item and the shell's own actions. **`RE6-O4` is closed
+  (RE12 `RT166`, 2026-12-28; owner decision 2026-12-27): fallback (a)** — the browser route always
+  renders `not-installed`, reads no bridge status file, and never polls (RD-10; sheet §12). All six
+  `RE6-O1`–`RE6-O6` are resolved; an OPEN is never closed by silence.
 - **`BLOCKING:` handling.** If a decision or dependency cannot be resolved from the repo (for example
   `scripts/fixtures-verify.sh` is absent, so Phase 0 Exit is not proved), stop, leave the branch green at
   the last completed task, and report the exact line — never guess, stub or park it.
@@ -560,8 +560,9 @@ Hand back, in this order:
 5. **Coverage:** the line and branch percentages with their raw counts from
    `target/coverage-summary.json`; a percentage without its counts is not evidence, and a non-zero test
    count for the Swift suite.
-6. **OPEN decisions:** `RE6-O1`, `RE6-O2`, `RE6-O3`, `RE6-O5` and `RE6-O6` as resolved with their
-   decided option (the `RE6-O2` and `RE6-O5` dispositions are recorded in sheet §12); `RE6-O4` with the
-   option taken, the evidence, and the contract/file updated in the same PR.
+6. **OPEN decisions:** `RE6-O1`, `RE6-O2`, `RE6-O3`, `RE6-O4`, `RE6-O5` and `RE6-O6` as resolved with
+   their decided option (the `RE6-O2` and `RE6-O5` dispositions are recorded in sheet §12); `RE6-O4`
+   is closed by fallback (a) (RE12 `RT166`, 2026-12-28; owner decision 2026-12-27): render
+   `not-installed` unconditionally, read no bridge status file, no poll (sheet §12).
 7. **Or,** if you had to stop: the exact `BLOCKING:` line, the last green commit, and what remains
    untouched. Nothing is parked.

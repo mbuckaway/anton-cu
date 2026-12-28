@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! Unit tests for the `type_text` pre-read, write, verify ladder and result
 //! fields (RE4 RT38).

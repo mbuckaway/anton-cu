@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 #![expect(unsafe_code, reason = "macOS platform FFI (RS-7)")]
 

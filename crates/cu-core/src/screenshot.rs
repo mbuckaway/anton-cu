@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! Core screenshot request, result and error taxonomy (RE3 RT29/RT31).
 

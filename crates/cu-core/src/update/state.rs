@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! Update state and recovery-journal schemas (U-48, RT131 fixture).
 //!

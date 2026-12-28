@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 //
 // input-observer.m — synthetic AppKit observer for the RE4 input conformance
 // harness. It creates one standard window with an editable text field after

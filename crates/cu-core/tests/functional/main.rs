@@ -1,8 +1,9 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! Functional tests for the wire codec and the tool catalog contracts.
 
 mod ax;
+mod conformance;
 mod r#in;
 mod rec;
 mod res;

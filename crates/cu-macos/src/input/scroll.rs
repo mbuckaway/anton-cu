@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! The macOS `scroll` host over the accessibility reader and pid-scoped input
 //! layer (RE4 RT40).

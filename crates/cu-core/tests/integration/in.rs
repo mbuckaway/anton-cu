@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! `in01`: pid-scoped input delivery; `in18`: `debug_tap` availability.
 

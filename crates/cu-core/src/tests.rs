@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! Prove that the core crate keeps the one-way dependency graph and the input
 //! delivery static-scan contract.

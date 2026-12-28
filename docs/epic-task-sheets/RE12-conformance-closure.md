@@ -4,7 +4,7 @@
 
 | Epic | Phase(s) | Milestone | Size | Owner role(s) | Status | Topic branch | Plan refs |
 |---|---|---|---|---|---|---|---|
-| `RE12` — Conformance closure | `0–5` (completion-plan Phases 0–5; `docs/PROJECTPLAN.md` §3, registered by `RT148`) | No milestone of its own; closes the residual open items and lands the live `tcc-integration` lane before `RE13` | L (24 tasks: `RT148`–`RT171`) | `main session` (Phase 0 de-risk, Phase 4 lane/PR coordination, PRs) and `owner` (host commands, grants, runner registration); writers: `tdd-swift-writer`, `tdd-rust-writer`, `tdd-typescript-writer`, `shell-code-writer`, `config-writer`, direct edit | **IN PROGRESS** — `RT148` **DONE — merged with PR #37 (squash `90be0fc`, 2026-12-27)** (registration artifact set on `topic/re12-plan-registration`); `RT149` **DONE — merged via PR #36 (squash `86cb91e`, 2026-12-27, branch `topic/re12-shellkit-fake-server-race` deleted)**; `RT150`, `RT151`, `RT152`, `RT153`, `RT154` **DONE — merged with PR #37 (squash `90be0fc`, 2026-12-27)**; `RT156` **DONE — merged with PR #38 (squash `9c2bc79`)** (branch `topic/re12-tcc-lane`); `RT157` **DONE — merged with PR #38 (squash `9c2bc79`)** (branch `topic/re12-tcc-lane`); `RT158` **DONE — merged with PR #38 (squash `9c2bc79`)** (branch `topic/re12-tcc-lane`); `RT159` **DONE — merged with PR #38 (squash `9c2bc79`)** (branch `topic/re12-tcc-lane`); `RT155` **DONE — merged with PR #39 (squash `edfed53`)** (branch `topic/re12-tcc-integration`); PR #40 (squash `142493e`) deflakes `DashboardRestartTests.hideDuringAwaitStopsSecondRequest` (`FakeRuntimeServer` gained an optional `adminReplyGate`; flake observed on PR #39 run `52222681677` at `DashboardRestartTests.swift:108`); `RT163` **DONE — merged with PR #41** (branch `topic/re12-rt163-closeout`; self-hosted runner `markmacmini-2` registered and online since 2026-12-27 with labels `self-hosted, macOS, ARM64, anton-tcc-arm64`, v2.339.1 at `~/actions-runner`, LaunchAgent `actions.runner.mbuckaway.anton-cu.markmacmini-2`; first green lane run on `main` **`52227710399`** (push, head `edfed53`, 2026-12-28) with `lint`/`test`/`swift`/`ui-registry`/`Gate success`/`TCC integration` all success (lane steps T0–T7); pre-merge validation `workflow_dispatch` run `52222684623` on branch head `c9bb2b9` was green including the lane; `O-13`/`OPEN-7` resolved/closed); `RT160`–`RT162`, `RT164`–`RT171` **PENDING** | `topic/re12-plan-registration` (registration, PR #37 — `RT148` and `RT150`–`RT154`); `topic/re12-tcc-lane` (`RT156`, `RT157`, `RT158`, `RT159`, RE12 TCC-lane PR #38, squash `9c2bc79`); `topic/re12-tcc-integration` (`RT155`, RE12 TCC-integration PR #39, squash `edfed53`); `topic/re12-rt163-closeout` (`RT163`, closeout PR #41); `RT149`: merged via PR #36, branch `topic/re12-shellkit-fake-server-race` deleted | Approved completion plan dated 2026-12-27 (single source of truth); `docs/PROJECTPLAN.md` §1–§5, §7.3–§7.4 (RE12/RE13 rows added by `RT148`); `docs/ARCHITECTURE.md` §1.1 (`RD-34`–`RD-42`); `docs/CI-AND-RELEASE.md` §2.1, §3.1, §4.1, §4.3–§4.4, §5.1, §8–§9, §11; `docs/DESIGN.md` §6.5; `docs/PARITY.md`; `docs/ui/UI-GAP-REGISTER.md` §4; `docs/REVIEW-FINDINGS.md` |
+| `RE12` — Conformance closure | `0–5` (completion-plan Phases 0–5; `docs/PROJECTPLAN.md` §3, registered by `RT148`) | No milestone of its own; closes the residual open items and lands the live `tcc-integration` lane before `RE13` | L (24 tasks: `RT148`–`RT171`) | `main session` (Phase 0 de-risk, Phase 4 lane/PR coordination, PRs) and `owner` (host commands, grants, runner registration); writers: `tdd-swift-writer`, `tdd-rust-writer`, `tdd-typescript-writer`, `shell-code-writer`, `config-writer`, direct edit | **IN PROGRESS** — `RT148` **DONE — merged with PR #37 (squash `90be0fc`, 2026-12-27)** (registration artifact set on `topic/re12-plan-registration`); `RT149` **DONE — merged via PR #36 (squash `86cb91e`, 2026-12-27, branch `topic/re12-shellkit-fake-server-race` deleted)**; `RT150`, `RT151`, `RT152`, `RT153`, `RT154` **DONE — merged with PR #37 (squash `90be0fc`, 2026-12-27)**; `RT156` **DONE — merged with PR #38 (squash `9c2bc79`)** (branch `topic/re12-tcc-lane`); `RT157` **DONE — merged with PR #38 (squash `9c2bc79`)** (branch `topic/re12-tcc-lane`); `RT158` **DONE — merged with PR #38 (squash `9c2bc79`)** (branch `topic/re12-tcc-lane`); `RT159` **DONE — merged with PR #38 (squash `9c2bc79`)** (branch `topic/re12-tcc-lane`); `RT155` **DONE — merged with PR #39 (squash `edfed53`)** (branch `topic/re12-tcc-integration`); PR #40 (squash `142493e`) deflakes `DashboardRestartTests.hideDuringAwaitStopsSecondRequest` (`FakeRuntimeServer` gained an optional `adminReplyGate`; flake observed on PR #39 run `52222681677` at `DashboardRestartTests.swift:108`); `RT163` **DONE — merged with PR #41 (squash `6ae4d01`)** (branch `topic/re12-rt163-closeout`; self-hosted runner `markmacmini-2` registered and online since 2026-12-27 with labels `self-hosted, macOS, ARM64, anton-tcc-arm64`, v2.339.1 at `~/actions-runner`, LaunchAgent `actions.runner.mbuckaway.anton-cu.markmacmini-2`; first green lane run on `main` **`52227710399`** (push, head `edfed53`, 2026-12-28) with `lint`/`test`/`swift`/`ui-registry`/`Gate success`/`TCC integration` all success (lane steps T0–T7); pre-merge validation `workflow_dispatch` run `52222684623` on branch head `c9bb2b9` was green including the lane; `O-13`/`OPEN-7` resolved/closed); `RT160` **DONE — merged with PR #<closeout PR> (branch `topic/re12-rt160-rt171-closeout`)** (golden-host RT06 closed by disposition in `docs/spikes/15-golden-host.md`; host macOS 27.4 26D5036l, native 3440x1440, synthetic targets provisioned per run; RE1 Phase 0 checkbox ticked); `RT164`–`RT171` **DONE — merged with PR #<closeout PR> (branch `topic/re12-rt160-rt171-closeout`)** (121 controls / 313 copy keys, `panel-dashboard.quit`; HUD origin persisted to `UserDefaults` keys `recordingHud.origin.x`/`y`; RE6-O4 fallback (a) closed; MIT `LICENSE` + SPDX headers in 400 source files; Homebrew explicit-URL docs; truth sweep; 8 conformance vectors; `.gitignore` secret patterns); `RT161`, `RT162` **PENDING (owner-run, owner-blocked 2026-12-28)** — the agent session lacks Full Disk Access (`ls ~/Library/WebDriver` and the Safari container prefs return `Operation not permitted`), Safari 27.4 running, the procedure is documented in `docs/runbooks/safari-automation.md`, `PR-16` and `OPEN-1` not yet decided; Phase 4 complete except the two owner-run spikes, Phase 5 complete pending this PR's merge | `topic/re12-plan-registration` (registration, PR #37 — `RT148` and `RT150`–`RT154`); `topic/re12-tcc-lane` (`RT156`, `RT157`, `RT158`, `RT159`, RE12 TCC-lane PR #38, squash `9c2bc79`); `topic/re12-tcc-integration` (`RT155`, RE12 TCC-integration PR #39, squash `edfed53`); `topic/re12-rt163-closeout` (`RT163`, closeout PR #41, squash `6ae4d01`); `topic/re12-rt160-rt171-closeout` (`RT160`, `RT164`–`RT171`, PR #<closeout PR>); `RT149`: merged via PR #36, branch `topic/re12-shellkit-fake-server-race` deleted | Approved completion plan dated 2026-12-27 (single source of truth); `docs/PROJECTPLAN.md` §1–§5, §7.3–§7.4 (RE12/RE13 rows added by `RT148`); `docs/ARCHITECTURE.md` §1.1 (`RD-34`–`RD-42`); `docs/CI-AND-RELEASE.md` §2.1, §3.1, §4.1, §4.3–§4.4, §5.1, §8–§9, §11; `docs/DESIGN.md` §6.5; `docs/PARITY.md`; `docs/ui/UI-GAP-REGISTER.md` §4; `docs/REVIEW-FINDINGS.md` |
 
 **Shared defaults (restated in full; the executing agent applies these without reading the plan).**
 
@@ -44,8 +44,11 @@
   merged via PR #36 (squash `86cb91e`, 2026-12-27, branch `topic/re12-shellkit-fake-server-race`
   deleted); `RT150`–`RT154` DONE — merged with PR #37 (squash `90be0fc`, 2026-12-27);
   `RT156`–`RT159` DONE — merged with PR #38 (squash `9c2bc79`); `RT155` DONE — merged with PR #39
-  (squash `edfed53`); `RT163` DONE — merged with PR #41 (branch
-  `topic/re12-rt163-closeout`); PR #40 (squash `142493e`) is the ShellKit deflake
+  (squash `edfed53`); `RT163` DONE — merged with PR #41 (squash `6ae4d01`, branch
+  `topic/re12-rt163-closeout`); `RT160` and `RT164`–`RT171` DONE — merged with PR #<closeout PR>
+  (branch `topic/re12-rt160-rt171-closeout`); `RT161`/`RT162` PENDING (owner-run, owner-blocked
+  2026-12-28; procedure in `docs/runbooks/safari-automation.md`; `PR-16`/`OPEN-1` not yet decided);
+  PR #40 (squash `142493e`) is the ShellKit deflake
   (`DashboardRestartTests.hideDuringAwaitStopsSecondRequest`). One PR
   per task (or a paired PR for `RT151`+`RT152`); squash-merge; delete the branch (local and remote);
   the required context is exactly `Gate success`; no commit to `main`.
@@ -94,9 +97,38 @@ is built, green on the arm64 Mac (`markmacmini-2`) with live grant-dependent pro
 green `main` run is **`52227710399`** on `edfed53` (2026-12-28), closing `O-13`/`OPEN-7`; every open
 UI decision is
 resolved and implemented (RC-05 Quit control, RC-06 HUD nudge + persisted origin, RE6-O4
-disposition, PR-16, OPEN-1); and the documentation is honest (every contradiction/stale statement
-fixed, MIT licence, working Homebrew docs). `RE13` then cuts the v0.9.0 rehearsal and v1.0.0
-releases.
+disposition; `PR-16` and `OPEN-1` remain owner-run spikes); and the documentation is honest (every
+contradiction/stale statement fixed, MIT licence, working Homebrew docs). `RE13` then cuts the
+v0.9.0 rehearsal and v1.0.0 releases.
+
+**Status 2026-12-28 (branch `topic/re12-rt160-rt171-closeout`, PR #<closeout PR>):** `RT160` and
+`RT164`–`RT171` are DONE, so Phase 5 is complete pending this PR's merge and Phase 4 is complete
+except the two owner-run spikes `RT161`/`RT162`. `RT160` closes golden-host RT06 by disposition in
+`docs/spikes/15-golden-host.md` (host macOS 27.4 26D5036l, native 3440x1440, synthetic targets
+provisioned per run; the RE1 Phase 0 checkbox is ticked). `RT164` lands the RC-05 Quit control
+(**121 controls**, route 01 dashboard **27**, `CopyKeys.all.count == 313`, `panel-dashboard.quit`,
+role `button`, action `host:quit`, copyKey `panel.quit`, VoiceOver label `Quit Anton-CU`,
+`HostActions.quit`/`NSApplication` terminate, registry regenerated, snapshot golden updated, mockup
+build + `measure-mockups --check` OK). `RT165` persists the HUD origin to `UserDefaults` keys
+`recordingHud.origin.x`/`recordingHud.origin.y`, restored clamped to the visible frame; nudge, drag
+and `fitContent` persist; 6 new tests, app tests **34**. `RT166` closes RE6-O4 fallback (a) and
+corrects the preview-frame-shape mislabels (`UI-GAP-REGISTER`, `UI-CONTRACT`, RE11 sheet). `RT167`
+adds the MIT `LICENSE` (© 2026 Mark Buckaway), `Cargo.toml` `[workspace.package] license = "MIT"`
+and moves the SPDX headers in 400 source files from `LicenseRef-Proprietary` to `MIT` (`cargo deny
+check` green). `RT168` fixes the Homebrew docs to the explicit-URL tap only (`brew tap
+mbuckaway/anton-cu https://github.com/mbuckaway/anton-cu`, `brew trust mbuckaway/anton-cu`, `brew
+install --cask anton-cu`; the shorthand needs a `homebrew-anton-cu` repo that does not exist).
+`RT169` sweeps docs truth and fixes stale comments in `lifecycle.rs`/`dispatch.rs`/`admin.rs`
+(Swift app **34** tests, ShellKit **256**, Rust **4914** default / **4961** feature-on, coverage
+**92.12%** lines / **90.70%** branches). `RT170` adds `fixtures/conformance/` (8 vectors +
+`README.md`, functional test `conformance::conformance_vectors_round_trip`, `cu-core` functional
+count **24**, cited from `protocol-compatibility.md`). `RT171` adds `.gitignore` entries `*.p12`,
+`*.p8`, `*.pem`, `.env`, `.env.*`, prunes the stale refs and notes it in the release-signing
+runbook. `RT161` and `RT162` remain PENDING owner-run spikes, owner-blocked as of 2026-12-28: the
+agent session lacks Full Disk Access (`ls ~/Library/WebDriver` and the Safari container prefs return
+`Operation not permitted`), Safari 27.4 is running, the procedure is documented in
+`docs/runbooks/safari-automation.md`, and `PR-16`/`OPEN-1` are not yet decided. `RE13` `RT172`–`RT176`
+remain PENDING and need the owner's tag go-ahead.
 
 **What this epic owns (exact paths).**
 
@@ -198,7 +230,7 @@ task was added and no existing id was renumbered.
    first green lane run on `main` is **`52227710399`** (push, head `edfed53`, 2026-12-28): jobs
    `lint`/`test`/`swift`/`ui-registry`/`Gate success`/`TCC integration` all success (lane steps
    T0–T7); the pre-merge validation `workflow_dispatch` run `52222684623` on branch head `c9bb2b9`
-   was green including the lane; `RT163` DONE — merged with PR #41 (branch
+   was green including the lane; `RT163` DONE — merged with PR #41 (squash `6ae4d01`, branch
    `topic/re12-rt163-closeout`); `O-13`/`OPEN-7` resolved/closed.
 5. **`RT164` (RC-05) entry:** the 1.0 UI-lock commit (`240b4ab`, PR #35) remains named in the freeze
    note; RC-05 adds the 121st control after the lock through the dated freeze-note addendum recorded
@@ -217,8 +249,10 @@ task was added and no existing id was renumbered.
 9. **`RE13` starts only after `RE12` exits:** every `RT148`–`RT171` merged with `Gate success`, the
    `tcc-integration` lane green on `main`, and the owner's go-ahead obtained before any `v*` tag.
    The lane half is satisfied: first green `main` lane run **`52227710399`** on `edfed53`
-   (2026-12-28); the PENDING tasks (`RT160`–`RT162`, `RT164`–`RT171`) and the owner's go-ahead
-   remain.
+   (2026-12-28); `RT160` and `RT164`–`RT171` are DONE — merged with PR #<closeout PR> (branch
+   `topic/re12-rt160-rt171-closeout`); `RT161`/`RT162` remain PENDING (owner-run, owner-blocked
+   2026-12-28; procedure in `docs/runbooks/safari-automation.md`), and the owner's go-ahead for
+   `RE13` `RT172`–`RT176` remains (no tag yet).
 
 **Scope guards (what this epic must not touch).**
 
@@ -278,18 +312,18 @@ each decision.
 | `RT157` | 4 | Real-AX conformance (**DONE — merged with PR #38, squash `9c2bc79`**, branch `topic/re12-tcc-lane`) | TEST | `tdd-rust-writer` + `shell-code-writer` | Red-first Rust test for the pure bounds check; `ax_conformance` example + `scripts/ax-conformance.sh` exit 0 only when every bound passes; ENTRY -> PASS run id in `docs/spikes/17-observation-plane.md` | `crates/cu-macos/examples/ax_conformance.rs`, `scripts/ax-conformance.sh`, `docs/spikes/17-observation-plane.md`, `docs/PARITY.md` AX rows |
 | `RT158` | 4 | Live masked-auth-dialog proof (**DONE — merged with PR #38, squash `9c2bc79`**, branch `topic/re12-tcc-lane`) | TEST | `shell-code-writer` | `scripts/capture-conformance.sh` extension or `scripts/auth-mask-conformance.sh` exit 0 only on `{"auth_dialog_masked": true}` with non-blank control capture | `scripts/capture-conformance.sh` or `scripts/auth-mask-conformance.sh`, `docs/spikes/05-screencapturekit.md`, `docs/PARITY.md` shot rows |
 | `RT159` | 4 | Real signed-peer positive proof (**DONE — merged with PR #38, squash `9c2bc79`**, branch `topic/re12-tcc-lane`) | TEST | `shell-code-writer` + `tdd-rust-writer` | `scripts/signed-peer-conformance.sh` exit 0 only on `{"signedPeer":"accepted","unsignedPeer":"rejected"}`; wired into the lane unconditionally | `scripts/signed-peer-conformance.sh` (+ companion client if needed), `docs/PROJECTPLAN.md:745`, `docs/REVIEW-FINDINGS.md` |
-| `RT160` | 4 | Golden-host RT06 closeout | DOC | direct edit + `main session`/`owner` | Host-preparation items (fixed display scaling, synthetic-app provisioning) resolved or dispositioned on the adopted host; RE1 box ticked/clarified | `docs/spikes/15-golden-host.md`, `docs/spikes/00-README.md`, `docs/epic-task-sheets/RE1-walking-skeleton.md:1164-1166` |
-| `RT161` | 4 | `PR-16` spike (Full Disk Access reaches the launch-agent child) | TEST | `owner`-run; `tdd-rust-writer`/`tdd-swift-writer` if the product path changes; direct edit | Owner-run result recorded; `PR-16` closed in the four docs; user-run helper route if denied | `docs/ui/UI-GAP-REGISTER.md`, `docs/PROJECTPLAN.md:753`, `docs/REVIEW-FINDINGS.md:86`, `docs/runbooks/safari-automation.md` |
-| `RT162` | 4 | `OPEN-1` spike (Safari Developer-features toggle) | TEST | `owner`-run; `config-writer` for copy deck / control-spec; direct edit | Owner-run result recorded; `safari-setup-steps` copy, `UI-COPY-DECK.md`, Safari runbook and `PROJECTPLAN.md:752` updated; `OPEN-1` closed | `mockups/src/screens/control-spec.json`, `docs/ui/UI-COPY-DECK.md`, `docs/runbooks/safari-automation.md`, `docs/PROJECTPLAN.md:752` |
-| `RT163` | 4 | Runner registration + first green lane run (**DONE — merged with PR #41**, branch `topic/re12-rt163-closeout`; first green `main` lane run `52227710399` on `edfed53`, 2026-12-28; `O-13`/`OPEN-7` closed) | INFRA | `main session` + `owner` | `gh api repos/mbuckaway/anton-cu/actions/runners` shows the runner online; lane triggered on `main`, green, run id recorded (`52227710399`; validation run `52222684623` on branch head `c9bb2b9`) | `docs/CI-AND-RELEASE.md` §2.1/§3.1/§7/§8/§11, `STATUS.md`, `TODO.md`, `README.md`, `PROJECTPLAN.md`, spikes 05/06/17/25 |
-| `RT164` | 5 | RC-05 Quit entry point (121st control) | PORT | `tdd-typescript-writer` (TSX), `tdd-swift-writer` (Swift), `config-writer` (JSON), direct edit | `RouteRegistryTests` 121 controls + a11y id `anton-cu.panel-dashboard.quit` + VoiceOver label `Quit Anton-CU` + `CopyKeys.all.count == 313`; `RegistryDriftTests` 121; `AppShellTests`/`LocalisationTests` 313; snapshot goldens; `gen-ui-registry --check` reports 121 | `mockups/src/screens/control-spec.json`, `mockups/src/screens/01-panel-dashboard.tsx`, `CopyKeys.swift`, `Localizable.xcstrings`, `DashboardView.swift`, `RouteRegistryTests.swift`, `RegistryDriftTests.swift`, `SnapshotSupport.swift`, `RouteSnapshotTests` goldens, `AppShellTests.swift`, `LocalisationTests.swift`, UI docs, `docs/ui-control-registry.json`, `docs/ui/UI-INVENTORY.md` |
-| `RT165` | 5 | RC-06 HUD origin persistence + arrow nudge | PORT | `tdd-swift-writer` | Red tests: origin persists to `UserDefaults` and restores clamped to visible frame on relaunch; arrow nudge works and updates persisted origin | `apps/AntonCU/Sources/AntonCU/RecordingHudWindow.swift`, `docs/ui/UI-BEHAVIOUR.md` §10 item 2, `docs/ui/UI-DATA-MAP.md`, `docs/ui/UI-GAP-REGISTER.md` |
-| `RT166` | 5 | RE6-O4 disposition + label fixes | DOC | direct edit | Fallback (a) recorded closed in RE6 sheet §12 and prompt; three mislabels fixed; `UI-DATA-MAP.md:178` unchanged | `docs/epic-task-sheets/RE6-menu-bar-app.md`, `docs/execution-prompts/RE6-menu-bar-app.md`, `docs/ui/UI-GAP-REGISTER.md:146`, `docs/UI-CONTRACT.md:275`, `docs/epic-task-sheets/RE11-ui-contract-conformance.md:615` |
-| `RT167` | 5 | MIT `LICENSE` | INFRA | `config-writer` + direct edit | `LICENSE` (MIT, © 2026 Mark Buckaway); `Cargo.toml` `license = "MIT"`; `cargo deny check licenses` green; README licence section; recorded in `REQUIREMENTS.md`/`REVIEW-FINDINGS.md` | `LICENSE`, `Cargo.toml:18`, `README.md`, `docs/REQUIREMENTS.md`, `docs/REVIEW-FINDINGS.md` |
-| `RT168` | 5 | Homebrew docs fix | DOC | direct edit | README §Install -> Homebrew and release runbook document only the explicit-URL form; three-part shorthand claim removed; explains the missing `homebrew-anton-cu` repo | `README.md`, `docs/runbooks/release-signing.md:590-598` |
-| `RT169` | 5 | Docs truth sweep | DOC | direct edit (+ `tdd-rust-writer` comment-only for two `.rs` files) | Every listed stale/contradictory statement corrected; failed run 52055812800, RT149 green run, PR #35 squash `240b4ab` and run `52054322360` recorded; stale comments fixed; Swift/Rust tests stay green | `docs/PARITY.md`, `docs/runbooks/protocol-compatibility.md`, `docs/runbooks/local-development.md`, `docs/PROJECTPLAN.md`, `STATUS.md`, `TODO.md`, `docs/epic-task-sheets/00-README.md`, `docs/REVIEW-FINDINGS.md`, `docs/spikes/00-README.md`, `docs/epic-task-sheets/RE3-screenshots.md`, `RE8-record-replay.md`, `RE11` exit evidence, `crates/cu-core/src/lifecycle.rs:6-7,27`, `dispatch.rs:70,369` |
-| `RT170` | 5 | Client conformance vectors | TEST | `tdd-rust-writer` + `config-writer` | Codec round-trip functional test over `fixtures/conformance/` vectors for `hello`, `invoke`, `cancel` and reply shapes; cited from `protocol-compatibility.md`; `TODO.md:241-242` closed | `fixtures/conformance/`, codec test, `docs/runbooks/protocol-compatibility.md`, `TODO.md` |
-| `RT171` | 5 | Repo hygiene | INFRA | `main session` + `config-writer` | `git fetch --prune` drops both stale refs; `.gitignore` carries `*.p12`, `*.p8`, `*.pem`, `.env`, `.env.*` after confirming no tracked file matches; note in release runbook | `.gitignore`, `docs/runbooks/release-signing.md` |
+| `RT160` | 4 | Golden-host RT06 closeout (**DONE — merged with PR #<closeout PR>**, branch `topic/re12-rt160-rt171-closeout`; RT06 closed by disposition in `docs/spikes/15-golden-host.md`, host macOS 27.4 26D5036l, native 3440x1440, synthetic targets provisioned per run; RE1 Phase 0 checkbox ticked) | DOC | direct edit + `main session`/`owner` | Host-preparation items (fixed display scaling, synthetic-app provisioning) resolved or dispositioned on the adopted host; RE1 box ticked/clarified | `docs/spikes/15-golden-host.md`, `docs/spikes/00-README.md`, `docs/epic-task-sheets/RE1-walking-skeleton.md:1164-1166` |
+| `RT161` | 4 | `PR-16` spike (Full Disk Access reaches the launch-agent child) (**PENDING — owner-run, owner-blocked 2026-12-28**: the agent session lacks Full Disk Access, `ls ~/Library/WebDriver` and the Safari container prefs return `Operation not permitted`; Safari 27.4 running; procedure documented in `docs/runbooks/safari-automation.md`; `PR-16` not yet decided) | TEST | `owner`-run; `tdd-rust-writer`/`tdd-swift-writer` if the product path changes; direct edit | Owner-run result recorded; `PR-16` closed in the four docs; user-run helper route if denied | `docs/ui/UI-GAP-REGISTER.md`, `docs/PROJECTPLAN.md:753`, `docs/REVIEW-FINDINGS.md:86`, `docs/runbooks/safari-automation.md` |
+| `RT162` | 4 | `OPEN-1` spike (Safari Developer-features toggle) (**PENDING — owner-run, owner-blocked 2026-12-28**: the agent session lacks Full Disk Access, `ls ~/Library/WebDriver` and the Safari container prefs return `Operation not permitted`; Safari 27.4 running; procedure documented in `docs/runbooks/safari-automation.md`; `OPEN-1` not yet decided) | TEST | `owner`-run; `config-writer` for copy deck / control-spec; direct edit | Owner-run result recorded; `safari-setup-steps` copy, `UI-COPY-DECK.md`, Safari runbook and `PROJECTPLAN.md:752` updated; `OPEN-1` closed | `mockups/src/screens/control-spec.json`, `docs/ui/UI-COPY-DECK.md`, `docs/runbooks/safari-automation.md`, `docs/PROJECTPLAN.md:752` |
+| `RT163` | 4 | Runner registration + first green lane run (**DONE — merged with PR #41, squash `6ae4d01`**, branch `topic/re12-rt163-closeout`; first green `main` lane run `52227710399` on `edfed53`, 2026-12-28; `O-13`/`OPEN-7` closed) | INFRA | `main session` + `owner` | `gh api repos/mbuckaway/anton-cu/actions/runners` shows the runner online; lane triggered on `main`, green, run id recorded (`52227710399`; validation run `52222684623` on branch head `c9bb2b9`) | `docs/CI-AND-RELEASE.md` §2.1/§3.1/§7/§8/§11, `STATUS.md`, `TODO.md`, `README.md`, `PROJECTPLAN.md`, spikes 05/06/17/25 |
+| `RT164` | 5 | RC-05 Quit entry point (121st control) (**DONE — merged with PR #<closeout PR>**, branch `topic/re12-rt160-rt171-closeout`; 121 controls, 01 dashboard 27, 313 copy keys, `panel-dashboard.quit` role `button` action `host:quit` copyKey `panel.quit`; registry regenerated, snapshot golden updated, mockup build + `measure-mockups --check` OK) | PORT | `tdd-typescript-writer` (TSX), `tdd-swift-writer` (Swift), `config-writer` (JSON), direct edit | `RouteRegistryTests` 121 controls + a11y id `anton-cu.panel-dashboard.quit` + VoiceOver label `Quit Anton-CU` + `CopyKeys.all.count == 313`; `RegistryDriftTests` 121; `AppShellTests`/`LocalisationTests` 313; snapshot goldens; `gen-ui-registry --check` reports 121 | `mockups/src/screens/control-spec.json`, `mockups/src/screens/01-panel-dashboard.tsx`, `CopyKeys.swift`, `Localizable.xcstrings`, `DashboardView.swift`, `RouteRegistryTests.swift`, `RegistryDriftTests.swift`, `SnapshotSupport.swift`, `RouteSnapshotTests` goldens, `AppShellTests.swift`, `LocalisationTests.swift`, UI docs, `docs/ui-control-registry.json`, `docs/ui/UI-INVENTORY.md` |
+| `RT165` | 5 | RC-06 HUD origin persistence + arrow nudge (**DONE — merged with PR #<closeout PR>**, branch `topic/re12-rt160-rt171-closeout`; origin persisted to `UserDefaults` keys `recordingHud.origin.x`/`y`, restored clamped to the visible frame, nudge/drag/fitContent persist; 6 new tests, app tests 34) | PORT | `tdd-swift-writer` | Red tests: origin persists to `UserDefaults` and restores clamped to visible frame on relaunch; arrow nudge works and updates persisted origin | `apps/AntonCU/Sources/AntonCU/RecordingHudWindow.swift`, `docs/ui/UI-BEHAVIOUR.md` §10 item 2, `docs/ui/UI-DATA-MAP.md`, `docs/ui/UI-GAP-REGISTER.md` |
+| `RT166` | 5 | RE6-O4 disposition + label fixes (**DONE — merged with PR #<closeout PR>**, branch `topic/re12-rt160-rt171-closeout`; fallback (a) closed, preview-frame-shape mislabels corrected in UI-GAP-REGISTER, UI-CONTRACT and the RE11 sheet) | DOC | direct edit | Fallback (a) recorded closed in RE6 sheet §12 and prompt; three mislabels fixed; `UI-DATA-MAP.md:178` unchanged | `docs/epic-task-sheets/RE6-menu-bar-app.md`, `docs/execution-prompts/RE6-menu-bar-app.md`, `docs/ui/UI-GAP-REGISTER.md:146`, `docs/UI-CONTRACT.md:275`, `docs/epic-task-sheets/RE11-ui-contract-conformance.md:615` |
+| `RT167` | 5 | MIT `LICENSE` (**DONE — merged with PR #<closeout PR>**, branch `topic/re12-rt160-rt171-closeout`; MIT `LICENSE` © 2026 Mark Buckaway, `[workspace.package] license = "MIT"`, SPDX headers in 400 source files changed from `LicenseRef-Proprietary` to `MIT`, `cargo deny check` green) | INFRA | `config-writer` + direct edit | `LICENSE` (MIT, © 2026 Mark Buckaway); `Cargo.toml` `license = "MIT"`; `cargo deny check licenses` green; README licence section; recorded in `REQUIREMENTS.md`/`REVIEW-FINDINGS.md` | `LICENSE`, `Cargo.toml:18`, `README.md`, `docs/REQUIREMENTS.md`, `docs/REVIEW-FINDINGS.md` |
+| `RT168` | 5 | Homebrew docs fix (**DONE — merged with PR #<closeout PR>**, branch `topic/re12-rt160-rt171-closeout`; explicit-URL tap only: `brew tap mbuckaway/anton-cu https://github.com/mbuckaway/anton-cu`, `brew trust mbuckaway/anton-cu`, `brew install --cask anton-cu`) | DOC | direct edit | README §Install -> Homebrew and release runbook document only the explicit-URL form; three-part shorthand claim removed; explains the missing `homebrew-anton-cu` repo | `README.md`, `docs/runbooks/release-signing.md:590-598` |
+| `RT169` | 5 | Docs truth sweep (**DONE — merged with PR #<closeout PR>**, branch `topic/re12-rt160-rt171-closeout`; docs truth sweep + stale comment fixes in `lifecycle.rs`/`dispatch.rs`/`admin.rs`; Swift app 34 tests, ShellKit 256, Rust 4914 default / 4961 feature-on, coverage 92.12% lines / 90.70% branches) | DOC | direct edit (+ `tdd-rust-writer` comment-only for two `.rs` files) | Every listed stale/contradictory statement corrected; failed run 52055812800, RT149 green run, PR #35 squash `240b4ab` and run `52054322360` recorded; stale comments fixed; Swift/Rust tests stay green | `docs/PARITY.md`, `docs/runbooks/protocol-compatibility.md`, `docs/runbooks/local-development.md`, `docs/PROJECTPLAN.md`, `STATUS.md`, `TODO.md`, `docs/epic-task-sheets/00-README.md`, `docs/REVIEW-FINDINGS.md`, `docs/spikes/00-README.md`, `docs/epic-task-sheets/RE3-screenshots.md`, `RE8-record-replay.md`, `RE11` exit evidence, `crates/cu-core/src/lifecycle.rs:6-7,27`, `dispatch.rs:70,369` |
+| `RT170` | 5 | Client conformance vectors (**DONE — merged with PR #<closeout PR>**, branch `topic/re12-rt160-rt171-closeout`; `fixtures/conformance/` 8 vectors + `README.md`, functional test `conformance::conformance_vectors_round_trip`, `cu-core` functional count 24, cited from `protocol-compatibility.md`) | TEST | `tdd-rust-writer` + `config-writer` | Codec round-trip functional test over `fixtures/conformance/` vectors for `hello`, `invoke`, `cancel` and reply shapes; cited from `protocol-compatibility.md`; `TODO.md:241-242` closed | `fixtures/conformance/`, codec test, `docs/runbooks/protocol-compatibility.md`, `TODO.md` |
+| `RT171` | 5 | Repo hygiene (**DONE — merged with PR #<closeout PR>**, branch `topic/re12-rt160-rt171-closeout`; `.gitignore` `*.p12`/`*.p8`/`*.pem`/`.env`/`.env.*`, stale refs pruned, release-signing runbook note) | INFRA | `main session` + `config-writer` | `git fetch --prune` drops both stale refs; `.gitignore` carries `*.p12`, `*.p8`, `*.pem`, `.env`, `.env.*` after confirming no tracked file matches; note in release runbook | `.gitignore`, `docs/runbooks/release-signing.md` |
 
 ### 3.2 Phase / owner / exit mapping
 
@@ -299,8 +333,8 @@ each decision.
 | 1 — Register `RE12` and `RE13` in the plan document set | `RT148` | direct edit (docs; no code writer) | **1.2:** the four new plan files exist, both boards carry `RE12`/`RE13` with `Depends on`, `PROJECTPLAN.md` §7.3 lists zero `OPEN` questions, and the docs-only PR is merged with `Gate success` green. |
 | 2 — Restore a green `main`: fix the ShellKit fake-server race | `RT149` | `tdd-swift-writer` (PR by `main session`) | **2.4:** post-merge `main` CI run on the merge commit is green (`Gate success` = success, `Swift shell` = success); the ShellKit full suite passes 100 consecutive local runs; Swift line coverage ≥ 90% on every touched ShellKit file (`swift test --enable-code-coverage` + `xcrun xccov view --report`). `RT149` merged via PR #36 as squash `86cb91e` (2026-12-27; branch `topic/re12-shellkit-fake-server-race` deleted); post-merge `main` CI run `52124309141` was queued at the time of writing — record its conclusion and verify `Gate success`/`Swift shell` green when it completes. |
 | 3 — Close the dropped and documented functional gaps | `RT150`–`RT154` | `tdd-rust-writer` (tests first; `mockall` `#[automock]` doubles; unit + functional categories) | **3.7:** `preview.get` serves a live decodable frame from a real recording session (functional test green; `rt34_preview_frame_store` and the new coordinator test green); `screenshots_for` no longer swallows errors (typed test green + `PARITY.md` row updated); `list_apps` honours both flags (tests green + row updated); Electron/CEF classification is framework-based (tests green + rows updated); every `RT154` item is implemented or `RD`-frozen with a citation; Rust coverage ≥ 90% line AND ≥ 90% branch, default and feature-on suites green. |
-| 4 — Live conformance on Mac ARM: the TCC lane | `RT155`–`RT163` | `config-writer` (`ci.yml`), `tdd-rust-writer` (examples), `shell-code-writer` (scripts), `main session` + `owner` (runner, host proofs, docs) | **4.11:** a `tcc-integration` run on `main` is green with a recorded run id and all six live-proof steps pass (capture, input, TCC re-identity, real AX, masked auth dialog, signed peer); `O-13`/`OPEN-7` are closed in every doc; `PR-16` and `OPEN-1` are closed with recorded evidence/decisions; RT06 is closed or precisely frozen. **Status 2026-12-28:** the `tcc-integration` lane landed (`RT155`, PR #39, squash `edfed53`) and its first green `main` run is **`52227710399`** on `edfed53` (2026-12-28), with all six live-proof steps passing (lane steps T0–T7) and `O-13`/`OPEN-7` closed (`RT163` DONE — merged with PR #41, branch `topic/re12-rt163-closeout`); `RT160`–`RT162` (`RT06`, `PR-16`, `OPEN-1`) remain PENDING. |
-| 5 — UI decisions, licence, repository and documentation truth | `RT164`–`RT171` | `tdd-typescript-writer` (mockups), `tdd-swift-writer` (shell), `tdd-rust-writer` (vectors test), `config-writer` (JSON/manifests), direct edit (docs) | **5.10:** `node scripts/gen-ui-registry.mjs --check` reports 121 controls with `panel-dashboard.quit` present; `RouteRegistryTests` asserts 121 + the a11y id + VoiceOver label + `CopyKeys.all.count == 313` green; `RegistryDriftTests` 121 green; the other 312 -> 313 assertions green; `measure-mockups.mjs --check` and the mockup build green; `UI-GAP-REGISTER.md` §4 has zero open rows (`RC-05`, `RC-06`, `RE6-O4`, `OPEN-1`, `PR-16` closed); `LICENSE` is MIT and `cargo deny check licenses` green; README Homebrew section carries only commands that work; the truth sweep is merged; the conformance-vector test is green; no stale `topic/*` remote refs remain. |
+| 4 — Live conformance on Mac ARM: the TCC lane | `RT155`–`RT163` | `config-writer` (`ci.yml`), `tdd-rust-writer` (examples), `shell-code-writer` (scripts), `main session` + `owner` (runner, host proofs, docs) | **4.11:** a `tcc-integration` run on `main` is green with a recorded run id and all six live-proof steps pass (capture, input, TCC re-identity, real AX, masked auth dialog, signed peer); `O-13`/`OPEN-7` are closed in every doc; `PR-16` and `OPEN-1` are closed with recorded evidence/decisions; RT06 is closed or precisely frozen. **Status 2026-12-28:** the `tcc-integration` lane landed (`RT155`, PR #39, squash `edfed53`) and its first green `main` run is **`52227710399`** on `edfed53` (2026-12-28), with all six live-proof steps passing (lane steps T0–T7) and `O-13`/`OPEN-7` closed (`RT163` DONE — merged with PR #41, squash `6ae4d01`, branch `topic/re12-rt163-closeout`); `RT160` DONE — merged with PR #<closeout PR> (branch `topic/re12-rt160-rt171-closeout`): RT06 closed by disposition in `docs/spikes/15-golden-host.md` (host macOS 27.4 26D5036l, native 3440x1440, synthetic targets provisioned per run; RE1 Phase 0 checkbox ticked); `RT161`/`RT162` (`PR-16`, `OPEN-1`) remain PENDING owner-run and owner-blocked 2026-12-28 (the agent session lacks Full Disk Access — `ls ~/Library/WebDriver` and the Safari container prefs return `Operation not permitted`; Safari 27.4 running; procedure in `docs/runbooks/safari-automation.md`; neither decided). Phase 4 is complete except the two owner-run spikes. |
+| 5 — UI decisions, licence, repository and documentation truth | `RT164`–`RT171` | `tdd-typescript-writer` (mockups), `tdd-swift-writer` (shell), `tdd-rust-writer` (vectors test), `config-writer` (JSON/manifests), direct edit (docs) | **5.10:** `node scripts/gen-ui-registry.mjs --check` reports 121 controls with `panel-dashboard.quit` present; `RouteRegistryTests` asserts 121 + the a11y id + VoiceOver label + `CopyKeys.all.count == 313` green; `RegistryDriftTests` 121 green; the other 312 -> 313 assertions green; `measure-mockups.mjs --check` and the mockup build green; `UI-GAP-REGISTER.md` §4 has zero open rows (`RC-05`, `RC-06`, `RE6-O4`, `OPEN-1`, `PR-16` closed); `LICENSE` is MIT and `cargo deny check licenses` green; README Homebrew section carries only commands that work; the truth sweep is merged; the conformance-vector test is green; no stale `topic/*` remote refs remain. **Status 2026-12-28:** `RT164`–`RT171` DONE — merged with PR #<closeout PR> (branch `topic/re12-rt160-rt171-closeout`): 121 controls / 313 copy keys with `panel-dashboard.quit`; `measure-mockups.mjs --check` and the mockup build green; HUD origin persisted to `UserDefaults` keys `recordingHud.origin.x`/`y` (6 new tests, app tests 34); MIT `LICENSE` + `Cargo.toml` `[workspace.package] license = "MIT"` + SPDX headers in 400 source files; Homebrew docs explicit-URL only; truth sweep and 8 conformance vectors land (Swift app 34 tests, ShellKit 256, Rust 4914 default / 4961 feature-on, coverage 92.12% lines / 90.70% branches); `.gitignore` `*.p12`/`*.p8`/`*.pem`/`.env`/`.env.*`; `UI-GAP-REGISTER.md` §4 closed for `RC-05`, `RC-06`, `RE6-O4`, while `OPEN-1`/`PR-16` await the owner-run spikes. Phase 5 is complete pending this PR's merge. |
 
 ### 3.3 Task detail (from the completion plan)
 
@@ -605,25 +639,38 @@ a host-run record, not a CI run id (recorded while the `RT155` lane was pending;
 **`52227710399`** on `edfed53` (2026-12-28) with the lane steps green; `O-13`/`OPEN-7` closed;
 `RT163` DONE — merged with PR #41, branch `topic/re12-rt163-closeout`).
 
-**`RT160` — Golden-host RT06 closeout [DOC] — PENDING.**
+**`RT160` — Golden-host RT06 closeout [DOC] — DONE — merged with PR #<closeout PR> (branch `topic/re12-rt160-rt171-closeout`).**
 Resolve or disposition the host-preparation items (fixed display scaling, synthetic-app
 provisioning) on the adopted host; update `docs/spikes/15-golden-host.md`, `docs/spikes/00-README.md`
 and tick/clarify the RE1 box (`docs/epic-task-sheets/RE1-walking-skeleton.md:1164-1166`).
+**Outcome (2026-12-28):** RT06 is closed by disposition in `docs/spikes/15-golden-host.md`; the host
+is macOS 27.4 (26D5036l) with a native 3440x1440 display, synthetic targets are provisioned per run,
+`docs/spikes/00-README.md` is updated, and the RE1 Phase 0 checkbox
+(`docs/epic-task-sheets/RE1-walking-skeleton.md:1164-1166`) is ticked with the 2026-12-28 `RT160`
+clarification.
 
-**`RT161` — `PR-16` spike [TEST] — PENDING.**
+**`RT161` — `PR-16` spike [TEST] — PENDING (owner-run, owner-blocked 2026-12-28).**
 Owner-run on the granted host: whether Full Disk Access reaches the launch-agent child that writes
 Safari's plist, and whether it survives update; if denied, switch the product path to the documented
 user-run helper route (`tdd-rust-writer` for the code path, `tdd-swift-writer` for the copy/UI
 change) or record the decision; close `PR-16` in `docs/ui/UI-GAP-REGISTER.md`,
 `docs/PROJECTPLAN.md:753`, `docs/REVIEW-FINDINGS.md:86`, `docs/runbooks/safari-automation.md`.
+**Status 2026-12-28:** not run — the agent session lacks Full Disk Access (`ls ~/Library/WebDriver`
+and the Safari container prefs return `Operation not permitted`); Safari 27.4 is running; the spike
+procedure is documented in `docs/runbooks/safari-automation.md`; `PR-16` is not yet decided and
+stays open in the four docs.
 
-**`RT162` — `OPEN-1` spike [TEST] — PENDING.**
+**`RT162` — `OPEN-1` spike [TEST] — PENDING (owner-run, owner-blocked 2026-12-28).**
 Owner-run: does writing the plist key alone enable Safari automation without Settings ▸ Advanced ▸
 Show features for web developers; update `safari-setup-steps` copy (`config-writer` for the copy
 deck / control-spec), `docs/ui/UI-COPY-DECK.md`, the Safari runbook, `docs/PROJECTPLAN.md:752`;
 close `OPEN-1`.
+**Status 2026-12-28:** not run — the same owner block (the agent session lacks Full Disk Access:
+`ls ~/Library/WebDriver` and the Safari container prefs return `Operation not permitted`; Safari
+27.4 is running); the procedure is documented in `docs/runbooks/safari-automation.md`; `OPEN-1` is
+not yet decided and stays open in the docs.
 
-**`RT163` — Runner registration + first green lane run [INFRA] — DONE — merged with PR #41 (branch `topic/re12-rt163-closeout`).**
+**`RT163` — Runner registration + first green lane run [INFRA] — DONE — merged with PR #41 (squash `6ae4d01`, branch `topic/re12-rt163-closeout`).**
 Runner registration: the self-hosted runner `markmacmini-2` (labels `self-hosted, macOS, ARM64,
 anton-tcc-arm64`; runner v2.339.1 at `~/actions-runner` as the user LaunchAgent
 `actions.runner.mbuckaway.anton-cu.markmacmini-2`) was registered 2026-12-27 and has been online
@@ -636,9 +683,10 @@ ShellKit flake `DashboardRestartTests.hideDuringAwaitStopsSecondRequest` (`FakeR
 gained an optional `adminReplyGate`; flake observed on PR #39 run `52222681677` at
 `DashboardRestartTests.swift:108`). The closeout flips `O-13`/`OPEN-7` in `CI-AND-RELEASE.md` (§2.1,
 §3.1, §7, §8, §11), `permissions-and-tcc.md`, `STATUS.md`, `TODO.md`, `README.md`, `PROJECTPLAN.md`,
-spikes 05/06/17/25, with the run ids.
+spikes 05/06/17/25, with the run ids. **Post-merge:** PR #41 merged as squash `6ae4d01`; the
+post-merge `main` run **`52232432635`** is green.
 
-**`RT164` — RC-05 Quit entry point (the 121st control) [PORT] — PENDING.**
+**`RT164` — RC-05 Quit entry point (the 121st control) [PORT] — DONE — merged with PR #<closeout PR> (branch `topic/re12-rt160-rt171-closeout`).**
 Red tests first: update `apps/AntonCU/Packages/ShellKit/Tests/ShellKitTests/RouteRegistryTests.swift`
 to assert total controls == 121, the new a11y id `anton-cu.panel-dashboard.quit`, and
 `CopyKeys.all.count == 313` (`RouteRegistryTests.swift:121`), and add a functional test that the
@@ -657,34 +705,52 @@ row 01 = 27, §5.1, §6), `docs/ui/UI-BEHAVIOUR.md` (§10 item 1 resolved; keybo
 `docs/ui/UI-COPY-DECK.md`, `docs/ui/UI-DATA-MAP.md` (`host:quit`), `docs/ui/UI-GAP-REGISTER.md`
 (`RC-05` resolved), `README.md`/boards counts (120 -> 121), the freeze-note addendum; build mockups
 + `measure-mockups.mjs --check` (panel height check). The 1.0 UI-lock commit stays `240b4ab`.
+**Outcome (2026-12-28):** landed — the registry reports **121 controls** (route 01 dashboard **27**)
+with `panel-dashboard.quit` (role `button`, action `host:quit`, copyKey `panel.quit`),
+`CopyKeys.all.count == 313`, the VoiceOver label `Quit Anton-CU`, `HostActions.quit`/`NSApplication`
+terminate, the registry regenerated, the route snapshot golden updated, and the mockup build plus
+`measure-mockups.mjs --check` OK.
 
-**`RT165` — RC-06 HUD [PORT] — PENDING.**
+**`RT165` — RC-06 HUD [PORT] — DONE — merged with PR #<closeout PR> (branch `topic/re12-rt160-rt171-closeout`).**
 Red tests first (`tdd-swift-writer`): HUD origin persists to the shell's `UserDefaults` and restores
 clamped to the visible frame on relaunch; arrow nudge still works and updates the persisted origin.
 Implement in `apps/AntonCU/Sources/AntonCU/RecordingHudWindow.swift`; update
 `docs/ui/UI-BEHAVIOUR.md` §10 item 2, `docs/ui/UI-DATA-MAP.md` persistence table,
 `docs/ui/UI-GAP-REGISTER.md` `RC-06` resolved.
+**Outcome (2026-12-28):** landed — the HUD origin is persisted to `UserDefaults` keys
+`recordingHud.origin.x`/`recordingHud.origin.y` and restored clamped to the visible frame; nudge,
+drag and `fitContent` persist; 6 new tests; app tests **34**.
 
-**`RT166` — RE6-O4 disposition + label fixes [DOC] — PENDING.**
+**`RT166` — RE6-O4 disposition + label fixes [DOC] — DONE — merged with PR #<closeout PR> (branch `topic/re12-rt160-rt171-closeout`).**
 Direct edit: record fallback (a) as closed in `RE6-menu-bar-app.md` §12 and the RE6 prompt; fix the
 "preview frame shape" mislabels at `docs/ui/UI-GAP-REGISTER.md:146`, `docs/UI-CONTRACT.md:275`,
 `docs/epic-task-sheets/RE11-ui-contract-conformance.md:615`; `docs/ui/UI-DATA-MAP.md:178`
 unchanged.
+**Outcome (2026-12-28):** landed — RE6-O4 fallback (a) is closed; the preview-frame-shape mislabels
+are corrected in `docs/ui/UI-GAP-REGISTER.md`, `docs/UI-CONTRACT.md` and the RE11 sheet;
+`docs/ui/UI-DATA-MAP.md:178` unchanged.
 
-**`RT167` — MIT `LICENSE` [INFRA] — PENDING.**
+**`RT167` — MIT `LICENSE` [INFRA] — DONE — merged with PR #<closeout PR> (branch `topic/re12-rt160-rt171-closeout`).**
 `config-writer` for `Cargo.toml`, direct edit for `LICENSE`/README: add `LICENSE` (MIT, © 2026 Mark
 Buckaway), set `Cargo.toml` `license = "MIT"` (replace the RE1-LICENCE note); confirm `cargo deny
 check licenses` green (`deny.toml` already allows MIT); README licence section; record resolved in
 `REQUIREMENTS.md`/`REVIEW-FINDINGS.md`.
+**Outcome (2026-12-28):** landed — MIT `LICENSE` (© 2026 Mark Buckaway); `Cargo.toml`
+`[workspace.package] license = "MIT"`; the SPDX headers in 400 source files changed from
+`LicenseRef-Proprietary` to `MIT`; `cargo deny check` green.
 
-**`RT168` — Homebrew docs fix [DOC] — PENDING.**
+**`RT168` — Homebrew docs fix [DOC] — DONE — merged with PR #<closeout PR> (branch `topic/re12-rt160-rt171-closeout`).**
 Direct edit: remove the three-part shorthand claim from `README.md` §Install -> Homebrew and
 `docs/runbooks/release-signing.md:590-598`; document only the explicit-URL form (`brew tap
 mbuckaway/anton-cu https://github.com/mbuckaway/anton-cu`, `brew trust`, `brew install --cask
 anton-cu`, upgrade/uninstall); state why the shorthand needs a `homebrew-anton-cu` repo that does
 not exist.
+**Outcome (2026-12-28):** landed — the Homebrew docs carry only the explicit-URL tap form (`brew tap
+mbuckaway/anton-cu https://github.com/mbuckaway/anton-cu`, `brew trust mbuckaway/anton-cu`, `brew
+install --cask anton-cu`); the three-part shorthand is dropped because it needs a
+`homebrew-anton-cu` repo that does not exist.
 
-**`RT169` — Docs truth sweep [DOC] — PENDING.**
+**`RT169` — Docs truth sweep [DOC] — DONE — merged with PR #<closeout PR> (branch `topic/re12-rt160-rt171-closeout`).**
 Direct edit: fix every contradiction/stale statement listed in the plan's "Verified state" —
 `PARITY.md:175,179,183,231`; `protocol-compatibility.md:215-217` and `:7`;
 `local-development.md:8`; `PARITY.md:581`; `PROJECTPLAN.md:9,281,723,750-753,765`; stale "Tests and
@@ -695,15 +761,22 @@ squash `240b4ab`, merge date, PR #35 run **52054322360**; `STATUS.md:603` (26 ->
 stale code comments `lifecycle.rs:6-7,27`, `dispatch.rs:70,369` (a `tdd-rust-writer` comment-only
 change for those two files — tests stay green); RE3/RE8 sheet addenda; RE11 exit-criterion-6
 evidence.
+**Outcome (2026-12-28):** landed — the docs truth sweep and the stale comment fixes in
+`crates/cu-service/src/lifecycle.rs`, `dispatch.rs` and `admin.rs`; recorded counts: Swift app
+**34** tests, ShellKit **256**, Rust **4914** default / **4961** feature-on, coverage **92.12%**
+lines / **90.70%** branches.
 
-**`RT170` — Conformance vectors [TEST] — PENDING.**
+**`RT170` — Conformance vectors [TEST] — DONE — merged with PR #<closeout PR> (branch `topic/re12-rt160-rt171-closeout`).**
 Red test first (`tdd-rust-writer`): a codec round-trip functional test over `fixtures/conformance/`
 vectors for `hello`, `invoke`, `cancel` and reply shapes (derived from
 `artifacts/kimicu-uds-protocol.json` and `fixtures/kimicu-0.7.10/uds/`; `config-writer` authors the
 fixture JSON); cite them from `docs/runbooks/protocol-compatibility.md` (direct edit); close
 `TODO.md:242` and `:241` (cite `KIMICU-HOW-IT-WORKS.md:158-163` + `protocol-compatibility.md:157-159`).
+**Outcome (2026-12-28):** landed — `fixtures/conformance/` carries **8 vectors** plus `README.md`;
+the functional test `conformance::conformance_vectors_round_trip` is green; `cu-core` functional
+count **24**; the vectors are cited from `docs/runbooks/protocol-compatibility.md`.
 
-**`RT171` — Repo hygiene [INFRA] — PENDING.**
+**`RT171` — Repo hygiene [INFRA] — DONE — merged with PR #<closeout PR> (branch `topic/re12-rt160-rt171-closeout`).**
 `main session` + `config-writer`: `git fetch --prune` (drops the two stale remote-tracking refs
 `origin/topic/re10-mark-done` and `origin/topic/re11-ui-contract-conformance`); add
 defense-in-depth `.gitignore` entries (`*.p12`, `*.p8`, `*.pem`, `.env`, `.env.*`) after confirming
@@ -712,6 +785,8 @@ was removed by the 2026-12-27 CI trim (`RD-41`); at that trim `ci.yml` had `lint
 `ui-registry` and `gate` only, with no `continue-on-error` anywhere (superseded 2026-12-27: `RT155`
 added the `tcc-integration` lane, so `ci.yml` now carries those five jobs plus `tcc-integration`,
 still with no `continue-on-error` anywhere).
+**Outcome (2026-12-28):** landed — `.gitignore` carries `*.p12`, `*.p8`, `*.pem`, `.env` and
+`.env.*`, the stale refs are pruned, and the note is in `docs/runbooks/release-signing.md`.
 
 ---
 
@@ -755,7 +830,7 @@ relation; docs tasks record the files inspected and the command or diff used.
 
 | Workflow | Job | Change this epic makes | Required context |
 |---|---|---|---|
-| `.github/workflows/ci.yml` | `tcc-integration` (job name `TCC integration`) | **new** (`RT155`, `RD-34`); landed 2026-12-27 in PR #39 (squash `edfed53`, branch `topic/re12-tcc-integration`, commit `044605b` before merge); PR #40 (squash `142493e`) deflaked `DashboardRestartTests.hideDuringAwaitStopsSecondRequest` (`FakeRuntimeServer` optional `adminReplyGate`); `runs-on: anton-tcc-arm64` (self-hosted runner `markmacmini-2`, labels `self-hosted, macOS, ARM64, anton-tcc-arm64`, runner v2.339.1 at `~/actions-runner`, user LaunchAgent `actions.runner.mbuckaway.anton-cu.markmacmini-2`, registered 2026-12-27, online per `gh api repos/mbuckaway/anton-cu/actions/runners`); `if: github.event_name != 'pull_request'`; `timeout-minutes: 60`; job env `DEVELOPER_ID_APPLICATION_IDENTITY: "Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)"`; not a `needs:` of `gate`, not a required context, no `continue-on-error`, no `paths:` filter; frozen selector `cargo nextest run --locked -E 'test(/in(01\|0[4-9]\|1[0-7]\|19\|21)_/)'` with a count assert `== 17`; live capture (`status: ok`), input (`overall: ok`, `accessibility: true`, `screen_recording: true`), TCC re-identity (`verdict: PASS` relation), real-AX (`status: ok`), masked-auth-dialog (`auth_dialog_masked: true`) and signed-peer (`signedPeer: accepted`, `unsignedPeer: rejected`) steps | not a required context; release-blocking through `CI-AND-RELEASE.md` §8; first green `main` lane run **`52227710399`** on `edfed53` (2026-12-28, all jobs success, lane steps T0–T7); `O-13`/`OPEN-7` closed; `RT163` DONE — merged with PR #41 (branch `topic/re12-rt163-closeout`) |
+| `.github/workflows/ci.yml` | `tcc-integration` (job name `TCC integration`) | **new** (`RT155`, `RD-34`); landed 2026-12-27 in PR #39 (squash `edfed53`, branch `topic/re12-tcc-integration`, commit `044605b` before merge); PR #40 (squash `142493e`) deflaked `DashboardRestartTests.hideDuringAwaitStopsSecondRequest` (`FakeRuntimeServer` optional `adminReplyGate`); `runs-on: anton-tcc-arm64` (self-hosted runner `markmacmini-2`, labels `self-hosted, macOS, ARM64, anton-tcc-arm64`, runner v2.339.1 at `~/actions-runner`, user LaunchAgent `actions.runner.mbuckaway.anton-cu.markmacmini-2`, registered 2026-12-27, online per `gh api repos/mbuckaway/anton-cu/actions/runners`); `if: github.event_name != 'pull_request'`; `timeout-minutes: 60`; job env `DEVELOPER_ID_APPLICATION_IDENTITY: "Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)"`; not a `needs:` of `gate`, not a required context, no `continue-on-error`, no `paths:` filter; frozen selector `cargo nextest run --locked -E 'test(/in(01\|0[4-9]\|1[0-7]\|19\|21)_/)'` with a count assert `== 17`; live capture (`status: ok`), input (`overall: ok`, `accessibility: true`, `screen_recording: true`), TCC re-identity (`verdict: PASS` relation), real-AX (`status: ok`), masked-auth-dialog (`auth_dialog_masked: true`) and signed-peer (`signedPeer: accepted`, `unsignedPeer: rejected`) steps | not a required context; release-blocking through `CI-AND-RELEASE.md` §8; first green `main` lane run **`52227710399`** on `edfed53` (2026-12-28, all jobs success, lane steps T0–T7); `O-13`/`OPEN-7` closed; `RT163` DONE — merged with PR #41 (squash `6ae4d01`, branch `topic/re12-rt163-closeout`) |
 | `.github/workflows/ci.yml` | `gate` (job name `Gate success`) | unchanged; remains the only required context and the only aggregator | the required context |
 | `.github/workflows/ci.yml` | `core-linux` | **removed** by the 2026-12-27 CI trim (`RD-41`); at that trim `ci.yml` had `lint`, `test`, `swift`, `ui-registry` and `gate` only, with no `continue-on-error` anywhere (superseded 2026-12-27: `RT155` landed the `tcc-integration` lane, so `ci.yml` now carries those five jobs plus `tcc-integration`, still with no `continue-on-error` anywhere) | not a required context |
 | `.github/workflows/release.yml` | `guard` / `build-sign` / `publish` / `round-trip` / `success` | unchanged in `RE12`; exercised as-is by `RE13` | release path only |
@@ -945,7 +1020,8 @@ last once the measured results exist.
   PR #37, squash `90be0fc`); `topic/re12-shellkit-fake-server-race` (`RT149`, PR #36, merged as
   squash `86cb91e` 2026-12-27, branch deleted); `topic/re12-tcc-lane` (`RT156`–`RT159`, DONE —
   merged with PR #38, squash `9c2bc79`); `topic/re12-tcc-integration` (`RT155`, DONE — merged with
-  PR #39, squash `edfed53`); `topic/re12-rt163-closeout` (`RT163`, PR #41); PR #40
+  PR #39, squash `edfed53`); `topic/re12-rt163-closeout` (`RT163`, PR #41, squash `6ae4d01`);
+  `topic/re12-rt160-rt171-closeout` (`RT160`, `RT164`–`RT171`, PR #<closeout PR>); PR #40
   (squash `142493e`) is the ShellKit deflake (`DashboardRestartTests.hideDuringAwaitStopsSecondRequest`);
   further `topic/re12-*` branches per task group, cut from `origin/main`.
 - **One PR per task** (or a paired PR for `RT151`+`RT152`), except `RT148`'s registration PR which
@@ -984,18 +1060,26 @@ last once the measured results exist.
    `anton-tcc-arm64` runner (`RT163`: self-hosted `markmacmini-2`, labels `self-hosted, macOS,
    ARM64, anton-tcc-arm64`, v2.339.1 at `~/actions-runner`, LaunchAgent
    `actions.runner.mbuckaway.anton-cu.markmacmini-2`, registered and online since 2026-12-27);
-   `RT163` is DONE — merged with PR #41 (branch `topic/re12-rt163-closeout`): pre-merge
+   `RT163` is DONE — merged with PR #41 (squash `6ae4d01`, branch `topic/re12-rt163-closeout`): pre-merge
    validation `workflow_dispatch` run `52222684623` on branch head `c9bb2b9` was green including
    the lane, and the first green lane run on `main` is CI run **`52227710399`** (push, head
    `edfed53`, 2026-12-28) with `lint`/`test`/`swift`/`ui-registry`/`Gate success`/`TCC integration`
    all success (lane steps T0–T7); `O-13`/`OPEN-7` are resolved/closed; PR #40 (squash `142493e`)
    deflaked `DashboardRestartTests.hideDuringAwaitStopsSecondRequest` (`FakeRuntimeServer` optional
    `adminReplyGate`; flake observed on PR #39 run `52222681677` at
-   `DashboardRestartTests.swift:108`); `RT160`–`RT162` owner-run spikes are recorded; `PR-16` and
-   `OPEN-1` close in every doc.
-6. **Phase 5** `RT164`–`RT171` merge; registry reports 121 controls; UI-GAP-REGISTER §4 has zero
-   open rows; `LICENSE` is MIT; README/Homebrew docs are true; the truth sweep and conformance
-   vectors land; repo hygiene done.
+   `DashboardRestartTests.swift:108`); `RT160` is DONE — merged with PR #<closeout PR> (branch
+   `topic/re12-rt160-rt171-closeout`; RT06 closed by disposition in `docs/spikes/15-golden-host.md`,
+   RE1 Phase 0 checkbox ticked); `RT161`/`RT162` remain PENDING owner-run and owner-blocked
+   2026-12-28 (the agent session lacks Full Disk Access — `ls ~/Library/WebDriver` and the Safari
+   container prefs return `Operation not permitted`; Safari 27.4 running; procedure in
+   `docs/runbooks/safari-automation.md`; `PR-16`/`OPEN-1` not yet decided).
+6. **Phase 5** `RT164`–`RT171` DONE — merged with PR #<closeout PR> (branch
+   `topic/re12-rt160-rt171-closeout`): registry reports **121 controls** / **313 copy keys**;
+   UI-GAP-REGISTER §4 has zero open rows for `RC-05`, `RC-06`, `RE6-O4` (`OPEN-1`/`PR-16` await the
+   owner-run spikes); `LICENSE` is MIT with SPDX headers in 400 source files; README/Homebrew docs
+   use the explicit-URL form only; the truth sweep and **8** conformance vectors land; repo hygiene
+   done (`.gitignore` `*.p12`/`*.p8`/`*.pem`/`.env`/`.env.*`, stale refs pruned). Phase 5 is complete
+   pending this PR's merge.
 7. **Hand-off to `RE13`:** `RE12` exits; `RE13` `RT172` bumps `0.1.0` -> `0.9.0` in its own PR and
    `RT173` tags `v0.9.0` with the owner's go-ahead.
 
@@ -1021,7 +1105,7 @@ last once the measured results exist.
    `~/actions-runner`; user LaunchAgent `actions.runner.mbuckaway.anton-cu.markmacmini-2`) was
    registered 2026-12-27 and has been online since, verified via `gh api
    repos/mbuckaway/anton-cu/actions/runners`; the first green lane run on `main` is **`52227710399`**
-   on `edfed53` (2026-12-28); `RT163` DONE — merged with PR #41 (branch
+   on `edfed53` (2026-12-28); `RT163` DONE — merged with PR #41 (squash `6ae4d01`, branch
    `topic/re12-rt163-closeout`); `O-13`/`OPEN-7` closed.
 4. **Safari / FDA / auth-dialog spikes (`RT158`, `RT161`, `RT162`):** follow the steps provided
    when each runs (enable Safari automation, restart Safari, grant Full Disk Access where tested,
@@ -1036,7 +1120,11 @@ last once the measured results exist.
 1. `RT148`–`RT171` are all merged on `main` with `Gate success`; `RT149` (DONE — merged via PR #36,
    squash `86cb91e`, 2026-12-27, branch `topic/re12-shellkit-fake-server-race` deleted) restored a
    green post-merge `main` (failed run `52055812800` superseded by the recorded green post-merge
-   run — run `52124309141` was queued at the time of writing; record its conclusion).
+   run — run `52124309141` was queued at the time of writing; record its conclusion). **Status
+   2026-12-28:** `RT148`–`RT160` and `RT163`–`RT171` are DONE (`RT163` merged with PR #41, squash
+   `6ae4d01`; `RT160` and `RT164`–`RT171` merged with PR #<closeout PR>, branch
+   `topic/re12-rt160-rt171-closeout`, pending that PR's merge); the two owner-run spikes
+   `RT161`/`RT162` remain PENDING.
 2. `preview.get` serves a live decodable frame from a real recording session and the functional
    test is green; `screenshots_for` propagates typed capture errors (`RD-35` and rows updated);
    `list_apps` honours `include_usage`/`sort_by_usage` exactly as its description states (`RD-36`);
@@ -1055,17 +1143,39 @@ last once the measured results exist.
    steps T0–T7), and the pre-merge validation `workflow_dispatch` run `52222684623` on branch head
    `c9bb2b9` was green including the lane; `O-13`/`OPEN-7` are resolved/closed (`RT163` DONE —
    merged with PR #41, branch `topic/re12-rt163-closeout`); PR #40 (squash `142493e`)
-   deflaked `DashboardRestartTests.hideDuringAwaitStopsSecondRequest`. The criterion remains open
-   only for the PENDING `RT160`–`RT162` (`RT06` closeout, `PR-16`, `OPEN-1`).
+   deflaked `DashboardRestartTests.hideDuringAwaitStopsSecondRequest`. `RT160` is DONE — merged
+   with PR #<closeout PR> (branch `topic/re12-rt160-rt171-closeout`): RT06 is closed by disposition
+   in `docs/spikes/15-golden-host.md` (host macOS 27.4 26D5036l, native 3440x1440, synthetic targets
+   provisioned per run; RE1 Phase 0 checkbox ticked). The criterion remains open only for the two
+   owner-run spikes `RT161`/`RT162` (`PR-16`, `OPEN-1`), both PENDING and owner-blocked as of
+   2026-12-28 (the agent session lacks Full Disk Access — `ls ~/Library/WebDriver` and the Safari
+   container prefs return `Operation not permitted`; Safari 27.4 running; procedure in
+   `docs/runbooks/safari-automation.md`; neither decided).
 4. `node scripts/gen-ui-registry.mjs --check` reports 121 controls with `panel-dashboard.quit`
    present; `RouteRegistryTests` asserts 121 + the a11y id + the VoiceOver label `Quit Anton-CU` +
    `CopyKeys.all.count == 313`; `RegistryDriftTests` 121 green; the other 312 -> 313 assertions
    green; `measure-mockups.mjs --check` and the mockup build green; Swift line coverage ≥ 90% on
    every touched ShellKit/app file; `UI-GAP-REGISTER.md` §4 has zero open rows (`RC-05`, `RC-06`,
-   `RE6-O4`, `OPEN-1`, `PR-16` closed).
+   `RE6-O4`, `OPEN-1`, `PR-16` closed). **Status 2026-12-28:** `RT164` DONE — merged with PR
+   #<closeout PR> (branch `topic/re12-rt160-rt171-closeout`): 121 controls, 01 dashboard 27, 313
+   copy keys, `panel-dashboard.quit`, `HostActions.quit`/`NSApplication` terminate, registry
+   regenerated, snapshot golden updated, mockup build + `measure-mockups --check` OK; `RT165` DONE —
+   HUD origin persisted to `UserDefaults` keys `recordingHud.origin.x`/`y`, restored clamped to the
+   visible frame, nudge/drag/fitContent persist (6 new tests, app tests 34); `RT166` DONE — RE6-O4
+   fallback (a) closed and the preview-frame-shape mislabels corrected; `UI-GAP-REGISTER.md` §4 is
+   closed for `RC-05`, `RC-06`, `RE6-O4`; `OPEN-1`/`PR-16` await the owner-run spikes
+   `RT162`/`RT161`.
 5. `LICENSE` is MIT and `cargo deny check licenses` green; README Homebrew section carries only
    commands that work; the truth sweep is merged; the conformance-vector test is green; no stale
-   `topic/*` remote refs remain; `PROJECTPLAN.md` §7.3 lists zero `OPEN` questions.
+   `topic/*` remote refs remain; `PROJECTPLAN.md` §7.3 lists zero `OPEN` questions. **Status
+   2026-12-28:** `RT167`–`RT171` DONE — merged with PR #<closeout PR> (branch
+   `topic/re12-rt160-rt171-closeout`): `LICENSE` MIT (© 2026 Mark Buckaway), `Cargo.toml`
+   `[workspace.package] license = "MIT"`, SPDX headers in 400 source files (`LicenseRef-Proprietary`
+   → `MIT`), `cargo deny check` green; Homebrew docs explicit-URL only; truth sweep + stale comments
+   in `lifecycle.rs`/`dispatch.rs`/`admin.rs` (Swift app 34 tests, ShellKit 256, Rust 4914 default /
+   4961 feature-on, coverage 92.12% lines / 90.70% branches); `fixtures/conformance/` 8 vectors +
+   `README.md` (`conformance::conformance_vectors_round_trip`, `cu-core` functional count 24);
+   `.gitignore` `*.p12`/`*.p8`/`*.pem`/`.env`/`.env.*` and stale refs pruned.
 6. Both `00-README.md` boards mark `RE12` with its final status and the `RE13` row/dependency; no
    `BLOCKING:` line is open; no forbidden change exists (no docs gate, no CI job beyond
    `tcc-integration`, no `paths:` filters, `ci.yml` trimmed to `lint`, `test`, `swift`,
@@ -1105,8 +1215,37 @@ is **`52227710399`** (push, head `edfed53`, 2026-12-28) with `lint`/`test`/`swif
 `O-13` and `OPEN-7` are resolved/closed. PR #40 (squash `142493e`) fixed the second ShellKit flake
 `DashboardRestartTests.hideDuringAwaitStopsSecondRequest` (`FakeRuntimeServer` gained an optional
 `adminReplyGate`; flake observed on PR #39 run `52222681677` at `DashboardRestartTests.swift:108`).
-`RT160`–`RT162` and `RT164`–`RT171` remain PENDING. The 2026-12-27 status above is preserved as
+`RT160`–`RT162` and `RT164`–`RT171` remain PENDING *(superseded by the `RT160`–`RT171` closeout
+status below: only `RT161`/`RT162` remain PENDING)*. The 2026-12-27 status above is preserved as
 history; the keychain blocker and the lane-pending state it records are superseded.
+
+**Status at 2026-12-28 (RT160–RT171 closeout): IN PROGRESS pending merge.** `RT160` is DONE —
+merged with PR #<closeout PR> (branch `topic/re12-rt160-rt171-closeout`): golden-host RT06 is closed
+by disposition in `docs/spikes/15-golden-host.md` (host macOS 27.4 26D5036l, native 3440x1440,
+synthetic targets provisioned per run; the RE1 Phase 0 checkbox is ticked). `RT163` is DONE — merged
+with PR #41 (squash `6ae4d01`, branch `topic/re12-rt163-closeout`; post-merge `main` run
+`52232432635` green). `RT164`–`RT171` are DONE — merged
+with PR #<closeout PR> (branch `topic/re12-rt160-rt171-closeout`): RC-05 Quit entry point (121
+controls, 01 dashboard 27, 313 copy keys, `panel-dashboard.quit`, role `button`, action `host:quit`,
+copyKey `panel.quit`, VoiceOver label `Quit Anton-CU`, `HostActions.quit`/`NSApplication` terminate;
+registry regenerated, snapshot golden updated, mockup build + `measure-mockups --check` OK); RC-06
+HUD origin persisted to `UserDefaults` keys `recordingHud.origin.x`/`recordingHud.origin.y` and
+restored clamped to the visible frame, nudge/drag/fitContent persist (6 new tests, app tests 34);
+RE6-O4 fallback (a) closed and the preview-frame-shape mislabels corrected; MIT `LICENSE` (© 2026
+Mark Buckaway) + `Cargo.toml` `[workspace.package] license = "MIT"` + SPDX headers in 400 source
+files moved from `LicenseRef-Proprietary` to `MIT` (`cargo deny check` green); Homebrew docs
+explicit-URL only; truth sweep + stale comments in `lifecycle.rs`/`dispatch.rs`/`admin.rs`;
+`fixtures/conformance/` 8 vectors + `README.md` with functional test
+`conformance::conformance_vectors_round_trip` (`cu-core` functional count 24); `.gitignore`
+`*.p12`/`*.p8`/`*.pem`/`.env`/`.env.*`, stale refs pruned, release-signing runbook note. Test and
+coverage record: Swift app 34 tests, ShellKit 256, Rust 4914 default / 4961 feature-on, coverage
+92.12% lines / 90.70% branches. `RT161` and `RT162` remain PENDING owner-run spikes and are
+owner-blocked as of 2026-12-28: the agent session lacks Full Disk Access (`ls ~/Library/WebDriver`
+and the Safari container prefs return `Operation not permitted`), Safari 27.4 is running, the
+procedure is documented in `docs/runbooks/safari-automation.md`, and `PR-16`/`OPEN-1` are not yet
+decided. Phase 4 is complete except those two owner-run spikes; Phase 5 is complete pending this
+PR's merge; `RE13` `RT172`–`RT176` remain PENDING and need the owner's tag go-ahead. The earlier
+status paragraphs are preserved as history.
 
 ---
 
@@ -1122,7 +1261,9 @@ history; the keychain blocker and the lane-pending state it records are supersed
 - **OPEN item dispositions carried into `RT148` (not questions for execution):** `Q9` → RESOLVED
   D-17/RD-8 (1800 s on the monotonic clock); `Q11` → RESOLVED fallback (a) with `RE6-O4` closed;
   `Q15` is already resolved (RE7 `RT71`, `privacy_and_security_root` fallback); Safari
-  Developer-features toggle → `RT162`; Full Disk Access reach → `RT161`. `RT148` records these in
+  Developer-features toggle → `RT162`; Full Disk Access reach → `RT161` (both PENDING owner-run and
+  owner-blocked as of 2026-12-28; `PR-16`/`OPEN-1` are not yet decided; procedure in
+  `docs/runbooks/safari-automation.md`). `RT148` records these in
   `docs/PROJECTPLAN.md` §7.3 so it lists zero `OPEN` questions.
 
 ### Blocking
@@ -1132,13 +1273,17 @@ history; the keychain blocker and the lane-pending state it records are supersed
   `errSecInternalComponent`) and was added to the user search list; the owner unlocked it, the
   harness grant was in place and the Phase 4 live proofs (`RT155`–`RT159`) ran 2026-12-27. The lane
   landed (PR #39, squash `edfed53`) and its first green `main` run is **`52227710399`** on `edfed53`
-  (2026-12-28), closing `O-13`/`OPEN-7`; `RT163` DONE — merged with PR #41 (branch
+  (2026-12-28), closing `O-13`/`OPEN-7`; `RT163` DONE — merged with PR #41 (squash `6ae4d01`, branch
   `topic/re12-rt163-closeout`). The self-hosted runner `markmacmini-2` (labels `self-hosted, macOS,
   ARM64, anton-tcc-arm64`, v2.339.1 at `~/actions-runner`, LaunchAgent
   `actions.runner.mbuckaway.anton-cu.markmacmini-2`) is registered and online since 2026-12-27; PR
   #40 (squash `142493e`) deflaked `DashboardRestartTests.hideDuringAwaitStopsSecondRequest`. No
-  `BLOCKING:` is open; owner-only steps (tag pushes) remain scheduled; the remaining `RT160`–`RT162`
-  and `RT164`–`RT171` tasks are PENDING, not blocked.
+  `BLOCKING:` is open; owner-only steps (tag pushes) remain scheduled; `RT160` and `RT164`–`RT171`
+  are DONE — merged with PR #<closeout PR> (branch `topic/re12-rt160-rt171-closeout`); `RT161`/`RT162`
+  remain PENDING owner-run and are owner-blocked as of 2026-12-28 (the agent session lacks Full Disk
+  Access — `ls ~/Library/WebDriver` and the Safari container prefs return `Operation not permitted`;
+  Safari 27.4 running; procedure in `docs/runbooks/safari-automation.md`; `PR-16`/`OPEN-1` not yet
+  decided), not an open `BLOCKING:` line.
   If a prerequisite in §2 is false at execution, stop at the last completed task, leave the branch
   green, and report the exact missing state — do not fabricate a pass.
 
@@ -1176,3 +1321,7 @@ history; the keychain blocker and the lane-pending state it records are supersed
   `tcc-integration`, still with no `continue-on-error` anywhere).
 - **A live proof is skipped and reported as green.** Mitigation: exact exit-0-only assertions, no
   `#[ignore]`, no filter, run id and output relation recorded.
+- **An owner-run spike is mistaken for a decided item.** Mitigation: `RT161` (`PR-16`) and `RT162`
+  (`OPEN-1`) stay PENDING until the owner runs the documented procedure
+  (`docs/runbooks/safari-automation.md`) and records the observed result; no decision is claimed
+  without it (2026-12-28: the agent session lacks Full Disk Access, so neither spike has run).

@@ -64,6 +64,15 @@ coordinator-to-store-to-`preview.get` half is proven by `rec19_preview_frame_pro
 `rt34_preview_frame_store` stays green; the capture half is the production ScreenCaptureKit path
 proven live by `scripts/capture-conformance.sh` in the lane.
 
+**Addendum (RE12 RT151, 2026-12-27).** `screenshots_for` now propagates a primary or extra-window
+`CaptureError` as a typed failure result (`Result::failure(error.to_string())`, `ok:false`, defaults
+plus `error`, no snapshot published) instead of swallowing it, under **RD-35 / D-38**; the
+`Shot/attachment` top-level row `shot09` flips to `fixed` (Shot matrix 13 rows — 11 match · 2 fixed ·
+0 mismatch · 0 unverified; `PARITY.md` §Gate summary 177 rows — 143 match · 34 fixed · 0 mismatch ·
+0 unverified). Covered by `test_get_app_state_screenshots_for_*` (ok and error paths, `Message`/`Crop`
+Display text, `PermissionDenied` as `screen recording permission denied`, failure publishes no
+snapshot); the 10 s cap and ≤ 3 extras stay unchanged.
+
 ## 2 Prerequisites & entry criteria
 
 ### 2.1 UI contract references

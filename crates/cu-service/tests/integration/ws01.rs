@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! The walking-skeleton gate: `hello`, `invoke list_apps` and a typed value.
 //!

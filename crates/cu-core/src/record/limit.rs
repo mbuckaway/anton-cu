@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! The recording time limit (RT83; `DESIGN.md` §6.5; Q9).
 //!

@@ -24,7 +24,7 @@ struct RegistryDriftTests {
             #expect(controls.map(\.copyKey) == screen.controls.map(\.copyKey))
             total += controls.count
         }
-        #expect(total == 120)
+        #expect(total == 121)
     }
 
     @Test("a renamed or added id cannot match the registry")

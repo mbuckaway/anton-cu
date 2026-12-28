@@ -9,12 +9,12 @@ This is the complete, ordered control inventory for the SwiftUI shell. It is gen
 [`UI-CONTRACT.md`](../UI-CONTRACT.md); behaviour, copy, geometry and data binding live in the
 sibling documents linked from [`README.md`](README.md).
 
-9 screens, **120 controls**. Roles are VoiceOver roles; owners are
+9 screens, **121 controls**. Roles are VoiceOver roles; owners are
 `screen` (the route renders it) or `host` (the shell or a floating surface owns it).
 
 | Screen | Route | Surface | Controls |
 |---|---|---|---|
-| Menu-bar panel | `01-panel-dashboard` | panel | 26 |
+| Menu-bar panel | `01-panel-dashboard` | panel | 27 |
 | Computer apps | `02-computer-apps` | route | 11 |
 | Permissions onboarding | `03-permissions-onboarding` | floating | 9 |
 | Browser bridge | `04-browser-bridge` | route | 19 |
@@ -26,7 +26,7 @@ sibling documents linked from [`README.md`](README.md).
 
 ## 01 — Menu-bar panel
 
-Route `#/01-panel-dashboard` · surface `panel` · origin **structure** · 26 controls.
+Route `#/01-panel-dashboard` · surface `panel` · origin **structure** · 27 controls.
 
 | # | Control | testid | a11y | Role | Kind | Owner | Origin | Default | States | Visible when | Enabled when | Action | Copy key |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -56,6 +56,7 @@ Route `#/01-panel-dashboard` · surface `panel` · origin **structure** · 26 co
 | 24 | panel-dashboard.grant-permissions | `grant-permissions` | `anton-cu.panel-dashboard.grant-permissions` | button | button | screen | structure | — | — | — | — | `nav:onboarding` | `panel.grant-permissions` |
 | 25 | panel-dashboard.open-settings | `open-settings` | `anton-cu.panel-dashboard.open-settings` | button | icon-button | screen | structure | — | — | — | — | `nav:settings` | `panel.open-settings` |
 | 26 | panel-dashboard.check-updates | `check-updates` | `anton-cu.panel-dashboard.check-updates` | button | button | screen | structure | — | idle, checking, available, up-to-date, failed | — | update-not-applying | `update.check` | `panel.check-updates` |
+| 27 | panel-dashboard.quit | `quit` | `anton-cu.panel-dashboard.quit` | button | button | screen | proposal | — | — | — | — | `host:quit` | `panel.quit` |
 
 ## 02 — Computer apps
 

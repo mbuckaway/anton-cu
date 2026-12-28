@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! The platform-independent recording core (RE8; `DESIGN.md` §3.2).
 //!

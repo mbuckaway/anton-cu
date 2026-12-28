@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: LicenseRef-Proprietary
+# SPDX-License-Identifier: MIT
 #
 # capture-re2-fixtures.sh — regenerate the RE2 observation-plane fixtures.
 #

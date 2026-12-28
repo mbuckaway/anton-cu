@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! Unit tests for the versioned state envelope, atomic writes and the
 //! desktop-access tool gate (RT72).

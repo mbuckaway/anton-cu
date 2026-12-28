@@ -1169,9 +1169,18 @@ Nothing in steps 1–7 touches telemetry, the browser bridge, the mockups or the
       `U-11`/`B-1` (RD-18) and `U-34`/`B-5` (RD-19/D-22) each have a recorded PASS result or an RD;
       `U-11`'s target test remains RE5 `RT55`, `U-34` is retired and `in18` is `fixed`; `U-48` cites its
       fixture and `U-49`/`U-17` stay retired under `RD-14`/`RD-13`.
-- [ ] The golden-host recipe and observed host results are recorded in `docs/spikes/15-golden-host.md`;
+- [x] The golden-host recipe and observed host results are recorded in `docs/spikes/15-golden-host.md`;
       the host matches 1/7 recipe checks and the TCC grant matrix is unreadable, so RT06 remains
-      `ENTRY` for RE7 (not `PASS`); no user data was captured.
+      `ENTRY` for RE7 (not `PASS`); no user data was captured. *(2026-12-28 `RT160` clarification: RT06
+      is closed by disposition — see `docs/spikes/15-golden-host.md` §RT160 resolution / closeout.
+      Read-only recon records macOS 27.4 (26D5036l) arm64 and the `Odyssey G75F` main display at
+      native 3440x1440 with `UI Looks like: 3440 x 1440 @ 60.00Hz` (1:1; verified, not a claim of scale
+      locking); synthetic-app provisioning is dispositioned to per-run targets and per-run temporary
+      signed `ca.buckaway.anton-cu.harness` bundles in the conformance scripts on the `RD-20`
+      daily-use host; the TCC grant state became observable indirectly via the public trust probes in
+      the `RT156`/`RT157`/`RT158` conformance runs and the live proofs are exercised by the green
+      `tcc-integration` lane on `main` (run `52227710399`, head `edfed53`, 2026-12-28; `RT163`);
+      `TCC.db` was not read; the earlier `ENTRY` history is kept; no user data was captured.)*
 
 **Phase 1 — walking skeleton.** All must hold at the epic exit.
 

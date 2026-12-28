@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! The per-user launch agent registration over ServiceManagement (`SMAppService`).
 //!

@@ -5,20 +5,27 @@
   lane is live on the self-hosted `anton-tcc-arm64` runner `markmacmini-2` (registered and online
   since 2026-12-27; labels `self-hosted, macOS, ARM64, anton-tcc-arm64`; v2.339.1 at
   `~/actions-runner`; user LaunchAgent `actions.runner.mbuckaway.anton-cu.markmacmini-2`) and
-  green on `main`. Landed: PR #37 (squash `90be0fc`; `RT148` plan registration, RD-41 CI trim,
-  `RT150`–`RT154` gap closures), PR #38 (squash `9c2bc79`; `RT156`–`RT159` golden-host live
-  conformance proofs), PR #39 (squash `edfed53`; `RT155` `tcc-integration` lane on
-  `anton-tcc-arm64`), PR #40 (squash `142493e`;
+  green on `main`. Landed: PR #36 (squash `86cb91e`; `RT149`), PR #37 (squash `90be0fc`; `RT148`
+  plan registration, RD-41 CI trim, `RT150`–`RT154` gap closures), PR #38 (squash `9c2bc79`;
+  `RT156`–`RT159` golden-host live conformance proofs), PR #39 (squash `edfed53`; `RT155`
+  `tcc-integration` lane on `anton-tcc-arm64`), PR #40 (squash `142493e`;
   `DashboardRestartTests.hideDuringAwaitStopsSecondRequest` deflaked, `FakeRuntimeServer`
-  `adminReplyGate` timing race), and this closeout PR `PR #41`
-  (`topic/re12-rt163-closeout`; `RT163` runner registration + first green lane run DONE).
+  `adminReplyGate` timing race), and PR #41 (squash `6ae4d01`; `RT163` runner registration + first
+  green lane run). This closeout branch `topic/re12-rt160-rt171-closeout` (`PR #<closeout PR>`)
+  lands `RT160` and `RT164`–`RT171` DONE; `RT161`/`RT162` remain PENDING owner-run.
   Pre-merge validation: `workflow_dispatch` run `52222684623` on branch head `c9bb2b9` green
-  including the lane. First green lane run on `main`: CI run `52227710399` (push, head `edfed53`) —
-  `lint`, `test`, `swift`, `ui-registry`, `Gate success` and TCC integration all success (steps
-  T0–T7). `O-13` and `OPEN-7` are RESOLVED/CLOSED. `ci.yml` jobs remain `lint`, `test`, `swift`,
-  `ui-registry`, `gate`, plus the non-gate `tcc-integration` lane on push/`workflow_dispatch`.
-  RE12 is IN PROGRESS (remaining `RT160`–`RT171` PENDING); RE13 0.9.0 → 1.0.0 releases is PENDING
-  (`docs/PROJECTPLAN.md` §7.4).
+  including the lane. Green `main` lane runs: CI run `52227710399` (push, head `edfed53`) and run
+  `52232432635` (push, head `6ae4d01`) — `lint`, `test`, `swift`, `ui-registry`, `Gate success` and
+  TCC integration all success (steps T0–T7); the failed run `52055812800` on `240b4ab` is superseded
+  by green runs `52124309141` (`86cb91e`) and `52168596690` (`90be0fc`). `O-13` and `OPEN-7` are
+  RESOLVED/CLOSED. `ci.yml` jobs remain `lint`, `test`, `swift`, `ui-registry`, `gate`, plus the
+  non-gate `tcc-integration` lane on push/`workflow_dispatch`. Verification on this branch: 4,914
+  Rust tests default / 4,961 feature-on, coverage 92.12% lines / 90.70% branches, Swift 34 app /
+  256 ShellKit tests, 58 manifest fixtures + 8 `fixtures/conformance/` vectors. `RT167` MIT
+  `LICENSE` (`Cargo.toml` `license = "MIT"`, MIT SPDX headers on 400 files), `RT168` Homebrew docs
+  fixed (explicit-URL tap only), `RT170` conformance vectors + `conformance_vectors_round_trip`.
+  RE12 is IN PROGRESS (remaining `RT161`/`RT162` PENDING owner-run); RE13 0.9.0 → 1.0.0 releases is
+  PENDING (`docs/PROJECTPLAN.md` §7.4).
 - Prior (2026-12-27): **RE12 Conformance closure is IN PROGRESS** — `RT149` (ShellKit
   fake-server fd-reuse race and HUD timer flake) is DONE, merged via PR #36 (squash `86cb91e`,
   2026-12-27, branch `topic/re12-shellkit-fake-server-race` deleted); post-merge `main` CI run
@@ -31,7 +38,7 @@
   signing keychain unlocked. RE12 is IN PROGRESS (`RT150`–`RT171` pending) — superseded 2026-12-28:
   PR #37 merged as `90be0fc`; `RT148`–`RT159` and `RT163` are DONE (see the 2026-12-28 current-work
   entry above); RE13 0.9.0 → 1.0.0 releases is PENDING (`docs/PROJECTPLAN.md` §7.4).
-- Branch: `main` (RE11 — UI contract conformance merged via PR #35, squash; branch
+- Branch: `main` (RE11 — UI contract conformance merged via PR #35, squash `240b4ab`, 2026-12-26; branch
   `topic/re11-ui-contract-conformance` deleted; RE10 — Parity closure and 1.0 hardening merged via
   PR #33, squash `e6e56aa`,
   merged 2026-12-24; branch `topic/re10-parity-hardening` deleted; RE9 — Distribution & update
@@ -41,13 +48,16 @@
   `3cb17a8`; RE6 merged via PR #25, squash `9649e73`; RE5 merged via PR #24, squash `30b2c6d`;
   RE4 merged via PR #21; RE3 merged via PR #18, squash `1be4b58`; RE2 merged via PR #15; RE1/RE2
   remediation merged via PR #17; RE1 merged via PR #14; branches deleted). Working branch: `main` —
-  **RE11 — UI contract conformance is DONE** (merged via PR #35, squash; branch
-  `topic/re11-ui-contract-conformance` deleted); the epic register is exhausted (all RE1..RE11
+  **RE11 — UI contract conformance is DONE** (merged via PR #35, squash `240b4ab`, 2026-12-26;
+  PR-head run `52054322360`; branch `topic/re11-ui-contract-conformance` deleted; post-merge `main`
+  run `52055812800` red on the ShellKit `FakeRuntimeServer` fd-reuse race, fixed by `RT149`, PR #36
+  squash `86cb91e`, green run `52124309141`); the epic register is exhausted (all RE1..RE11
   DONE); the next step is the separate 1.0 version-bump PR and the `v1.0.0` tag (superseded
   2026-12-27: RE12/RE13 registered; the release path is the v0.9.0 rehearsal release then v1.0.0 —
   see the 2026-12-28 current-work entry above).
-- Prior (2026-12-27): **RE11 — UI contract conformance is DONE** (merged via PR #35, squash; branch
-  `topic/re11-ui-contract-conformance` deleted); the epic register is exhausted (all RE1..RE11
+- Prior (2026-12-27): **RE11 — UI contract conformance is DONE** (merged via PR #35, squash `240b4ab`,
+  2026-12-26; PR-head run `52054322360`; branch `topic/re11-ui-contract-conformance` deleted);
+  the epic register is exhausted (all RE1..RE11
   DONE); the next step is the separate 1.0 version-bump PR and the `v1.0.0` tag. Prior: **RE10 —
   Parity closure and 1.0 hardening is DONE** (merged to `main` via PR #33
   ([mbuckaway/anton-cu#33](https://github.com/mbuckaway/anton-cu/pull/33)), squash `e6e56aa`,
@@ -60,8 +70,8 @@
   92.11% lines (30357/32958) / 90.58% branches (4248/4690), only `src/main.rs` excluded; Swift 28
   app / 236 ShellKit tests; D-01…D-37; RD-1…RD-33. Post-merge `main` CI run
   [51648846780](https://github.com/mbuckaway/anton-cu/actions/runs/51648846780): `Lint and static
-  checks`, `Swift shell`, `UI registry` green; `Tests and coverage` still running at the time of
-  writing; `Core on Linux arm64` fails by design (optional/informational job, never a merge gate).
+  checks`, `Swift shell`, `UI registry` green; `Tests and coverage` completed `success` (run `51648846780` conclusion); `Core on Linux arm64` fails by design
+  (optional/informational job, never a merge gate).
   Superseded 2026-12-27 (RD-41): the `cargo doc` step in `lint` and the optional `core-linux` job
   are removed; `ci.yml` jobs are `lint`, `test`, `swift`, `ui-registry`, `gate` only (no
   docs/rustdoc step).
@@ -120,9 +130,8 @@
       `Gate success` green.
 - [x] Post-merge `main` CI run
       [51648846780](https://github.com/mbuckaway/anton-cu/actions/runs/51648846780): `Lint and
-      static checks`, `Swift shell`, `UI registry` green; `Tests and coverage` still running at the
-      time of writing; `Core on Linux arm64` fails by design (optional/informational job, never a
-      merge gate). Superseded 2026-12-27 (RD-41): the `cargo doc` step in `lint` and the optional
+      static checks`, `Swift shell`, `UI registry` green; `Tests and coverage` completed `success` (run `51648846780` conclusion); `Core on Linux arm64` fails by design
+      (optional/informational job, never a merge gate). Superseded 2026-12-27 (RD-41): the `cargo doc` step in `lint` and the optional
       `core-linux` job are removed; `ci.yml` jobs are `lint`, `test`, `swift`, `ui-registry`,
       `gate` only (no docs/rustdoc step).
 - [x] Honest residuals: the tag-driven GitHub release round-trip is unexercised until the 1.0 tag;
@@ -132,8 +141,10 @@
       closed); the 1.0 version bump remains its own PR
       (`docs/CI-AND-RELEASE.md` §4.4). Next: RE11 — UI contract conformance
       (`topic/re11-ui-contract-conformance`, not started) — superseded 2026-12-26: **RE11 — UI
-      contract conformance is DONE** (merged via PR #35, squash; branch
-      `topic/re11-ui-contract-conformance` deleted).
+      contract conformance is DONE** (merged via PR #35, squash `240b4ab`, 2026-12-26; PR-head run
+      `52054322360`; branch `topic/re11-ui-contract-conformance` deleted; post-merge `main` run
+      `52055812800` red on the ShellKit `FakeRuntimeServer` fd-reuse race, fixed by `RT149`,
+      PR #36 squash `86cb91e`, green run `52124309141`).
 - [x] RT97 — `debug_tap` release-gated (RD-19/D-22); new cu-service
       `test_dispatch_invoke_debug_tap_feature_off_returns_unknown_tool`; cu-macos `MacDebugTap`
       tests; `in18_debug_tap_availability` green at `crates/cu-core/tests/integration/in.rs:67`.
@@ -146,7 +157,7 @@
       `docs/spikes/26-input-seam-recovery.md`; RD-29…RD-33 / D-32…D-36; `U-31`/`U-33`/`U-51`/`U-52`/
       `U-53` closed as `fixed`.
 - [x] RT102 — recording audit `docs/spikes/22-parity-audit-recording.md`; matrix 8 0 unverified.
-- [x] RT103 — UI/update audit `docs/spikes/23-parity-audit-ui-update.md`; Swift 28 app / 229
+- [x] RT103 — UI/update audit `docs/spikes/23-parity-audit-ui-update.md`; Swift 28 app / 236
       ShellKit; matrices 9–10 restated.
 - [x] RT104 — 1.0 dependency sweep: `cargo deny`, `cargo machete`, `cargo hack`, 90/90 coverage,
       UI-registry drift, unsigned-override `strings`/`nm` = 0; pins in `CI-AND-RELEASE.md` §2.2.
@@ -188,9 +199,31 @@
 - [x] `RT148` plan registration, RD-41 CI trim, `RT150`–`RT154` gap closures — PR #37 (squash
       `90be0fc`); `RT156`–`RT159` golden-host live conformance proofs — PR #38 (squash `9c2bc79`);
       `DashboardRestartTests.hideDuringAwaitStopsSecondRequest` deflaked — PR #40 (squash
-      `142493e`, `FakeRuntimeServer` `adminReplyGate` timing race).
-- [ ] Remaining RE12 tasks: `RT160`–`RT171` PENDING (`RT163` closed in this closeout PR); RE13 —
-      0.9.0 → 1.0.0 releases (`RT172`–`RT176`) PENDING.
+      `142493e`, `FakeRuntimeServer` `adminReplyGate` timing race); `RT163` closeout — PR #41
+      (squash `6ae4d01`, branch `topic/re12-rt163-closeout`; green runs `52227710399` on `edfed53`
+      and `52232432635` on `6ae4d01`); the failed run `52055812800` on `240b4ab` is superseded by
+      green runs `52124309141` (`86cb91e`) and `52168596690` (`90be0fc`).
+- [x] `RT160` — golden-host RT06 closed by disposition (`docs/spikes/15-golden-host.md` §RT160
+      resolution / closeout; host macOS 27.4 build 26D5036l arm64, native 3440x1440 display,
+      synthetic targets provisioned per run; `docs/spikes/00-README.md` row 15 updated).
+- [x] `RT164` — Quit control (121 controls; 01 dashboard 27; `CopyKeys` 313; control `quit`, a11y
+      `anton-cu.panel-dashboard.quit`, role button, action `host:quit`, copyKey `panel.quit`,
+      VoiceOver label `Quit Anton-CU`).
+- [x] `RT165` — HUD origin persisted in `UserDefaults` (`recordingHud.origin.x` /
+      `recordingHud.origin.y`), restored clamped.
+- [x] `RT166` — `RE6-O4` fallback (a) closed; `preview frame shape` mislabels corrected.
+- [x] `RT167` — MIT `LICENSE`, `Cargo.toml` `license = "MIT"`, MIT SPDX headers (400 files).
+- [x] `RT168` — Homebrew docs fixed (explicit-URL tap only; the shorthand needs a
+      `homebrew-anton-cu` repo that does not exist).
+- [x] `RT169` — docs truth sweep (this closeout PR) plus comment-only code-comment corrections.
+- [x] `RT170` — eight derived vectors in `fixtures/conformance/` + `conformance_vectors_round_trip`
+      (`crates/cu-core/tests/functional/conformance.rs`; `cu-core` functional count 24), cited from
+      `docs/runbooks/protocol-compatibility.md`.
+- [x] `RT171` — `.gitignore` defense-in-depth patterns (`*.p12`, `*.p8`, `*.pem`, `.env`, `.env.*`)
+      added; stale remote-tracking refs pruned.
+- [ ] Remaining RE12 tasks: `RT161` (`PR-16`) and `RT162` (`OPEN-1`) PENDING owner-run (the agent
+      session lacks Full Disk Access; procedures in `docs/runbooks/safari-automation.md`; rows in
+      `docs/ui/UI-GAP-REGISTER.md` §4); RE13 — 0.9.0 → 1.0.0 releases (`RT172`–`RT176`) PENDING.
 
 ## Next
 - [x] Open PR #33 for `topic/re10-parity-hardening`, wait for `Gate success`, merge, then mark RE10
@@ -199,9 +232,8 @@
       51523835574 `Gate success` green; squash-merged to `main` on 2026-12-24 (`e6e56aa`; branch
       `topic/re10-parity-hardening` deleted); RE10 marked DONE. Post-merge `main` CI run
       [51648846780](https://github.com/mbuckaway/anton-cu/actions/runs/51648846780): `Lint and
-      static checks`, `Swift shell`, `UI registry` green; `Tests and coverage` still running at the
-      time of writing; `Core on Linux arm64` fails by design (optional/informational job, never a
-      merge gate). Superseded 2026-12-27 (RD-41): the `cargo doc` step in `lint` and the optional
+      static checks`, `Swift shell`, `UI registry` green; `Tests and coverage` completed `success` (run `51648846780` conclusion); `Core on Linux arm64` fails by design
+      (optional/informational job, never a merge gate). Superseded 2026-12-27 (RD-41): the `cargo doc` step in `lint` and the optional
       `core-linux` job are removed; `ci.yml` jobs are `lint`, `test`, `swift`, `ui-registry`,
       `gate` only (no docs/rustdoc step).
 - [x] RE10 — Parity closure and 1.0 hardening: DONE — merged to `main` via PR #33 (squash `e6e56aa`,
@@ -212,9 +244,11 @@
       1.0 tag, `OPEN-7` release-blocking per `CI-AND-RELEASE.md` §8 (superseded 2026-12-28: lane
       landed in PR #39, squash `edfed53`, green on `main` run `52227710399`; `O-13`/`OPEN-7`
       closed), 1.0 version bump its own PR per §4.4).
-- [x] RE11 — UI contract conformance: DONE — merged via PR #35 (squash; branch
-      `topic/re11-ui-contract-conformance` deleted); the epic register is exhausted (all
-      RE1..RE11 DONE).
+- [x] RE11 — UI contract conformance: DONE — merged via PR #35 (squash `240b4ab`, 2026-12-26;
+      PR-head run `52054322360`; branch `topic/re11-ui-contract-conformance` deleted; post-merge
+      `main` run `52055812800` red on the ShellKit `FakeRuntimeServer` fd-reuse race, fixed by
+      `RT149`, PR #36 squash `86cb91e`, green run `52124309141`); the epic register is exhausted
+      (all RE1..RE11 DONE).
 - [ ] Next: RE13 — the `v0.9.0` rehearsal release, then the `v1.0.0` bump PR and `v1.0.0` tag
       (`docs/PROJECTPLAN.md` §7.4; `docs/CI-AND-RELEASE.md` §4.4, §5.1) — supersedes the earlier
       single 1.0 version-bump PR and `v1.0.0` tag next step.
@@ -305,17 +339,36 @@
 - [x] Re-pinned the full 21-tool JSON schema to the 0.7.10 build → `artifacts/tool-schemas.json`
       (keys `schemas`, `native`, `aliases`); the original 18-tool extraction from `__cstring`
       `0x10058ca60` (28,852 bytes) is historical.
-- [ ] Cross-check against `codeact/domains/computer-use` + `uds.mjs` handshake gates.
-- [ ] Write conformance vectors (hello/invoke/cancel/responses) for a compatible client.
+- [x] Cross-check against `codeact/domains/computer-use` + `uds.mjs` handshake gates — the bundled
+      client gates (`hello.ok === true`, protocol, version `1`, non-empty `session_id`,
+      `observation_context` UUID, negotiated `observation_contexts`/`snapshot_binding`/
+      `supports_cancellation`) are recorded at `docs/KIMICU-HOW-IT-WORKS.md:158-163` and matched by
+      the target client gates at `docs/runbooks/protocol-compatibility.md:157-159`; exercised by
+      the eight round-trip vectors under `fixtures/conformance/` (RE12 `RT170`).
+- [x] Write conformance vectors (hello/invoke/cancel/responses) for a compatible client — done in
+      RE12 `RT170`: `fixtures/conformance/` (`hello-request.json`, `hello-reply.json`,
+      `invoke-request.json`, `invoke-reply.json`, `invoke-error-reply.json`, `cancel-request.json`,
+      `cancel-reply.json`, `error-reply.json`, `README.md`), derived from
+      `artifacts/kimicu-uds-protocol.json` and `fixtures/kimicu-0.7.10/uds/`; round-trip test
+      `conformance_vectors_round_trip` in `crates/cu-core/tests/functional/conformance.rs`, cited
+      from `docs/runbooks/protocol-compatibility.md:157-159` and
+      `docs/KIMICU-HOW-IT-WORKS.md:158-163`.
 
 ## P2 — build the stack (decided)
 - [x] Stack decided: Rust service (`cu-core` / `cu-macos` / `cu-service`) + SwiftUI macOS shell.
 - [x] Scaffold `cu-core` (protocol/MCP/state), `cu-macos` (platform seam), `cu-service` (daemon/MCP)
       and the Swift package skeleton on `topic/re1-walking-skeleton` (RE1 complete; merged to `main`
       via PR #14).
-- [ ] Record the hard constraints: TCC identity, private APIs, SMAppService,
-      `ProcessType=Interactive` timing sensitivity.
-- [ ] Hard constraint: no telemetry, analytics, or event upload of any kind.
+- [x] Record the hard constraints: TCC identity, private APIs, SMAppService,
+      `ProcessType=Interactive` timing sensitivity — recorded in `docs/KIMICU-HOW-IT-WORKS.md:17-28`
+      (launch agent, `SMAppService`, `ProcessType = Interactive`), `:486-500` (TCC identity,
+      hardened runtime, private APIs) and `docs/runbooks/protocol-compatibility.md` rules 10–11
+      (peer identity, loopback-only transport), with the target decisions `RD-20`–`RD-22` in
+      `docs/ARCHITECTURE.md` §1.1 and `docs/runbooks/permissions-and-tcc.md`.
+- [x] Hard constraint: no telemetry, analytics, or event upload of any kind — recorded as RD-7 and
+      in `docs/KIMICU-HOW-IT-WORKS.md:461-463,505-506`, `telemetry/README.md`, `docs/PARITY.md`
+      §Exclusions and `docs/runbooks/protocol-compatibility.md` rule 11; enforced by the package
+      and test scans (`docs/ARCHITECTURE.md` §7.2).
 - [x] Close RE1: PR #14 merged (squash); `Gate success` green; branch deleted.
 - [x] RE2 observation plane: DONE — PR #15 merged (squash; branch `topic/re2-observation-plane`
       deleted). All 13 tasks (`RT17`, `RT17A`, `RT18`–`RT28`) landed (746 tests green, 30 fixtures
@@ -420,9 +473,8 @@
       (4248/4690), only `src/main.rs` excluded; Swift 28 app / 236 ShellKit; D-01…D-37; RD-1…RD-33.
       Post-merge `main` CI run
       [51648846780](https://github.com/mbuckaway/anton-cu/actions/runs/51648846780): `Lint and
-      static checks`, `Swift shell`, `UI registry` green; `Tests and coverage` still running at the
-      time of writing; `Core on Linux arm64` fails by design (optional/informational job, never a
-      merge gate). Superseded 2026-12-27 (RD-41): the `cargo doc` step in `lint` and the optional
+      static checks`, `Swift shell`, `UI registry` green; `Tests and coverage` completed `success` (run `51648846780` conclusion); `Core on Linux arm64` fails by design
+      (optional/informational job, never a merge gate). Superseded 2026-12-27 (RD-41): the `cargo doc` step in `lint` and the optional
       `core-linux` job are removed; `ci.yml` jobs are `lint`, `test`, `swift`, `ui-registry`,
       `gate` only (no docs/rustdoc step). Honest residuals: `OPEN-7` (`anton-tcc-arm64`
       `tcc-integration` lane) is planned/absent and release-blocking per
@@ -432,8 +484,10 @@
       release round-trip is unexercised until the 1.0 tag (`O-18`); the 1.0 version bump remains its
       own PR (`docs/CI-AND-RELEASE.md` §4.4). Next: RE11 — UI contract conformance
       (`topic/re11-ui-contract-conformance`, not started) — superseded 2026-12-26: **RE11 — UI
-      contract conformance is DONE** (merged via PR #35, squash; branch
-      `topic/re11-ui-contract-conformance` deleted).
+      contract conformance is DONE** (merged via PR #35, squash `240b4ab`, 2026-12-26; PR-head run
+      `52054322360`; branch `topic/re11-ui-contract-conformance` deleted; post-merge `main` run
+      `52055812800` red on the ShellKit `FakeRuntimeServer` fd-reuse race, fixed by `RT149`,
+      PR #36 squash `86cb91e`, green run `52124309141`).
 
 ## UI contract (mockups → Mac app)
 - [x] Control spec at **120 controls** over nine screens: 01=26, 02=11, 03=9, 04=19, 05=16, 06=7,
@@ -449,4 +503,8 @@
       verified by review (no automated docs check).
 - [x] Epic-prompt gap closure: gate commands, entry conditions, writer ownership, counts and the
       Safari containment rule aligned; PR #13.
-- [ ] Residual open UI items: see `docs/ui/UI-GAP-REGISTER.md` §4.
+- [x] Residual open UI items: `docs/ui/UI-GAP-REGISTER.md` §4 is dispositioned — `RC-05` closed by
+      RE12 `RT164` (Quit control, 121 controls), `RC-06` closed by `RT165` (HUD origin persisted),
+      `RE6-O4` closed by `RT166` (fallback (a)); `OPEN-1` (`RT162`) and `PR-16` (`RT161`) remain
+      owner-blocked PENDING owner-run (the agent session lacks Full Disk Access; procedures in
+      `docs/runbooks/safari-automation.md`); no product-code decision remains open.

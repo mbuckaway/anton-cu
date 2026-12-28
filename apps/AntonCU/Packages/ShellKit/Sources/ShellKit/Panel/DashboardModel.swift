@@ -10,6 +10,7 @@ final class DashboardModel {
     private let client: UDSClient
     private let safariLaunchDate: () -> Date?
     private let openSafari: () -> Void
+    private let quit: () -> Void
     private let announce: @MainActor (String) -> Void
     private(set) var launchAgentStatus: AgentRegistrationStatus?
     private(set) var isVisible = false
@@ -29,11 +30,13 @@ final class DashboardModel {
         client: UDSClient,
         safariLaunchDate: @escaping () -> Date? = HostActions.safariLaunchDate,
         openSafari: @escaping () -> Void = HostActions.openSafari,
+        quit: @escaping () -> Void = HostActions.quit,
         announce: @escaping @MainActor (String) -> Void = { AccessibilityAnnouncement.post($0) }
     ) {
         self.client = client
         self.safariLaunchDate = safariLaunchDate
         self.openSafari = openSafari
+        self.quit = quit
         self.announce = announce
     }
 
@@ -134,6 +137,8 @@ final class DashboardModel {
             checkSafariRestart()
         case "open-safari":
             openSafari()
+        case "quit":
+            quit()
         default:
             break
         }
@@ -274,6 +279,7 @@ final class DashboardModel {
             ctl(route, "open-settings", "button", "icon-button", "panel.open-settings"),
             ctl(route, "check-updates", "button", "button", "panel.check-updates",
                 v: updateStateKey),
+            ctl(route, "quit", "button", "button", "panel.quit", a11yLabel: "panel.quit"),
         ]
     }
 }

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! Runtime-loaded SkyLight symbol bundle (RE4 RT35).
 //!

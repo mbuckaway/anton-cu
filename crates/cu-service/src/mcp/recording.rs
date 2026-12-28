@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! The record/replay MCP front-end: the four frozen recording tools and
 //! `elicitation/create` consent before any start is forwarded.

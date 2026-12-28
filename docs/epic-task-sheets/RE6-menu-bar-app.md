@@ -80,7 +80,7 @@ every epic's references by review, and there is no automated docs gate (removed 
 | `docs/ui/UI-COPY-DECK.md` | every user-visible string with its stable key, context and plural rules; the OS-variant onboarding copy and accessibility labels (below macOS 27.3 legacy Accessibility pane; macOS 27.3 and later `+` → Choose App per-app scoping; never Bypass System Protections) |
 | `docs/ui/UI-GEOMETRY.md` | measured panel/HUD/preview/card geometry, per-route height and scroll policy |
 | `docs/ui/UI-LOCALISATION.md` | String Catalog layout, key rules, English plurals and formatting, and extensible localisation (English ships; the language picker appears when more than one localization is present) |
-| `docs/ui/UI-GAP-REGISTER.md` | the thirteen closed gaps, their decisions and the residual open items; the §4 macOS 27.3 permission-flow follow-up closed by RD-21/RD-22 with the 120 control ids unchanged |
+| `docs/ui/UI-GAP-REGISTER.md` | the thirteen closed gaps, their decisions and the residual open items; the §4 macOS 27.3 permission-flow follow-up closed by RD-21/RD-22 with the control ids unchanged (121 after RE12 `RT164`, 2026-12-28) |
 | `docs/ui/UI-PLATFORM-SEAM.md` | the portable-versus-macOS-only seam row by row |
 
 True before the first task starts:
@@ -101,7 +101,8 @@ True before the first task starts:
    (.window)`), the `Settings` scene and the `@main App` shape type-check at macOS 14.0 on Swift 6.4.2.
 4. **The UI registry is frozen and in sync**: `mockups/src/screens/control-spec.json` is the source of
    truth; `docs/ui-control-registry.json` is generated (`version: 2` — the schema-2 contract — nine
-   screens, 120 controls at this revision) and `node scripts/gen-ui-registry.mjs --check` exits 0.
+   screens; 120 at this epic's revision, 121 after RE12 `RT164` adds `panel-dashboard.quit`, 2026-12-28)
+   and `node scripts/gen-ui-registry.mjs --check` exits 0.
 5. **The oracle pin holds**: `docs/PARITY.md` revision `f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca`
    and the UI contract are the evidence set; no fixture from the source binary is claimed (the source
    has no test suite — `PARITY.md` Findings F-7).
@@ -193,7 +194,7 @@ value recalled from memory.
 
 **Acceptance.**
 
-1. Every frozen test id (120 controls across nine routes) exists as an accessibility identifier.
+1. Every frozen test id across the nine routes (120 at this epic's revision; 121 after RE12 `RT164`, 2026-12-28) exists as an accessibility identifier.
 2. The nine titles match the registry; route `04` is **"Browser bridge"** (`F-1`).
 3. The registry is generated, never hand-edited (`node scripts/gen-ui-registry.mjs --check` exits 0).
 4. `ui01`–`ui11` route identity tests pass (identity half: slug, title, a11y prefix).
@@ -207,8 +208,9 @@ requirements `R-80`, `R-81`, `R-87`, `R-92`; closes `U-46` with the fixture.
 
 ### RT61 — Dashboard route [PORT]
 
-**Build.** `Panel/DashboardView.swift` with exactly the twenty-six registered controls of
-`docs/UI-CONTRACT.md` §3 row 01 (`docs/ui/UI-INVENTORY.md` §01): `panel-dashboard`, `security-line`, `toggle-computer-apps`,
+**Build.** `Panel/DashboardView.swift` with exactly the registered controls of
+`docs/UI-CONTRACT.md` §3 row 01 (`docs/ui/UI-INVENTORY.md` §01) — twenty-six at this epic's revision,
+27 after RE12 `RT164` adds `quit` (2026-12-28): `panel-dashboard`, `security-line`, `toggle-computer-apps`,
 `open-computer-apps`, `toggle-browser-connection`, `open-browser-bridge`, `toggle-safari-mcp`,
 `safari-mcp-status`, `safari-automation-status`, `check-safari-automation`, `agent-claude`,
 `toggle-agent-claude`, `agent-codex`, `toggle-agent-codex`, `agent-gemini`, `toggle-agent-gemini`,
@@ -222,7 +224,7 @@ footer. `status.get` is requested on panel open and after an action.
 
 **Dev-steps.**
 
-- **Red:** `DashboardRouteTests` (`ui01_panel_dashboard`): twenty-six controls with the frozen a11y ids; the
+- **Red:** `DashboardRouteTests` (`ui01_panel_dashboard`): twenty-six controls at this epic's revision (27 after RE12 `RT164`, 2026-12-28) with the frozen a11y ids; the
   security line reads "Local only — nothing leaves this Mac."; four agent rows render from the fake
   status; `status.get` is issued once on open and once after an action, and zero times while hidden.
 - **Green:** the view and its view model, fed by `status.get` plus `mcp.safari.get` and the last `mcp.safari.check`; `status.get.update` is a hard-coded placeholder the shell never binds, and the update badge/state follows `update.check`.
@@ -284,7 +286,7 @@ later it opens Privacy and Security → System and App Protection Override and i
 App** for the signed Anton-CU app (per-app scoping, RD-21/RD-22). The shell never instructs, requests
 or requires Bypass System Protections and invents no pane URL or scope-probe API (`DESIGN.md` Q15).
 It **renders** the service's 0.5 s/240 s waiter result and never runs a timer of its own. No TCC write,
-no probe implemented in Swift, and the 120 frozen control ids stay unchanged.
+no probe implemented in Swift, and the frozen control ids stay unchanged (121 after RE12 `RT164`, 2026-12-28).
 
 **Dev-steps (Red → Green → Refactor → validate, tests first).**
 
@@ -310,7 +312,7 @@ no probe implemented in Swift, and the 120 frozen control ids stay unchanged.
 
 1. Tests first (Red → Green → Refactor): `ui03_permissions_onboarding` is green;
    `ui13_permission_guidance` is listed in the PR with its RE7 half named (see §12 RE6-O2 — `RT71`
-   owns the integration half); the 120 frozen control ids are unchanged and no control id is minted.
+   owns the integration half); the frozen control ids are unchanged (121 after RE12 `RT164`, 2026-12-28) and no control id is minted.
 2. The 0.5 s/240 s waiter is rendered, not reimplemented: no `Timer`, no sleep loop in Swift.
 3. OS-aware onboarding guide and copy per RD-21/RD-22: the guide variant and pane come from the
    service via `permissions.guide` and the shell renders them; below macOS 27.3 the guide opens the
@@ -369,15 +371,17 @@ success and clipboard-error states. The only writer of third-party agent config 
 **Build.** `Panel/BrowserBridgeView.swift` with the 19 registered controls of `UI-CONTRACT.md` §3 row 04;
 the four states (Not installed / Verifying / Connected / Failed), the Chrome/Edge picker, the advanced
 section, the loopback/authenticated `security-line` and the footer `check-updates` row. Every control that would install, verify, connect, pin,
-retry or pick is disabled/display-only. The only permitted status source is a local file if one
-exists; otherwise the route renders `not-installed` (see §12 RE6-O4).
+retry or pick is disabled/display-only. **Superseded 2026-12-28 (RE12 `RT166`; owner decision
+2026-12-27):** the route always renders `not-installed`, reads no bridge status file, and never polls
+(§12 RE6-O4, fallback (a)); the earlier "local file if one exists" wording is history and is not a
+permitted read.
 
 The Safari setup card (`safari-support`, `safari-setup-steps`, `copy-safari-setup`) is display-only
 and informational: it points at Apple's `safaridriver --mcp` (Safari 27+) and installs nothing. Its
 four steps are: turn on Settings ▸ Advanced ▸ Show features for web developers; turn on Settings ▸
 Developer ▸ Allow remote automation and external agents; point the MCP client at
 `/usr/bin/safaridriver --mcp`; quit Safari fully (Cmd+Q) and reopen it once after enabling. The
-step count does not change the control count (19 tasks / 120 controls), and route 04 still owns 19 ids.
+step count does not change the control count (19 tasks; 120 at this epic's revision, 121 after RE12 `RT164`, 2026-12-28), and route 04 still owns 19 ids.
 Anton-CU now performs the write itself (RD-16), so the card reads as the pane the value belongs to
 rather than an instruction to edit it by hand. Anton-CU does not wrap, proxy,
 or bundle Apple's Safari MCP server; only the copy control touches the clipboard.
@@ -386,7 +390,7 @@ or bundle Apple's Safari MCP server; only the copy control touches the clipboard
 
 - **Red:** `BrowserBridgeRouteTests` (`ui04_browser_bridge_presentation_only`): 19 controls; the four
   states render; every action control is disabled; the route performs no install, poll, WebSocket or
-  network call; the status resolver returns `not-installed` when no file is present.
+  network call; the status resolver always returns `not-installed` and reads no file (fallback (a)).
 - **Green:** the view and the resolver.
 - **Refactor:** one state view with a frozen id per state.
 - **Validate:** the §7 gate (including the static scan).
@@ -395,7 +399,7 @@ or bundle Apple's Safari MCP server; only the copy control touches the clipboard
 
 1. `ui04_browser_bridge_presentation_only` is green.
 2. A static test proves no install, poll, WebSocket or network call in the shell.
-3. The route reads no bridge status source other than a local file if one exists, else `not-installed`.
+3. The route reads no bridge status file and always renders `not-installed` (fallback (a); superseded 2026-12-28 by RE12 `RT166`).
 4. No new id beyond the registered route-04 controls (the three additive Safari ids `safari-support`,
    `safari-setup-steps`, `copy-safari-setup` among them), and no new state name.
 
@@ -1042,7 +1046,7 @@ assembly line for RE6 to protect.
 | `tdd-swift-writer` (the Swift shell writer) | `RT59`–`RT68`; the two dashboard controls each in `RT111` and `RT113`; the Restart dialog in `RT115` |
 | `tdd-rust-writer` | `RT107`–`RT115` (the `cu-core::agentconfig` / `cu-macos` detection, adapters and `webdriver` write) |
 | `pr-fix-swift-writer` | PR-fix rounds on the same files after review |
-| `docs-writer` | none — `docs/UI-CONTRACT.md` already carries the 120 controls and the entry controls |
+| `docs-writer` | none — `docs/UI-CONTRACT.md` already carries the controls (120 at this epic's revision; 121 after RE12 `RT164`, 2026-12-28) and the entry controls |
 | `tdd-typescript-writer` | none — `control-spec.json` is unchanged; the entry controls are already registered |
 | `config-writer` | none — `docs/ui-control-registry.json` is generated, never edited |
 
@@ -1189,11 +1193,14 @@ row keeps its existing switch id (`UI-CONTRACT.md` §5.1 item 3). Owner: `tech-l
 change reviewed with the UI owner).
 
 **RE6-O4 — What feeds the browser route (Q11).**
-OPEN: What is the bridge-status source while the bridge is excluded? — options: (a) render
-`not-installed` unconditionally and read no file; (b) read a local status file if a future bridge ever
-writes one — evidence: `docs/DESIGN.md` Q11 and `docs/PROJECTPLAN.md` §7.3 name both options; RD-10 and
-`D-09` forbid install, poll, WebSocket and network calls; no path for such a file exists anywhere in
-the repo.
+**Disposition (2026-12-28; owner decision 2026-12-27): closed — fallback (a)**, recorded by RE12
+`RT166`. The browser route always renders `not-installed`, reads no bridge status file, and never
+polls (RD-10); the resolver stays one function so a future RD can supply a path without touching the
+view. History (the question as posed): What is the bridge-status source while the bridge is excluded? —
+options: (a) render `not-installed` unconditionally and read no file; (b) read a local status file if
+a future bridge ever writes one — evidence: `docs/DESIGN.md` Q11 and `docs/PROJECTPLAN.md` §7.3 name
+both options; RD-10 and `D-09` forbid install, poll, WebSocket and network calls; no path for such a
+file exists anywhere in the repo.
 Owner: `tech-lead-ui`. Fallback: option (a) — no invented path, no file read, no poll; the resolver is
 a single function so a future RD can supply a path without touching the view.
 

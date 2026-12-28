@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! The user-initiated Safari automation probe (RT113, RD-15/R-120).
 //!

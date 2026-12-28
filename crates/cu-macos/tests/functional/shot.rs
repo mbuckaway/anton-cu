@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! Functional RE3 parity selectors: shot02, shot03, shot04, shot05, shot07, shot08.
 

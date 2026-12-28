@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! `uds09`: the four `hello` gates, the gate order and the pre-auth rules.
 //!

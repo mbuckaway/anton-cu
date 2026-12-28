@@ -1,0 +1,26 @@
+{
+  "kind": "conformance-vector",
+  "name": "hello-request",
+  "shape": "hello-request",
+  "message": "hello",
+  "protocol": "ANTON-CU-UDS-1",
+  "version": 1,
+  "result_envelope": false,
+  "derived_from": [
+    "artifacts/kimicu-uds-protocol.json#/messages/RuntimeHelloRequest",
+    "artifacts/kimicu-uds-protocol.json#/handshake",
+    "fixtures/kimicu-0.7.10/uds/hello-0.7.10.json#/request",
+    "docs/runbooks/protocol-compatibility.md#1.2"
+  ],
+  "body": {
+    "type": "hello",
+    "id": "hello-1",
+    "protocol": "ANTON-CU-UDS-1",
+    "versions": [
+      1
+    ],
+    "token": "01234567-89ab-cdef-0123-456789abcdef",
+    "client_name": "anton-cu-conformance",
+    "client_version": "0.1.0"
+  }
+}

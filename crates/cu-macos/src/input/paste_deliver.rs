@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! The macOS `paste` host, delivery transaction and clipboard restore
 //! (RE4 RT43).

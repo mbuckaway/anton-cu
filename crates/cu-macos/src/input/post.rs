@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! Pid-scoped CoreGraphics event construction and delivery (RE4 RT35).
 //!

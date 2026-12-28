@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! Integration RT76 capture-source selectors: `rec01` and `rec02`.
 //!

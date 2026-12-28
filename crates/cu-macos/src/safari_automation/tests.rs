@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! Unit tests for the Safari automation probe, its classifier and the O-12
 //! planted-listener guard (RT113).

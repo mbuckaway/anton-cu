@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! Bounded JPEG encoding helpers and pixel payload rules (RE3 RT31).
 

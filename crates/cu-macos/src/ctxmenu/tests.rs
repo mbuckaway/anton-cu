@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! Unit tests for the annotated-session listen-only tap, its filter and the
 //! macOS context-menu host seams (RE4 RT46).

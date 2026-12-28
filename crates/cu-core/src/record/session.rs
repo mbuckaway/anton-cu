@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! The per-session lock, session record and lifecycle for the recording plane
 //! (RT75, RT82).

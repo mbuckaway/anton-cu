@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! The `ANTON-CU-UDS-1` wire: framing, the result envelope and the wire keys.
 //!

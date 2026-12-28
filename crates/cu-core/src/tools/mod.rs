@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! The frozen 21-tool catalog, alias map, tag-order dispatch and pseudo-tools.
 //!
