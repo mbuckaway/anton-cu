@@ -172,6 +172,15 @@ jobs:
       - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
         with:
           tool: cargo-nextest@0.9.152
+      # The runner LaunchAgent runs in its own security session, so the signing
+      # keychain must be unlocked and put in the search list inside that session.
+      # The passphrase lives in a 0600 file on the lane host and is never printed.
+      - name: T0. Unlock the signing keychain
+        run: |
+          KC="$HOME/traillens-signing/.work/build.keychain-db"
+          security unlock-keychain -p "$(cat "$HOME/traillens-signing/.work/kc.pw")" "$KC"
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          security find-identity -v -p codesigning | grep -c "$DEVELOPER_ID_APPLICATION_IDENTITY"
       - name: T1. Frozen input selector (17 rows), with a non-zero count assert
         run: |
           count="$(cargo nextest list --locked -E 'test(/in(01|0[4-9]|1[0-7]|19|21)_/)' | grep -c 'in::in' || true)"
