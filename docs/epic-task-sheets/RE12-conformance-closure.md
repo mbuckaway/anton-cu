@@ -1157,7 +1157,7 @@ last once the measured results exist.
    green; `measure-mockups.mjs --check` and the mockup build green; Swift line coverage ≥ 90% on
    every touched ShellKit/app file; `UI-GAP-REGISTER.md` §4 has zero open rows (`RC-05`, `RC-06`,
    `RE6-O4`, `OPEN-1`, `PR-16` closed). **Status 2026-12-28:** `RT164` DONE — merged with PR
-   #<closeout PR> (branch `topic/re12-rt160-rt171-closeout`): 121 controls, 01 dashboard 27, 313
+   #42 (branch `topic/re12-rt160-rt171-closeout`): 121 controls, 01 dashboard 27, 313
    copy keys, `panel-dashboard.quit`, `HostActions.quit`/`NSApplication` terminate, registry
    regenerated, snapshot golden updated, mockup build + `measure-mockups --check` OK; `RT165` DONE —
    HUD origin persisted to `UserDefaults` keys `recordingHud.origin.x`/`y`, restored clamped to the

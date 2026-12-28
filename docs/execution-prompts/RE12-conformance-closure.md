@@ -573,7 +573,7 @@ Hand back:
    `docs/runbooks/safari-automation.md`; `PR-16`/`OPEN-1` not yet decided).
 4. The stable hand-off to `RE13`: `main` green, the lane green, the keychain unlocked, the runner
    registered, `Cargo.toml:13` still `0.1.0`, no tag yet. **Status 2026-12-28:** the closeout PR
-   #<closeout PR> (branch `topic/re12-rt160-rt171-closeout`) lands `RT160` and `RT164`–`RT171`; the
+   #42 (branch `topic/re12-rt160-rt171-closeout`) lands `RT160` and `RT164`–`RT171`; the
    two owner-run spikes `RT161`/`RT162` remain PENDING (owner-blocked 2026-12-28: the agent session
    lacks Full Disk Access; procedure in `docs/runbooks/safari-automation.md`); `RE13` `RT172`–`RT176`
    remain PENDING and need the owner's tag go-ahead.
