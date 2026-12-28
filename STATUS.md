@@ -9,7 +9,7 @@ Updated: 2026-12-28
 
 ## Phase
 **RE12 — Conformance closure is IN PROGRESS** (registered 2026-12-27; `RT148`–`RT160` and
-`RT163`–`RT171` DONE — `RT160` and `RT164`–`RT171` in the closeout PR `PR #<closeout PR>` on branch
+`RT163`–`RT171` DONE — `RT160` and `RT164`–`RT171` in the closeout PR `PR #42` on branch
 `topic/re12-rt160-rt171-closeout`; `RT161` and `RT162` PENDING owner-run); **RE13 — 0.9.0 → 1.0.0
 releases is PENDING**. The `tcc-integration` lane is live on the
 self-hosted `anton-tcc-arm64` runner `markmacmini-2` (online since 2026-12-27) and green on `main`
@@ -161,7 +161,7 @@ checks`, `Swift shell` and `UI registry` are green; `Tests and coverage` complet
   TCC integration all success (steps T0–T7). `RT163` is DONE — merged in `PR #41` (squash `6ae4d01`,
   2026-12-28; branch `topic/re12-rt163-closeout`; green `main` run `52232432635` on `6ae4d01`);
   `O-13` and `OPEN-7` are RESOLVED/CLOSED. Superseded 2026-12-28: `RT160` and `RT164`–`RT171` are
-  DONE in this closeout PR (`PR #<closeout PR>`, branch `topic/re12-rt160-rt171-closeout`) — RT06
+  DONE in this closeout PR (`PR #42`, branch `topic/re12-rt160-rt171-closeout`) — RT06
   closed by disposition on the golden host, `RT164` Quit control (121 controls; 01 dashboard 27;
   `CopyKeys` 313; control `quit`, a11y `anton-cu.panel-dashboard.quit`, role button, action
   `host:quit`, copyKey `panel.quit`, VoiceOver label `Quit Anton-CU`), `RT165` HUD origin persisted
@@ -320,7 +320,7 @@ checks`, `Swift shell` and `UI registry` are green; `Tests and coverage` complet
   (superseded 2026-12-27: the register extends with RE12/RE13; the release path is the v0.9.0
   rehearsal release then v1.0.0 — see the 2026-12-28 `Current status` entry).
 - Current work (2026-12-28): **RE12 — Conformance closure is IN PROGRESS** — `RT148`–`RT160` and
-  `RT163`–`RT171` DONE (`RT160`/`RT164`–`RT171` in `PR #<closeout PR>`, branch
+  `RT163`–`RT171` DONE (`RT160`/`RT164`–`RT171` in `PR #42`, branch
   `topic/re12-rt160-rt171-closeout`; `RT161`/`RT162` PENDING owner-run). Landed on `main`: PR #36
   (squash `86cb91e`; `RT149`), PR #37 (squash `90be0fc`; `RT148`, RD-41 CI trim, `RT150`–`RT154`),
   PR #38 (squash `9c2bc79`; `RT156`–`RT159`), PR #39 (squash `edfed53`; `RT155` `tcc-integration`
@@ -863,7 +863,7 @@ checks`, `Swift shell` and `UI registry` are green; `Tests and coverage` complet
       `RT149`, PR #36 squash `86cb91e`, green run `52124309141`); the epic register is exhausted
       (all RE1..RE11 DONE).
 - [ ] RE12 — Conformance closure: IN PROGRESS — `RT148`–`RT160` and `RT163`–`RT171` DONE (`RT160`
-      and `RT164`–`RT171` in `PR #<closeout PR>`, branch `topic/re12-rt160-rt171-closeout`; PR #37
+      and `RT164`–`RT171` in `PR #42`, branch `topic/re12-rt160-rt171-closeout`; PR #37
       squash `90be0fc`; PR #38 squash `9c2bc79`; PR #39 squash `edfed53`; PR #40 squash `142493e`;
       `RT163` merged in PR #41 squash `6ae4d01`; lane green on `main` runs `52227710399` and
       `52232432635`); `O-13`/`OPEN-7` closed; `RT161`/`RT162` PENDING owner-run; RE13 0.9.0 → 1.0.0

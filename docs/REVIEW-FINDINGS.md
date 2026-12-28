@@ -832,7 +832,7 @@ ShellKit full-suite runs after the merge; recorded as an observation, no fix cla
 
 ## Round — 2026-12-28 RE12 closeout (RT160, RT164–RT171; topic/re12-rt160-rt171-closeout)
 
-**PR chain and run record.** On branch `topic/re12-rt160-rt171-closeout` (`PR #<closeout PR>`),
+**PR chain and run record.** On branch `topic/re12-rt160-rt171-closeout` (`PR #42`),
 `RT160` and `RT164`–`RT171` land. Merged chain: PR #36 (squash `86cb91e`; `RT149`), PR #37
 (squash `90be0fc`; `RT148` plan registration, RD-41 CI trim, `RT150`–`RT154`), PR #38 (squash
 `9c2bc79`; `RT156`–`RT159`), PR #39 (squash `edfed53`; `RT155` `tcc-integration` lane), PR #40

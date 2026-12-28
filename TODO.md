@@ -11,7 +11,7 @@
   `tcc-integration` lane on `anton-tcc-arm64`), PR #40 (squash `142493e`;
   `DashboardRestartTests.hideDuringAwaitStopsSecondRequest` deflaked, `FakeRuntimeServer`
   `adminReplyGate` timing race), and PR #41 (squash `6ae4d01`; `RT163` runner registration + first
-  green lane run). This closeout branch `topic/re12-rt160-rt171-closeout` (`PR #<closeout PR>`)
+  green lane run). This closeout branch `topic/re12-rt160-rt171-closeout` (`PR #42`)
   lands `RT160` and `RT164`–`RT171` DONE; `RT161`/`RT162` remain PENDING owner-run.
   Pre-merge validation: `workflow_dispatch` run `52222684623` on branch head `c9bb2b9` green
   including the lane. Green `main` lane runs: CI run `52227710399` (push, head `edfed53`) and run

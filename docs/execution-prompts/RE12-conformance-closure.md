@@ -45,7 +45,7 @@ PENDING (owner-run).** `RT163` is DONE — merged with PR #41 (squash `6ae4d01`,
 `topic/re12-rt163-closeout`; post-merge `main` run `52232432635` green); earlier squashes stay as
 recorded: PR #38 squash `9c2bc79`, PR #39
 squash `edfed53`, PR #40 squash `142493e`, PR #37 squash `90be0fc`, PR #35 squash `240b4ab` run
-`52054322360`. `RT160` and `RT164`–`RT171` are DONE — merged with PR #<closeout PR> (branch
+`52054322360`. `RT160` and `RT164`–`RT171` are DONE — merged with PR #42 (branch
 `topic/re12-rt160-rt171-closeout`): `RT160` closes golden-host RT06 by disposition in
 `docs/spikes/15-golden-host.md` (host macOS 27.4 26D5036l, native 3440x1440, synthetic targets
 provisioned per run; RE1 Phase 0 checkbox ticked); `RT164` lands the RC-05 Quit control (**121
@@ -219,7 +219,7 @@ docs (explicit-URL tap form only; drop the three-part shorthand claim).
    RT06 closeout; `RT161` `PR-16` spike; `RT162` `OPEN-1` spike; `RT163` runner registration +
    first green lane run + closeout PR. **Status 2026-12-28 (supersedes the pending wording above):**
    `RT155`–`RT160` and `RT163` are DONE (`RT163` merged with PR #41, squash `6ae4d01`;
-   `RT160` merged with PR #<closeout PR>, branch `topic/re12-rt160-rt171-closeout`; RT06 closed by
+   `RT160` merged with PR #42, branch `topic/re12-rt160-rt171-closeout`; RT06 closed by
    disposition in `docs/spikes/15-golden-host.md`, RE1 Phase 0 checkbox ticked); `RT161`/`RT162`
    remain PENDING owner-run spikes and are owner-blocked as of 2026-12-28 (the agent session lacks
    Full Disk Access — `ls ~/Library/WebDriver` and the Safari container prefs return `Operation not
@@ -233,7 +233,7 @@ docs (explicit-URL tap form only; drop the three-part shorthand claim).
    docs fix; `RT169` docs truth sweep; `RT170` conformance vectors (`fixtures/conformance/`);
    `RT171` repo hygiene (`git fetch --prune`, `.gitignore` patterns). **Status 2026-12-28
    (supersedes the pending wording above):** all of `RT164`–`RT171` are DONE — merged with
-   PR #<closeout PR> (branch `topic/re12-rt160-rt171-closeout`): 121 controls / 313 copy keys with
+   PR #42 (branch `topic/re12-rt160-rt171-closeout`): 121 controls / 313 copy keys with
    `panel-dashboard.quit`; HUD origin persisted to `UserDefaults` keys `recordingHud.origin.x`/`y`
    and restored clamped to the visible frame (6 new tests, app tests 34); RE6-O4 fallback (a) closed
    and the preview-frame-shape mislabels corrected; MIT `LICENSE` + `Cargo.toml` `[workspace.package]
@@ -264,7 +264,7 @@ README Homebrew only working commands; truth sweep merged; conformance-vector te
 `topic/*` remote refs; Rust 90/90 coverage and Swift ≥ 90% line on touched files; no `BLOCKING:`
 open; no forbidden change. **Status 2026-12-28:** `RT148`–`RT160` and `RT163`–`RT171` are DONE
 (`RT163` merged with PR #41, squash `6ae4d01`; `RT160` and `RT164`–`RT171` merged with
-PR #<closeout PR>, branch `topic/re12-rt160-rt171-closeout`); 121 controls / 313 copy keys; MIT
+PR #42, branch `topic/re12-rt160-rt171-closeout`); 121 controls / 313 copy keys; MIT
 `LICENSE` + SPDX headers in 400 source files; Homebrew docs explicit-URL only; truth sweep;
 `fixtures/conformance/` 8 vectors; `.gitignore` patterns; 34 app tests / 256 ShellKit / 4914 default
 + 4961 feature-on Rust / coverage 92.12% lines and 90.70% branches. The two owner-run spikes
@@ -295,7 +295,7 @@ plan is recorded.
   2026-12-27, branch `topic/re12-shellkit-fake-server-race` deleted); `RT156`–`RT159` DONE — merged
   with PR #38 (squash `9c2bc79`, `topic/re12-tcc-lane`); `RT155` DONE — merged with PR #39 (squash
   `edfed53`, `topic/re12-tcc-integration`); `RT163` DONE — merged with PR #41 (squash `6ae4d01`,
-  `topic/re12-rt163-closeout`); `RT160` and `RT164`–`RT171` DONE — merged with PR #<closeout PR>
+  `topic/re12-rt163-closeout`); `RT160` and `RT164`–`RT171` DONE — merged with PR #42
   (branch `topic/re12-rt160-rt171-closeout`); `RT161`/`RT162` PENDING (owner-run, owner-blocked
   2026-12-28).
   Never commit to `main`; squash-merge and delete the branch after the PR. No version bump in any
@@ -330,7 +330,7 @@ plan is recorded.
   failed run `52055812800`; PR #35 run `52054322360`; PR #37 squash `90be0fc`; PR #38 squash
   `9c2bc79`; PR #39 squash `edfed53`; PR #40 squash `142493e`; PR #41 squash `6ae4d01`; first green
   `main` lane run `52227710399` on `edfed53`; validation run `52222684623` on `c9bb2b9`; post-merge
-  `main` run `52232432635` green). The closeout PR is written `PR #<closeout PR>` (branch
+  `main` run `52232432635` green). The closeout PR is written `PR #42` (branch
   `topic/re12-rt160-rt171-closeout`, 2026-12-28) until it exists — never invent its number.
   Never add CJK/Chinese; never edit `TCC.db`, use `tccutil`, Bypass System Protections, or print
   key material; never commit `docs/re/`, `dist/` or signing material/secrets.
@@ -482,7 +482,7 @@ All commands in this section must exit 0.
   `RT150`–`RT154` (DONE — merged with PR #37); `RT155` (DONE — PR #39, squash `edfed53`) and `RT163`
   (DONE — PR #41, squash `6ae4d01`; first green lane run on `main` CI run `52227710399`, head
   `edfed53`, pre-merge validation run `52222684623`, head `c9bb2b9`) / `RT149` status lines reflect
-  the sheet; `RT160` and `RT164`–`RT171` are DONE — merged with PR #<closeout PR> (branch
+  the sheet; `RT160` and `RT164`–`RT171` are DONE — merged with PR #42 (branch
   `topic/re12-rt160-rt171-closeout`, 2026-12-28); `RT161`/`RT162` remain PENDING (owner-run,
   owner-blocked 2026-12-28).
 - `preview.get` serves a live decodable frame (functional test green); `screenshots_for` propagates
@@ -505,7 +505,7 @@ All commands in this section must exit 0.
   mockup build green; Swift ≥ 90% line on every touched file; `UI-GAP-REGISTER.md` §4 zero open
   rows; `LICENSE` MIT and `cargo deny check licenses` green; README Homebrew section only working
   commands; truth sweep merged; conformance-vector test green; no stale `topic/*` remote refs.
-  **Status 2026-12-28:** `RT164`–`RT171` are DONE — merged with PR #<closeout PR> (branch
+  **Status 2026-12-28:** `RT164`–`RT171` are DONE — merged with PR #42 (branch
   `topic/re12-rt160-rt171-closeout`): 121 controls (route 01 dashboard 27) / 313 copy keys with
   `panel-dashboard.quit` (role `button`, action `host:quit`, copyKey `panel.quit`, VoiceOver label
   `Quit Anton-CU`, `HostActions.quit`/`NSApplication` terminate), registry regenerated, snapshot
@@ -539,7 +539,7 @@ Hand back:
    `86cb91e`, branch `topic/re12-shellkit-fake-server-race` deleted; PR #38 for `RT156`–`RT159`
    (squash `9c2bc79`, `topic/re12-tcc-lane`); PR #39 for `RT155` (squash `edfed53`,
    `topic/re12-tcc-integration`); PR #41 for `RT163` (squash `6ae4d01`, `topic/re12-rt163-closeout`);
-   PR #40 (squash `142493e`) for the ShellKit deflake; PR #<closeout PR>
+   PR #40 (squash `142493e`) for the ShellKit deflake; PR #42
    (`topic/re12-rt160-rt171-closeout`) for `RT160` and `RT164`–`RT171`; `RT161`/`RT162` remain PENDING
    owner-run), with each PR body carrying its task checklist (`RTnn`), the red test or live proof, the
    gates run, the `Gate success` run URL, the `RD-34`–`RD-40` references and every `OPEN:`/`BLOCKING:`
