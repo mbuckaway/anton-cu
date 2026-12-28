@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! The `scroll` occlusion test, park/unpark guard and pinned worker errors
 //! (RE4 RT40).

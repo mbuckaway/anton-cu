@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! Unit tests for the `set_value` paths, Electron order and readback loop
 //! (RE4 RT41).

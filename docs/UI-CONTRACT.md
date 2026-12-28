@@ -39,7 +39,9 @@ The app menu is host chrome, not part of this contract. **Settings…**, **Close
 **Quit Anton-CU** are macOS menu items the shell installs for its window management; the app is
 `LSUIElement`, so there is no Dock menu. They are not per-screen controls, carry no `data-testid` and
 are not registered. If one of them needs a copy key, record it as a residual in
-[`ui/UI-GAP-REGISTER.md`](ui/UI-GAP-REGISTER.md) — do not invent a control for it.
+[`ui/UI-GAP-REGISTER.md`](ui/UI-GAP-REGISTER.md) — do not invent a control for it. The dashboard
+footer's registered Quit entry point (`panel-dashboard.quit`, §6) is a per-screen control, separate
+from the app-menu **Quit Anton-CU**; the menu item itself stays host chrome.
 
 ### Evidence labels
 
@@ -86,7 +88,7 @@ Rules:
 
 | # | Route | Title | Purpose | Key states | Controls | Origin |
 |---|---|---|---|---|---|---|
-| 01 | `#/01-panel-dashboard` | Menu-bar panel | The dashboard the menu-bar item opens (panel title `Anton-CU`): computer apps, browser connection, the `Use Safari MCP` toggle with per-agent status, four local agents, the Restart-Safari dialog, permissions, update status. | computer apps on/off; browser connection not set up/connected; Safari MCP off/on (off removes only entries Anton-CU wrote; on lists Claude Code, Codex, Gemini and Kimi Code) and per-agent absent/equivalent/conflict; four agents enabled/installed; permissions required/granted; Safari automation not verified/checking/disabled/enabled/unknown; Restart-Safari dialog open/closed (Later / Check Again / Open Safari); update status | 26 | Evidence-backed (structure) |
+| 01 | `#/01-panel-dashboard` | Menu-bar panel | The dashboard the menu-bar item opens (panel title `Anton-CU`): computer apps, browser connection, the `Use Safari MCP` toggle with per-agent status, four local agents, the Restart-Safari dialog, permissions, update status, and the footer Quit button. | computer apps on/off; browser connection not set up/connected; Safari MCP off/on (off removes only entries Anton-CU wrote; on lists Claude Code, Codex, Gemini and Kimi Code) and per-agent absent/equivalent/conflict; four agents enabled/installed; permissions required/granted; Safari automation not verified/checking/disabled/enabled/unknown; Restart-Safari dialog open/closed (Later / Check Again / Open Safari); update status; Quit button idle | 27 | Evidence-backed (structure) |
 | 02 | `#/02-computer-apps` | Computer apps | Desktop-access toggle, safety warning, TCC permission rows, Full Disk Access row, and the capability list. Route root `computer-apps`. | desktop access on/off; Accessibility granted/missing; Screen Recording granted/missing; Input Monitoring not required; Full Disk Access granted/missing | 11 | Evidence-backed |
 | 03 | `#/03-permissions-onboarding` | Permissions onboarding | The floating onboarding card and its System Settings guide: Accessibility, Screen Recording, Full Disk Access (guide only), OS-variant guide hint (drag-the-app below macOS 27.3; `+` → Choose App on macOS 27.3 and later; `UI-COPY-DECK.md` §5.3), Finish & apply. | card open/closed; step idle → checked → applied; guide switch off/on while polling; first-run auto-open once per install | 9 | Evidence-backed |
 | 04 | `#/04-browser-bridge` | Browser bridge | Presentation-only connection states, pinning copy, and a display-only Safari setup card (four steps) pointing at Apple's Safari MCP server. The bridge is excluded (RD-10): there is no extension install, verification, loopback service, WebSocket or network call. | Not installed / Verifying / Connected / Failed (observed states); Chrome/Edge pick; Safari setup card (display-only, four steps); pinned/unpinned | 19 | Evidence-backed (structure); bridge excluded by RD-10 |
@@ -96,14 +98,15 @@ Rules:
 | 08 | `#/08-settings-updates` | Settings & updates | General settings including a conditional language picker, user-initiated GitHub Release updates, privacy status, About/provenance, and the Security entry. Panel heading: "Settings & About". | launch at login on/off; language picker visible only when more than one localization is available; update checking/available/verifying/applying/failed/up to date; security row present | 11 | **Proposal** |
 | 09 | `#/09-security-local-only` | Security & privacy | Read-only local-only posture: no telemetry, no cloud, loopback-only listeners, permissions, bridge authentication, threat-model summary. | granted/not-required permission rows; all posture rows read-only | 13 | **Proposal** |
 
-Nine screens, **120 registered controls** in total. Screens `03`, `06`, and `07` are floating
+Nine screens, **121 registered controls** in total (120 at the 1.0 UI lock; RE12 `RT164` adds
+`panel-dashboard.quit`, 2026-12-28). Screens `03`, `06`, and `07` are floating
 surfaces, not entries in the panel's route stack. Screens `08` and `09` are additions; the original
 UI has no established settings route or security view (`mockups/README.md`).
 
 ## 4. Controls per screen
 
 The ordered per-control table is generated and must not be hand-edited:
-[`ui/UI-INVENTORY.md`](ui/UI-INVENTORY.md) is the generated inventory of all 120 controls in registry
+[`ui/UI-INVENTORY.md`](ui/UI-INVENTORY.md) is the generated inventory of all 121 controls in registry
 order, with id, testid, accessibility identifier, role, kind, owner, origin, default, states,
 visibility, enablement, action and copy key. The machine-readable form is
 [`ui-control-registry.json`](ui-control-registry.json); regenerate both with
@@ -111,7 +114,7 @@ visibility, enablement, action and copy key. The machine-readable form is
 
 | # | Route | Controls |
 |---|---|---|
-| 01 | `01-panel-dashboard` | 26 |
+| 01 | `01-panel-dashboard` | 27 |
 | 02 | `02-computer-apps` | 11 |
 | 03 | `03-permissions-onboarding` | 9 |
 | 04 | `04-browser-bridge` | 19 |
@@ -120,7 +123,7 @@ visibility, enablement, action and copy key. The machine-readable form is
 | 07 | `07-operation-preview` | 8 |
 | 08 | `08-settings-updates` | 11 |
 | 09 | `09-security-local-only` | 13 |
-| | **Total** | **120** |
+| | **Total** | **121** |
 
 The hand-maintained per-screen tables that used to live here were removed: they drifted from the
 registry (§4.9 was one row short and §4.1 was out of order). One generated list replaces them. The
@@ -150,8 +153,9 @@ item opens the control panel; there is no separate dropdown menu.** The panel *i
 4. Sub-routes render the shared back affordance (`chrome.panel-back`). It is shared chrome, not a
    per-screen frozen control; the shell may use one implementation for every pushed route.
 5. Dismissing the panel (clicking the status item again or losing key) is host behavior. No panel
-   open/close control is frozen; the status item is outside the registry. (A registered Quit entry
-   point is decided for `RT164` and lands as the 121st control; see §6.)
+   open/close control is frozen; the status item is outside the registry. The dashboard footer
+   carries the registered Quit button `quit` (control `panel-dashboard.quit`), which sends `host:quit`
+   and terminates the app; it is additively the 121st control (RE12 `RT164`, 2026-12-28; see §6).
 6. Snapshot assertion: `anton-cu.panel-dashboard.panel-dashboard` exists, and the first focusable
    control is reachable. The HUD (`06`) and preview (`07`) are separate floating surfaces and are
    not part of this route stack.
@@ -276,16 +280,28 @@ and any mutating control on `09`. Residual items that do not leave an id ambiguo
 features), `PR-16` (Full Disk Access reaching the launch-agent child) and `RE6-O4` (what feeds the
 browser route, Q11 — closed 2026-12-27 by accepting fallback (a): render `not-installed`
 unconditionally, read no file, no poll; `docs/epic-task-sheets/RE6-menu-bar-app.md:1191`; the
-earlier "preview frame shape" wording was a mislabel, and RE12 `RT166` records the closure in the
-RE6 sheet/prompt). They are recorded in the gap register.
+earlier "preview frame shape" wording was a mislabel, and RE12 `RT166` recorded the closure in the
+RE6 sheet/prompt on 2026-12-28). They are recorded in the gap register; `OPEN-1` and `PR-16` remain
+owner-blocked pending the owner-run RE12 `RT162`/`RT161` spikes (procedure prepared in
+`docs/runbooks/safari-automation.md`; the agent session lacks Full Disk Access).
 
-**Residual control decision (`RC-05`, 2026-12-27).** A registered Quit entry point is decided:
-`panel-dashboard.quit` on `01`, additively the 121st control (role `button`, action `host:quit`,
-copy key `panel.quit`), implemented in RE12 `RT164`. It is not yet in the frozen registry — the
-counts above stay at 120 controls until `RT164` lands, and until then no registered Quit control
-exists (the app-menu **Quit Anton-CU** item remains host chrome, §1). `RC-06` is likewise decided
-(keep the arrow nudge and persist the HUD origin; RE12 `RT165`). Recorded in
-[`ui/UI-GAP-REGISTER.md`](ui/UI-GAP-REGISTER.md) §4.
+**Residual control decisions resolved (2026-12-28).** `RC-05`: the registered Quit entry point
+`panel-dashboard.quit` on `01` — appended after `check-updates`, additively the 121st control
+(a11y id `anton-cu.panel-dashboard.quit`, role `button`, kind `button`, action `host:quit`, copy key
+`panel.quit`, VoiceOver label `Quit Anton-CU`; the identifier is not spoken) — is implemented in RE12
+`RT164`; `HostActions.quit()` calls `NSApplication.shared.terminate(nil)`, injected into
+`DashboardModel`, and the app-menu **Quit Anton-CU** item remains host chrome (§1). `RC-06`: the
+arrow nudge is kept (8 pt, Shift 1 pt) and the HUD origin persists across launches in `UserDefaults`
+under `recordingHud.origin.x` / `recordingHud.origin.y`, restored clamped to the visible frame,
+implemented in RE12 `RT165`. Recorded in [`ui/UI-GAP-REGISTER.md`](ui/UI-GAP-REGISTER.md) §4.
+
+**Freeze-note addendum (2026-12-28).** The 1.0 UI lock stands at ten documents and the lock commit
+stays `240b4ab` (PR #35); RE12 `RT164` adds the **121st control** `panel-dashboard.quit`
+(`anton-cu.panel-dashboard.quit`, role `button`, action `host:quit`, copy key `panel.quit`)
+additively after the lock, moving `CopyKeys` 312 → 313 and `01` from 26 to 27 controls. The
+registry, `UI-INVENTORY.md`, these UI documents, the mockups and the snapshot goldens move
+together; `node scripts/gen-ui-registry.mjs --check` reports 121 controls. Recorded with the
+matching `docs/PROJECTPLAN.md` §2.3 addendum.
 
 ## 7. Change process
 

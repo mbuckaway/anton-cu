@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! Frozen RE3 parity selector shot12: the shared 8 MiB response cap.
 

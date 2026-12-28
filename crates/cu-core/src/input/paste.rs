@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! The `paste` orchestration, refusal ladder and renderer-preparation gate
 //! (RE4 RT43).

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! `rec16_service_consent`: service-enforced consent on `recording.start`,
 //! the single live session and the `recording.*` admin ops (RT75).

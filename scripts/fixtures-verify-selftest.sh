@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: LicenseRef-Proprietary
+# SPDX-License-Identifier: MIT
 #
 # fixtures-verify-selftest.sh — negative checks for fixtures-verify.sh.
 #

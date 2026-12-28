@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! Unit tests for the Safari automation plist write, Full Disk Access probe,
 //! backup, read-back, rollback and Safari restart state (RT115).

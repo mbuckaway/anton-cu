@@ -319,3 +319,38 @@ which reports `Disabled` only on the literal gate message.
 | The helper's flags, ports or backup path | §1.1, §5, `README.md` (repository layout) |
 | The Kimi Code config path or entry shape | §1.2, `docs/KIMI-WEBBRIDGE-EXTENSION.md` §Safari (setup), `README.md` |
 | Apple changes the WebDriver handshake or the TCC gate | §2, §4, §6, and `docs/runbooks/permissions-and-tcc.md` |
+
+## Spike procedure — RT161 (PR-16) and RT162 (OPEN-1), owner-run
+
+Recorded 2026-12-28: the agent session could not run either spike because it lacks Full Disk Access —
+`ls ~/Library/WebDriver` and `ls ~/Library/Containers/com.apple.Safari/Data/Library/Preferences` both
+return `Operation not permitted` — with Safari 27.4 running. Both spikes remain **pending owner
+action** and are run by the owner on the granted Mac, never with `sudo`, never with
+`safaridriver --enable`, and never by editing `TCC.db` (rules 4, 5, §7).
+
+### RT161 (PR-16) — does Full Disk Access reach the launch-agent child that writes Safari's plist, and does it survive an update?
+
+1. Install and sign the Anton-CU app (`scripts/release-macos.sh` or the built app) and add the app to
+   System Settings ▸ Privacy & Security ▸ Full Disk Access, authenticate and relaunch.
+2. Start the service and request `mcp.safari.enable` via the Dashboard **Use Safari MCP** toggle (or
+   the admin op), and check the result is not `webdriver_plist_denied`.
+3. Verify the plist write and the probe state (`bash scripts/enable-safari-mcp.sh status`; §3 lists
+   the states).
+4. Reinstall or update to a fresh signed build and repeat step 2; record whether the grant survives
+   the update.
+5. Record the observed result in this runbook. If the child's probe still returns `EPERM`, fall back
+   to the documented user-run helper route (§1.1, per RT161 acceptance) and record the decision.
+
+### RT162 (OPEN-1) — is Safari's 'Show features for web developers' toggle still required once the plist key is written?
+
+1. In Safari Settings ▸ Advanced turn **OFF** 'Show features for web developers'.
+2. Quit Safari fully (Cmd+Q); confirm `pgrep -x Safari` is empty.
+3. From a shell that holds Full Disk Access write the key:
+   `bash scripts/enable-safari-mcp.sh enable --no-test`.
+4. Open Safari and wait for it to settle.
+5. Probe: `bash scripts/enable-safari-mcp.sh test`. `ENABLED` means the key alone suffices;
+   `NOT ENABLED` / `TIMED OUT` / `UNKNOWN` means the Developer-features toggle stays a prerequisite
+   (a timeout is `Unknown`, not off — rule 3).
+6. Restore the toggle afterwards.
+7. Record the result in this runbook and `docs/ui/UI-GAP-REGISTER.md`; the `safari-setup-steps` copy
+   follows the recorded result (unchanged until the result is recorded).

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! Observation-plane contracts shared by the AX, renderer and snapshot layers.
 //!

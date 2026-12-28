@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! `ax04` and `ax05`: attribute semantics and the system reader timeout.
 

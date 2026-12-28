@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! Platform-independent input preflight, pending editor writes and the
 //! cancellation poll (RE4 RT36).

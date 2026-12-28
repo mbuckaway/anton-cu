@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! The cross-process update activity lease and fence (RT129, RT95, RT136).
 //!

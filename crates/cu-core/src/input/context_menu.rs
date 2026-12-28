@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! The context-menu recovery seam (RE4 RT42, completed by RT46).
 //!

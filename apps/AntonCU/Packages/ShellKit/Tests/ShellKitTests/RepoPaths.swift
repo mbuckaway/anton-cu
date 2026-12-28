@@ -40,6 +40,7 @@ struct RegistryControl: Decodable {
     let a11y: String
     let role: String
     let kind: String
+    let action: String
     let copyKey: String
 }
 

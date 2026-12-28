@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! The `drag` title-bar gate, `AXPosition` window move and synthetic fallback
 //! (RE4 RT44).

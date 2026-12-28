@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: LicenseRef-Proprietary
+# SPDX-License-Identifier: MIT
 #
 # uds-probe.sh — read-only UDS hello and list_apps probe.
 # Usage: scripts/uds-probe.sh [--socket PATH] [--token PATH] [--protocol NAME]

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! The Codex adapter over `~/.codex/config.toml` with `toml_edit`.
 //!

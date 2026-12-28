@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: LicenseRef-Proprietary
+# SPDX-License-Identifier: MIT
 #
 # tcc-reidentity-conformance.sh -- build and run the RT156 real-TCC re-identity
 # proof. With DEVELOPER_ID_APPLICATION_IDENTITY set (name only, never a

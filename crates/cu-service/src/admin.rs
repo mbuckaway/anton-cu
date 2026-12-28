@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! Memory-only preview frame store, the frozen admin op table and `status.get`
 //! (RE3 RT34, RE5 RT53).

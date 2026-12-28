@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! `mcp07`: the MCP front-end crosses the real UDS socket.
 //!

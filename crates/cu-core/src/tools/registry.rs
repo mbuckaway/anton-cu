@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! Tag-order dispatch and catalog-order metadata for the frozen tool surface.
 //!

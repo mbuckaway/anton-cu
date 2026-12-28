@@ -4,11 +4,11 @@
 `crates/cu-core::uds` and `crates/cu-service`: framing, `hello`, `invoke`, `cancel`, `finish_cell`,
 the additive `admin` tier (17 frozen ops), the 21-tool catalog (20 active tools in the release build;
 `debug_tap` only under the `debug-tap` feature), the 14 capabilities, the five message types, the
-update error codes, `settings.get`/`settings.set`, and the four recording MCP tools. RE1–RE9 merged
-to `main` (RE5 control surfaces, RE6 app/onboarding, RE7 lifecycle, RE8 record/replay, RE9
-distribution/update via PR #31, squash `68391f9`). Field-by-field
-shapes and the `match`/`fixed` disposition of every wire element are owned by `PARITY.md`; this
-runbook owns the **compatibility rules** and the pin.
+update error codes, `settings.get`/`settings.set`, the four recording MCP tools, and the eight `fixtures/conformance/` client vectors (RE12 RT170). RE1–RE11 are merged to `main` (RE5 control surfaces, RE6
+app/onboarding, RE7 lifecycle, RE8 record/replay, RE9 distribution/update via PR #31, squash `68391f9`; RE10 parity closure via PR #33, squash `e6e56aa`; RE11 UI contract conformance via PR #35, squash
+`240b4ab`), and RE12 is in progress (`RT148`–`RT163` DONE; `RT160` and `RT164`–`RT171` DONE in the closeout PR; `RT161`/`RT162` PENDING owner-run). Field-by-field shapes and the
+`match`/`fixed` disposition of every wire element are owned by `PARITY.md`; this runbook owns
+the **compatibility rules** and the pin.
 
 **Decides:** RD-2 (one authenticated UDS control plane, no NSXPC — a deliberate `fixed` divergence),
 RD-4 (capability in the service, front-ends orchestrate), RD-5 (observation contract), RD-7 (loopback
@@ -159,6 +159,13 @@ compatibility review must check on every change.
   `supports_cancellation`. A failed gate closes the connection; a partial handshake never becomes an
   authenticated session.
 
+The eight derived client conformance vectors under `fixtures/conformance/` (`hello`, `invoke`, `cancel`
+request and reply shapes; each file names its `derived_from` sources, see `fixtures/conformance/README.md`)
+are round-tripped through the production frame codec, JSON parser, message classifier and result
+envelope by the functional test `conformance_vectors_round_trip`
+(`crates/cu-core/tests/functional/conformance.rs`, RE12 `RT170`), which asserts the request
+classification, `id`-type preservation and reply-envelope rules above.
+
 ### 1.3 Capabilities
 
 Negotiated per connection, advertised by the server, gated by clients. The 14 frozen keys
@@ -213,8 +220,8 @@ Five version-1 message types: the four source types `hello`, `finish_cell`, `can
 - Budgets (design constants, parity-pinned): ~4,000 AX nodes, depth 63, 2 MiB of attribute text, ~5 s
   traversal deadline; accessibility messaging timeout ~0.2 s; `get_app_state` caps capture at ~10 s.
   RD-5 fixes the target at **63**; the oracle artifact records `axMaxDepth: 64` while the disassembly
-  note reads 63, and `PARITY.md` carries that as an `unverified` row (U-20) until a fixture settles
-  it. The target does not choose freely: 63 is the design constant, and the divergence is recorded.
+  note reads 63, and the fixture `ax/depth-bound.json` (captured 2026-12-14) confirms depth 63 in
+  0.7.10 — `U-20` is closed and `ax02` is `match` (`PARITY.md` §5; no divergence remains).
 - A binding that no longer resolves is refused before any input is posted. There is no "best effort"
   click.
 

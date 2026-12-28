@@ -20,6 +20,8 @@
 
 **Change control.** Requirements are never renumbered. New requirements append at the next free id in their band (`R-19A`, `R-59A`); retired ids stay in place, struck through, with the merge target recorded. A requirement that cannot be satisfied from the pinned evidence is not deleted; it is raised as a `BLOCKING:` against the owning document. No requirement may be deferred as "later".
 
+**Licence note (`RE1-LICENCE`, resolved 2026-12-28 by RT167).** The licence is **MIT**: `LICENSE` at the repository root (Copyright (c) 2026 Mark Buckaway), `Cargo.toml` `[workspace.package] license = "MIT"` replacing `LicenseRef-Proprietary` (every crate inherits `license.workspace = true`), and `SPDX-License-Identifier: MIT` in the 400 first-party source headers under `crates/`, `scripts/` and `apps/`. `cargo deny check` is green; `deny.toml` is unchanged and already allowed MIT. This records the `RE1-LICENCE` open note as closed; superseding dated 2026-12-28.
+
 **Retired rows.** Two ids were retired during register consolidation and are retained so no id is renumbered. Retired rows carry no task and are excluded from the WBS-100% check by design.
 
 ---

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! Unit tests for the record/replay MCP front-end: the four frozen recording
 //! tool names, `elicitation/create` consent-before-start and the JSON-RPC loop.

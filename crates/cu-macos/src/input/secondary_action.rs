@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! The macOS `perform_secondary_action` host over the existing AX reader layer
 //! (RE4 RT42).

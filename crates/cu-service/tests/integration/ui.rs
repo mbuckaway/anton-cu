@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! RT71 OS-aware permission guidance (`ui13`) and RT72 desktop-access toggle (`ui12`).
 

@@ -11,13 +11,16 @@ lane is in `.github/workflows/ci.yml` since PR #39 (squash `edfed53`) with the f
 run on `main` `52227710399` (head `edfed53`, 2026-12-28; T5 ax-conformance, T6 auth-mask) and
 pre-merge `workflow_dispatch` validation run `52222684623` (head `c9bb2b9`) — superseding the
 earlier pending/not-a-CI-job status (`RT163`, 2026-12-28; `O-13`/`OPEN-7` closed); the
+golden-host RT06 host-preparation items are closed by disposition 2026-12-28 (`RT160`: host macOS
+27.4 build 26D5036l arm64, native 3440x1440 display, synthetic targets provisioned per run; see
+`docs/spikes/15-golden-host.md` §RT160 resolution / closeout); the
 `ax18`/`U-25` and system-state live probes returned `feature_disabled` from the 0.7.10 service, so
 their fixtures record static evidence plus the unresolved fields.
 **Run:** 2026-12-14 on the golden host (macOS 27.3, build 26C60, arm64).
 **Evidence kind:** default-gate tests over the `cu-core` platform seam, the `test-platform` fake and
 the injected `MockClock` (TCC-independent); committed fixtures under `fixtures/kimicu-0.7.10/`
-verified by `scripts/fixtures-verify.sh` (45 fixtures); plus the golden-host signing/Accessibility
-entry record.
+verified by `scripts/fixtures-verify.sh` (45 fixtures at this record; 58 current); plus the
+golden-host signing/Accessibility entry record.
 
 ## Default-gate conformance (`ax01`–`ax19`)
 
@@ -113,7 +116,9 @@ guess is encoded.
   daily-use user `mark`, network on. The recorded accepted deviations from the macOS 14 recipe in
   `15-golden-host.md` are macOS 27.3/26C60 vs macOS 14, network on and the daily-use user; fixed
   display scaling and synthetic-app provisioning were not accepted and remain host-preparation/RT06
-  items.
+  items. *(Superseded 2026-12-28 by `RT160`: RT06 is closed by disposition — host macOS 27.4
+  (26D5036l) arm64, native 3440x1440 display, synthetic targets provisioned per run; see
+  `15-golden-host.md` §RT160 resolution / closeout.)*
 - **Signing identity.** G2 `Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)` from
   `~/traillens-signing` (public path only; no key material, passphrase or secret is recorded; the
   older G1 set is not used).

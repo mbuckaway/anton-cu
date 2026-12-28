@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: LicenseRef-Proprietary
+# SPDX-License-Identifier: MIT
 #
 # signed-peer-conformance.sh -- build and run the RT159 real signed-peer
 # positive proof. With DEVELOPER_ID_APPLICATION_IDENTITY set (name only, never

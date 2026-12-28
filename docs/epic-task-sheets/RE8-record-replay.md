@@ -76,7 +76,9 @@ a capture error or over-cap/non-JPEG frame keeps the prior frame, and stop, disc
 shutdown finalise and startup recovery clear the preview session. `preview.get` never captures.
 The coordinator-to-store-to-`preview.get` half is proven by `rec19_preview_frame_producer`; no
 `RE8` task id was renumbered or re-scoped. The capture half is the production ScreenCaptureKit
-path proven live by `scripts/capture-conformance.sh` in the lane.
+path proven live by `scripts/capture-conformance.sh` in the lane. **Addendum (RE12 RT151, 2026-12-27):**
+`screenshots_for` `CaptureError` propagation (RD-35 / D-38) is an RE3/observation change recorded in
+the RE3 sheet addendum; it does not alter the recording preview hand-off here.
 
 ---
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! The wire keys, the preserved request id and the message types.
 
@@ -150,7 +150,7 @@ impl WireKeys {
 
 /// The header of the generated wire-key golden source.
 const GOLDEN_HEADER: &str = "\
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 // @generated from artifacts/kimicu-uds-protocol.json; do not edit by hand.
 

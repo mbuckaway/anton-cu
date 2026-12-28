@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! Unit tests for the admission gate bounds, the maintenance drain and the
 //! bounded lock-slice wait.

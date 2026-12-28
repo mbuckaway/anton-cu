@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! Unit tests for the `drag` title-bar gate, position write and synthetic
 //! fallback (RE4 RT44).

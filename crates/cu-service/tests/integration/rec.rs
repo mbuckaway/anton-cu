@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! `rec11_session_lock_and_recovery`: the per-session lock, the session
 //! record, startup recovery, stop, discard and the one-shot shutdown cleanup

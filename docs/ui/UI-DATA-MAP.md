@@ -15,7 +15,7 @@ points at them.
 | Every user-visible string | [`UI-COPY-DECK.md`](UI-COPY-DECK.md) |
 | Focus, key equivalents, VoiceOver announcements | [`UI-BEHAVIOUR.md`](UI-BEHAVIOUR.md) |
 | Panel/HUD/preview geometry and per-route height | [`UI-GEOMETRY.md`](UI-GEOMETRY.md) |
-| The closed 120-control count, and the onboarding flag `G-13` | [`UI-GAP-REGISTER.md`](UI-GAP-REGISTER.md) |
+| The closed control count (121 after RE12 `RT164`; 120 at the 1.0 lock), and the onboarding flag `G-13` | [`UI-GAP-REGISTER.md`](UI-GAP-REGISTER.md) |
 
 Authority order is [`README.md`](README.md) §"Authority order". Where this document and the wire
 contract disagree, the wire contract wins and this document is the bug.
@@ -91,7 +91,7 @@ Read it as follows, or an engineer will send an op that does not exist.
 | `nav:<route>` | Shell route push or floating-surface open | `panel-dashboard.open-settings`, `settings-updates.open-security` |
 | `copy:<what>` | Clipboard write, no wire call | `agent-connections.copy-mcp-json` |
 | `open:<pane>` | Open a `x-apple.systempreferences:` pane; the service is not involved and TCC is never written. Exception: on macOS 27.3 and later `open-accessibility-settings` resolves its pane through `permissions.guide{kind:"accessibility"}` and opens the service-returned `pane` token (`privacy_and_security_root`, the root fallback recorded by `Q15`; `system_app_protection_override` only if a verified override deep link is ever recorded) via `host:system-settings` | `computer-apps.open-full-disk-access-settings` |
-| `host:<action>` | Shell host capability: LaunchServices activate, re-read `NSRunningApplication.launchDate`, open the service-returned System Settings pane, or persist the shell-local language preference | `panel-dashboard.open-safari`, `panel-dashboard.check-safari-restart`, `permissions-onboarding.settings-accessibility-toggle`, `settings-updates.choose-language` |
+| `host:<action>` | Shell host capability: LaunchServices activate, re-read `NSRunningApplication.launchDate`, open the service-returned System Settings pane, persist the shell-local language preference, or terminate the app (`host:quit`) | `panel-dashboard.open-safari`, `panel-dashboard.check-safari-restart`, `permissions-onboarding.settings-accessibility-toggle`, `settings-updates.choose-language`, `panel-dashboard.quit` |
 | `state:<name>` | Display-only state segment; no action | `operation-preview.preview-state-live` |
 | `dismiss` / `drag` / `rescan` | Local view action | `permissions-onboarding.close-onboarding` |
 | `permissions.finish` | **Not a wire op.** The `checked → applied` step, run in the shell after a final `permissions.ensure` | `permissions-onboarding.permissions-finish` |
@@ -141,12 +141,12 @@ or respawn host CLIs; the shell adds no wire vocabulary (see §6.2).
 Every read below is a reply to a request the shell made. "Shell-owned" means the value never crosses
 the socket in either direction; the service has no opinion about it.
 
-### 3.1 `01-panel-dashboard` — Menu-bar panel (26 controls)
+### 3.1 `01-panel-dashboard` — Menu-bar panel (27 controls)
 
 | Item | Binding |
 |---|---|
 | Reads | `status.get` → `panel-dashboard.toggle-computer-apps` (desktop access), `panel-dashboard.agent-*` (four detected rows), `panel-dashboard.grant-permissions` (permissions-required state); its `update` field is currently hard-coded `{"state":"unknown"}` and is never bound by the shell; the dashboard badge/footer starts `up-to-date` and follows `update.check` (the settings route drives `update.check`, `update.prepare` and the `anton-cu update` helper). `mcp.safari.get` → `panel-dashboard.toggle-safari-mcp` and `panel-dashboard.safari-mcp-status` (per-agent ownership). Last `mcp.safari.check` → `panel-dashboard.safari-automation-status`, defaulting to `Not verified`. `panel-dashboard.toggle-browser-connection` reads **nothing** (RD-10; its `connected` / `not-set-up` badge is a shell constant). |
-| Writes | `panel-dashboard.toggle-computer-apps` → `desktop_access.set{enabled}`. `panel-dashboard.toggle-safari-mcp` → `mcp.safari.set{enabled}` then `mcp.safari.enable{enabled}`. `panel-dashboard.check-safari-automation` → `mcp.safari.check`. `panel-dashboard.check-updates` → `update.check`. `nav:*` for `open-computer-apps`, `open-browser-bridge`, `open-agent-connections`, `grant-permissions`, `open-settings`. `host:*` for `check-safari-restart` and `open-safari`. `copy:*` for the four per-agent copy buttons — a clipboard write, and no config or state write of any kind. |
+| Writes | `panel-dashboard.toggle-computer-apps` → `desktop_access.set{enabled}`. `panel-dashboard.toggle-safari-mcp` → `mcp.safari.set{enabled}` then `mcp.safari.enable{enabled}`. `panel-dashboard.check-safari-automation` → `mcp.safari.check`. `panel-dashboard.check-updates` → `update.check`. `nav:*` for `open-computer-apps`, `open-browser-bridge`, `open-agent-connections`, `grant-permissions`, `open-settings`. `host:*` for `check-safari-restart`, `open-safari` and `quit` (terminates the app; no wire call). `copy:*` for the four per-agent copy buttons — a clipboard write, and no config or state write of any kind. |
 | Shell state | restart-pending note and the Safari `launchDate` baseline (set from `safari_restart_required`, cleared when `host:relaunch-check` sees a newer launch date); which agent row shows a copy result; the update presentation state; per-control busy flags. |
 | Persistence | None to disk. The restart note survives a panel close/reopen within the app session (`../UI-CONTRACT.md` §5.1) and is dropped on relaunch; nothing is written after a relaunch because Check Again is the only re-check. |
 
@@ -196,7 +196,7 @@ no probe in Swift (`../epic-task-sheets/RE6-menu-bar-app.md` RT63).
 | Reads | `recording.status` → `recording-hud.recording-hud` (present only while live) and the session start time. `recording.status` is read at launch, on panel open and after each HUD action that changes service state (`stop-recording` / `confirm-discard`) — never per tick or on a background poll (`RT85`, §5). A session started by a consented MCP request is first seen on the next `recording.status` read. `recording-hud.recording-timer` is computed **locally** from that start time, once per second on the shell's clock; there is no per-tick `recording.status`. |
 | Writes | `recording-hud.stop-recording` → `recording.stop{session_id}`. `recording-hud.confirm-discard` → `recording.discard{session_id, confirm:true}`. `recording-hud.discard-recording` opens the confirmation (shell only). `recording-hud.cancel-discard` closes it. `recording-hud.hud-grip` drags the window. Start is host-only (§2). |
 | Shell state | HUD position; discard-confirm open; the timer origin and its tick. |
-| Persistence | None. The HUD's dragged position is session-only view state ([`UI-GEOMETRY.md`](UI-GEOMETRY.md) §6.1). No frame, no screenshot, no path, no session content is stored by the shell. |
+| Persistence | The HUD origin persists in the shell's `UserDefaults` under `recordingHud.origin.x` and `recordingHud.origin.y` (written after nudge, grip drag and content fit; restored on launch clamped to the visible frame, else anchored bottom-centre; RE12 `RT165`). No frame, no screenshot, no path, no session content is stored by the shell. |
 
 ### 3.7 `07-operation-preview` — Operation preview (8 controls)
 
@@ -234,7 +234,7 @@ Nine things belong to the shell. Everything else on every screen is a service va
 | Route stack and current route | `Panel/Presenter` + `Panel/Navigation`, memory | `nav:*` actions, panel open | Panel close | Root is `01-panel-dashboard`; HUD and preview are floating surfaces and are **not** on the stack (`R-82`) |
 | Remembered back destination | `Panel/Navigation`, memory | Each route push; a raising route when the onboarding card opens | Return | One destination, not a history: `03` returns to the route that raised it |
 | Per-route height | `Panel/Route`, constants | The frozen heights in [`UI-GEOMETRY.md`](UI-GEOMETRY.md) §3, pinned by the `U-46` fixture | — | Q7 and `RE6-O1`. The registry has no height field and no op provides one |
-| HUD position | `NSPanel` frame, memory | `recording-hud.hud-grip` drag | App quit | Local UI state (`../UI-CONTRACT.md` §5.3). Session-only by default; persisting it across launches is a design choice owned by [`UI-GEOMETRY.md`](UI-GEOMETRY.md) §6.1 |
+| HUD position | `UserDefaults` — `recordingHud.origin.x` / `recordingHud.origin.y` (Double, screen origin) | `recording-hud.hud-grip` drag, arrow nudge (8 pt, Shift 1 pt) and content fit | — | Persisted across launches (RE12 `RT165`); restored clamped to the visible frame via `RecordingHudGeometry.clamped` (anchor size), else anchored bottom-centre. No frame, screenshot or session content is stored |
 | Preview position | `NSPanel` frame, memory | Window drag | App quit | Same rule; the frame itself is never persisted |
 | `onboarding.completed` | `UserDefaults` — `onboarding.completed` (Bool) | `permissions-onboarding.permissions-finish` reaching `applied`, or `permissions-onboarding.close-onboarding` dismissing the card | — | Gap `G-13`; it gates the once-per-install auto-open and never suppresses a missing-permission row elsewhere |
 | Language preference | `UserDefaults` — `language` (BCP-47 String) | `settings-updates.choose-language` via `host:set-language` | User selecting English | Shell-local only and never sent to the service; the picker is hidden unless more than one localization is available |
@@ -243,8 +243,9 @@ Nine things belong to the shell. Everything else on every screen is a service va
 
 Rules for persistence:
 
-- The defaults domain is the app's own (`io.github.mbuckaway.anton-cu`). `onboarding.completed` and
-  `language` are the only keys this document freezes; adding another is a change to this table.
+- The defaults domain is the app's own (`io.github.mbuckaway.anton-cu`). `onboarding.completed`,
+  `language`, `recordingHud.origin.x` and `recordingHud.origin.y` are the keys this document freezes;
+  adding another is a change to this table.
 - **The shell must never write the service state directory.** No `FileManager` write under
   `~/Library/Application Support/AntonCU/`, in any mode, for any reason — including "repairing" a
   malformed `settings.json`, `desktop-access.json` or `agent-setup.json`. A malformed file is a

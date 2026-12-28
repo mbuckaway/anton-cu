@@ -237,6 +237,12 @@ gh variable list -R "$R"
 | Installer signer identity | variable | `DEVELOPER_ID_INSTALLER_IDENTITY` | repo variable | — (public signer name) |
 | minisign public key | committed | `packaging/minisign.pub` | repo | — (trust root) |
 
+**Defense-in-depth ignore rules (2026-12-28, RT171).** `.gitignore` ignores `*.p12`, `*.p8`,
+`*.pem`, `.env` and `.env.*` as defense-in-depth so signing credentials and environment files can
+never be staged; no tracked file matches these patterns (`git ls-files` shows no match). Signing
+material stays in `~/traillens-signing`, never in the repo. The stale topic remote-tracking refs
+were pruned the same day with `git fetch --prune`.
+
 Artifacts a release publishes — **four assets** (PKG is now a required release asset per owner
 direction 2026-12-17):
 
@@ -587,9 +593,7 @@ The repository is a Homebrew tap and carries `Casks/anton-cu.rb`. The cask insta
 notarized `.pkg` into `/Applications` and uninstalls by its package receipt:
 
 ```sh
-# Fully qualified install: auto-taps the repository and trusts only this cask.
-brew install --cask mbuckaway/anton-cu/anton-cu
-# Or tap + trust the whole tap first for the short-name form (Homebrew tap trust,
+# Tap with the explicit URL, trust the tap, then install (Homebrew tap trust,
 # introduced in Homebrew 5 and enforced by default since Homebrew 6.0.0):
 brew tap mbuckaway/anton-cu https://github.com/mbuckaway/anton-cu
 brew trust mbuckaway/anton-cu
@@ -597,6 +601,11 @@ brew install --cask anton-cu
 brew upgrade --cask anton-cu
 brew uninstall --cask anton-cu     # removes the app and its pkg receipt io.github.mbuckaway.anton-cu
 ```
+
+The three-part shorthand `brew install --cask mbuckaway/anton-cu/anton-cu` does **not** work:
+Homebrew maps `user/repo/cask` to `github.com/user/homebrew-repo`, and `mbuckaway/homebrew-anton-cu`
+does not exist, so only the explicit-URL tap above resolves the cask (corrected 2026-12-28, RT168;
+the earlier claim that the shorthand auto-taps was wrong).
 
 `Casks/anton-cu.rb` declares `depends_on arch: :arm64`, `depends_on macos: :sonoma`,
 `pkg "anton-cu-#{version}-arm64.pkg"`, `uninstall pkgutil: "io.github.mbuckaway.anton-cu"`, a

@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: LicenseRef-Proprietary
+# SPDX-License-Identifier: MIT
 #
 # ax-conformance.sh — build and run the RT157 golden-host real-AX conformance
 # runner. With DEVELOPER_ID_APPLICATION_IDENTITY set (name only, never a

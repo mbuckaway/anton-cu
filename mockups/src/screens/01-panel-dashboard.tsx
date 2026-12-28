@@ -70,6 +70,9 @@ export default function PanelDashboard() {
             <Icon name="refresh" size={12} />
             Check for updates
           </Button>
+          <Button size="sm" data-testid="quit" style={{ paddingInline: 6 }}>
+            Quit Anton-CU
+          </Button>
         </>
       }
     >

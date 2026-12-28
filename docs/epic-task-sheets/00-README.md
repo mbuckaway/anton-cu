@@ -15,8 +15,8 @@ Single-writer artifact. One sheet per epic; each sheet is paired 1:1 with its ex
 | 8 | [RE8-record-replay.md](RE8-record-replay.md) | RE8 Record/replay | 8 | M8 | DONE — PR #29 (squash b6ffa50) | `main` (branch deleted) |
 | 9 | [RE9-distribution-update.md](RE9-distribution-update.md) | RE9 Distribution & update | 9 | M9 | DONE — PR #31 (squash 68391f9) | `main` (branch deleted) |
 | 10 | [RE10-parity-hardening.md](RE10-parity-hardening.md) | RE10 Parity closure & 1.0 | 10 | M10 | DONE — merged via PR #33 (squash e6e56aa; branch deleted) (144 match · 33 fixed · 0 mismatch · 0 unverified; 57 fixtures; 4,769 Rust tests; 92.11% lines / 90.58% branches; Swift 28 app / 236 ShellKit) | `main` (branch deleted) |
-| 11 | [RE11-ui-contract-conformance.md](RE11-ui-contract-conformance.md) | RE11 UI contract conformance | 6–10 (continuous) | M10 | DONE — PR #35 (squash; branch deleted) | `main` (branch deleted) |
-| 12 | [RE12-conformance-closure.md](RE12-conformance-closure.md) | RE12 Conformance closure | 0–10 (completion plan Phases 0–5) | M10 | IN PROGRESS — `RT148` and `RT150`–`RT154` DONE — merged with PR #37 (squash `90be0fc`, `topic/re12-plan-registration`); `RT149` DONE — merged via PR #36 (squash `86cb91e`, 2026-12-27, branch `topic/re12-shellkit-fake-server-race` deleted); `RT156`–`RT159` DONE — merged with PR #38 (squash `9c2bc79`, branch `topic/re12-tcc-lane`); `RT155` DONE — merged with PR #39 (squash `edfed53`, branch `topic/re12-tcc-integration`); PR #40 (squash `142493e`) deflakes `DashboardRestartTests.hideDuringAwaitStopsSecondRequest`; `RT163` DONE — merged with PR #41 (branch `topic/re12-rt163-closeout`; first green `main` lane run `52227710399` on `edfed53`, 2026-12-28; `O-13`/`OPEN-7` closed); `RT160`–`RT162`, `RT164`–`RT171` PENDING | `topic/re12-plan-registration` (PR #37, `RT148` and `RT150`–`RT154`); `topic/re12-shellkit-fake-server-race` (merged via PR #36, branch deleted); `topic/re12-tcc-lane` (PR #38, merged); `topic/re12-tcc-integration` (PR #39, merged); `topic/re12-rt163-closeout` (PR #41) |
+| 11 | [RE11-ui-contract-conformance.md](RE11-ui-contract-conformance.md) | RE11 UI contract conformance | 6–10 (continuous) | M10 | DONE — PR #35 (squash `240b4ab`, 2026-12-26; PR-head run `52054322360`; branch deleted) | `main` (branch deleted) |
+| 12 | [RE12-conformance-closure.md](RE12-conformance-closure.md) | RE12 Conformance closure | 0–10 (completion plan Phases 0–5) | M10 | IN PROGRESS — `RT148` and `RT150`–`RT154` DONE — merged with PR #37 (squash `90be0fc`, `topic/re12-plan-registration`); `RT149` DONE — merged via PR #36 (squash `86cb91e`, 2026-12-27, branch `topic/re12-shellkit-fake-server-race` deleted); `RT156`–`RT159` DONE — merged with PR #38 (squash `9c2bc79`, branch `topic/re12-tcc-lane`); `RT155` DONE — merged with PR #39 (squash `edfed53`, branch `topic/re12-tcc-integration`); PR #40 (squash `142493e`) deflakes `DashboardRestartTests.hideDuringAwaitStopsSecondRequest`; `RT163` DONE — merged with PR #41 (squash `6ae4d01`, branch `topic/re12-rt163-closeout`; first green `main` lane run `52227710399` on `edfed53`, 2026-12-28; run `52232432635` on `6ae4d01`; `O-13`/`OPEN-7` closed); `RT160` and `RT164`–`RT171` DONE in the closeout PR (`PR #42`, branch `topic/re12-rt160-rt171-closeout`); `RT161`/`RT162` PENDING owner-run | `topic/re12-plan-registration` (PR #37, `RT148` and `RT150`–`RT154`); `topic/re12-shellkit-fake-server-race` (merged via PR #36, branch deleted); `topic/re12-tcc-lane` (PR #38, merged); `topic/re12-tcc-integration` (PR #39, merged); `topic/re12-rt163-closeout` (PR #41, merged); `topic/re12-rt160-rt171-closeout` (`PR #42`, `RT160`, `RT164`–`RT171`) |
 | 13 | [RE13-release-0-9-0-1-0-0.md](RE13-release-0-9-0-1-0-0.md) | RE13 0.9.0 → 1.0.0 releases | 9–10 (completion plan Phases 6–7) | M10 | PENDING — after RE12 | — |
 
 ## ID namespace (frozen)
@@ -47,8 +47,8 @@ Dependencies are defined once in `docs/PROJECTPLAN.md` §2.2.
 | RE8 | `RE4`, `RE5`, `RE6` | DONE — PR #29 (squash b6ffa50) | `main` (branch deleted) |
 | RE9 | `RE7`, `RE8` | DONE — PR #31 (squash 68391f9) | `main` (branch deleted) |
 | RE10 | `RE1`–`RE9` | DONE — merged via PR #33 (squash e6e56aa; branch deleted) (144 match · 33 fixed · 0 mismatch · 0 unverified; 57 fixtures; 4,769 Rust tests; 92.11% lines / 90.58% branches; Swift 28 app / 236 ShellKit) | `main` (branch deleted) |
-| RE11 | `RE6`, `RE10` | DONE — PR #35 (squash; branch deleted) | `main` (branch deleted) |
-| RE12 | `RE1`–`RE11` | IN PROGRESS — `RT148` and `RT150`–`RT154` DONE — merged with PR #37 (squash `90be0fc`, `topic/re12-plan-registration`); `RT149` DONE — merged via PR #36 (squash `86cb91e`, 2026-12-27, branch `topic/re12-shellkit-fake-server-race` deleted) ([PR #36](https://github.com/mbuckaway/anton-cu/pull/36)); `RT156`–`RT159` DONE — merged with PR #38 (squash `9c2bc79`, branch `topic/re12-tcc-lane`); `RT155` DONE — merged with PR #39 (squash `edfed53`, branch `topic/re12-tcc-integration`); PR #40 (squash `142493e`) deflakes `DashboardRestartTests.hideDuringAwaitStopsSecondRequest`; `RT163` DONE — merged with PR #41 (branch `topic/re12-rt163-closeout`; first green `main` lane run `52227710399` on `edfed53`, 2026-12-28; `O-13`/`OPEN-7` closed); `RT160`–`RT162`, `RT164`–`RT171` PENDING | `topic/re12-plan-registration` (PR #37, `RT148` and `RT150`–`RT154`); `topic/re12-shellkit-fake-server-race` merged via PR #36 (branch deleted); `topic/re12-tcc-lane` (PR #38, merged); `topic/re12-tcc-integration` (PR #39, merged); `topic/re12-rt163-closeout` (PR #41) |
+| RE11 | `RE6`, `RE10` | DONE — PR #35 (squash `240b4ab`, 2026-12-26; PR-head run `52054322360`; branch deleted) | `main` (branch deleted) |
+| RE12 | `RE1`–`RE11` | IN PROGRESS — `RT148` and `RT150`–`RT154` DONE — merged with PR #37 (squash `90be0fc`, `topic/re12-plan-registration`); `RT149` DONE — merged via PR #36 (squash `86cb91e`, 2026-12-27, branch `topic/re12-shellkit-fake-server-race` deleted) ([PR #36](https://github.com/mbuckaway/anton-cu/pull/36)); `RT156`–`RT159` DONE — merged with PR #38 (squash `9c2bc79`, branch `topic/re12-tcc-lane`); `RT155` DONE — merged with PR #39 (squash `edfed53`, branch `topic/re12-tcc-integration`); PR #40 (squash `142493e`) deflakes `DashboardRestartTests.hideDuringAwaitStopsSecondRequest`; `RT163` DONE — merged with PR #41 (squash `6ae4d01`, branch `topic/re12-rt163-closeout`; first green `main` lane run `52227710399` on `edfed53`, 2026-12-28; run `52232432635` on `6ae4d01`; `O-13`/`OPEN-7` closed); `RT160` and `RT164`–`RT171` DONE in the closeout PR (`PR #42`, branch `topic/re12-rt160-rt171-closeout`); `RT161`/`RT162` PENDING owner-run | `topic/re12-plan-registration` (PR #37, `RT148` and `RT150`–`RT154`); `topic/re12-shellkit-fake-server-race` merged via PR #36 (branch deleted); `topic/re12-tcc-lane` (PR #38, merged); `topic/re12-tcc-integration` (PR #39, merged); `topic/re12-rt163-closeout` (PR #41, merged); `topic/re12-rt160-rt171-closeout` (`PR #42`, `RT160`, `RT164`–`RT171`) |
 | RE13 | `RE12` | PENDING — after RE12 | — |
 
 Remediation 2026-12-18: [PR #23](https://github.com/mbuckaway/anton-cu/pull/23) merged (`8d8780e`, squash)
@@ -214,10 +214,10 @@ appended RT134–RT147 landed). Verification: 4,769 Rust tests passed, 0 skipped
 ShellKit tests; 57 fixtures; `docs/PARITY.md` §Gate summary 177 rows — 144 match · 33 fixed ·
 0 mismatch · 0 unverified; D-01…D-37; RD-1…RD-33; RT105 rollback rehearsal PASS
 (`docs/spikes/24-rollback-rehearsal.md`). Post-merge `main` CI run
-[51648846780](https://github.com/mbuckaway/anton-cu/actions/runs/51648846780): at the time of
-writing `Lint and static checks`, `Swift shell` and `UI registry` are green, `Tests and coverage`
-was still running, and `Core on Linux arm64` fails by design (optional/informational job, never a
-merge gate). Superseded 2026-12-27 (RD-41): the `cargo doc` step in `lint` and the optional
+[51648846780](https://github.com/mbuckaway/anton-cu/actions/runs/51648846780): `Lint and static
+checks`, `Swift shell` and `UI registry` are green, `Tests and coverage` completed `success` (run
+`51648846780` conclusion), and `Core on Linux arm64` fails by design
+(optional/informational job, never a merge gate). Superseded 2026-12-27 (RD-41): the `cargo doc` step in `lint` and the optional
 `core-linux` job are removed; `ci.yml` jobs are `lint`, `test`, `swift`, `ui-registry`, `gate` only
 (no docs/rustdoc step). Residuals remain: the tag-driven GitHub release round-trip is unexercised
 until the 1.0 tag; `OPEN-7` (`anton-tcc-arm64` `tcc-integration` lane planned/absent;
@@ -226,7 +226,9 @@ release-blocking per `docs/CI-AND-RELEASE.md` §8, not a merge gate — supersed
 its own PR
 (`docs/CI-AND-RELEASE.md` §4.4). The remaining epic is RE11 — UI contract conformance on
 `topic/re11-ui-contract-conformance` (not started) — superseded 2026-12-26: RE11 is DONE, merged via
-PR #35 (squash; branch deleted).
+PR #35 (squash `240b4ab`, 2026-12-26; PR-head run `52054322360`; branch deleted); the post-merge
+`main` run `52055812800` on `240b4ab` was red on the ShellKit `FakeRuntimeServer` fd-reuse race,
+fixed by `RT149` (PR #36, squash `86cb91e`, green `main` run `52124309141`).
 
 Status 2026-12-26: **RE11 — UI contract conformance is DONE**, merged via PR #35 (squash `240b4ab`;
 branch `topic/re11-ui-contract-conformance` deleted; RT117, RT119, RT120, RT121 landed; RT118
@@ -271,8 +273,12 @@ host readiness probe passed (`capture-conformance` `status: ok`; `input-conforma
 `docs/PROJECTPLAN.md` §2.1/§2.2/§7.3/§7.4, [RE12-conformance-closure.md](RE12-conformance-closure.md),
 [RE13-release-0-9-0-1-0-0.md](RE13-release-0-9-0-1-0-0.md) and their paired prompts.
 
-Status 2026-12-28: **RE12 — Conformance closure remains IN PROGRESS; `RT155`, `RT156`–`RT159` and
-`RT163` are DONE, and the TCC lane is green on `main`.** PR #38 (`RT156`–`RT159`) merged to `main`
+Status 2026-12-28: **RE12 — Conformance closure remains IN PROGRESS; `RT148`–`RT160` and
+`RT163`–`RT171` are DONE (`RT160` and `RT164`–`RT171` in the closeout PR `PR #42`,
+branch `topic/re12-rt160-rt171-closeout`), `RT161`/`RT162` are PENDING owner-run, and the TCC lane
+is green on `main`.** PR #36 (`RT149`) merged as squash `86cb91e` (green `main` run `52124309141`);
+the failed run `52055812800` on `240b4ab` is superseded by green `main` runs `52124309141`
+(`86cb91e`) and `52168596690` (`90be0fc`). PR #38 (`RT156`–`RT159`) merged to `main`
 as squash `9c2bc79`; PR #39 (`RT155`, the `tcc-integration` lane in `.github/workflows/ci.yml`)
 merged as squash `edfed53`; PR #40 (deflake of
 `DashboardRestartTests.hideDuringAwaitStopsSecondRequest`, with `FakeRuntimeServer` gaining an
@@ -284,9 +290,19 @@ anton-tcc-arm64`, v2.339.1 at `~/actions-runner`, LaunchAgent
 The first green lane run on `main` is CI run **`52227710399`** (push, head `edfed53`, 2026-12-28):
 jobs `lint`, `test`, `swift`, `ui-registry`, `Gate success` and `TCC integration` all succeeded
 (lane steps T0–T7); the pre-merge validation `workflow_dispatch` run `52222684623` on branch head
-`c9bb2b9` was green including the lane. `RT163` is DONE — merged with PR #41 on branch
-`topic/re12-rt163-closeout`; `O-13` and `OPEN-7` are resolved/closed. This supersedes the
+`c9bb2b9` was green including the lane. `RT163` is DONE — merged with PR #41 (squash `6ae4d01`,
+2026-12-28; branch `topic/re12-rt163-closeout`; green `main` run `52232432635` on `6ae4d01`);
+`O-13` and `OPEN-7` are resolved/closed. `RT160` and `RT164`–`RT171` are DONE in the closeout PR
+(`PR #42`): RT06 closed by disposition, Quit control at 121 controls (`RT164`), HUD
+origin persistence (`RT165`), `RE6-O4` fallback (a) closed (`RT166`), MIT `LICENSE` + `license =
+"MIT"` + MIT SPDX headers on 400 files (`RT167`), Homebrew docs fixed (`RT168`), docs truth sweep
+(`RT169`), `fixtures/conformance/` vectors + `conformance_vectors_round_trip` (`RT170`), `.gitignore`
+secret patterns + stale-ref prune (`RT171`); verification on the branch: 4,914 Rust tests default /
+4,961 feature-on, 92.12% lines / 90.70% branches, Swift 34 app / 256 ShellKit tests, 58 manifest
+fixtures + 8 conformance vectors. `RT161` (`PR-16`) and `RT162` (`OPEN-1`) remain PENDING
+owner-run (the agent session lacks Full Disk Access; procedures in `docs/runbooks/safari-automation.md`;
+rows in `docs/ui/UI-GAP-REGISTER.md` §4). This supersedes the
 `OPEN-7` remains / planned-lane wording in the 2026-12-20 (RE7), 2026-12-22 (RE8/RE9), 2026-12-23
-(RE9) and 2026-12-24 (RE10) entries; those dated records remain as history. `RT160`–`RT162` and
-`RT164`–`RT171` remain PENDING. `RE13` remains **PENDING** (needs `RE12` exit); the release
+(RE9) and 2026-12-24 (RE10) entries; those dated records remain as history. `RE13` remains
+**PENDING** (needs `RE12` exit); the release
 checklist still requires a green `tcc-integration` lane run on the tagged commit.

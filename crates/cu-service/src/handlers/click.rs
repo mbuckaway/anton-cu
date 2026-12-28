@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! The `click` handler at the engine edge (RE4 RT37, remediation task 4.9).
 

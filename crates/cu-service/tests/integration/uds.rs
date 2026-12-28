@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! RT49 request-lifecycle selectors over the real socket and fake clock.
 //!

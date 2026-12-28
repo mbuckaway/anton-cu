@@ -1,0 +1,21 @@
+{
+  "kind": "conformance-vector",
+  "name": "error-reply",
+  "shape": "error-reply",
+  "message": "hello",
+  "protocol": "ANTON-CU-UDS-1",
+  "version": 1,
+  "result_envelope": false,
+  "derived_from": [
+    "artifacts/kimicu-uds-protocol.json#/errorCodes",
+    "fixtures/kimicu-0.7.10/uds/hello-token-compare.json#/runtime_probe/bad_token_hello",
+    "crates/cu-core/src/uds/dispatch.rs",
+    "docs/runbooks/protocol-compatibility.md#1.2"
+  ],
+  "body": {
+    "id": "bad-1",
+    "ok": false,
+    "error_code": "unauthorized",
+    "error": "invalid runtime protocol, version, or token"
+  }
+}

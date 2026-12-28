@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! The `type_text` pre-read, adaptive write, verify ladder and recovery
 //! (RE4 RT38).

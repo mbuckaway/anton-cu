@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 // @generated from artifacts/kimicu-uds-protocol.json; do not edit by hand.
 

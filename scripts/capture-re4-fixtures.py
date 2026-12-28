@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: LicenseRef-Proprietary
+# SPDX-License-Identifier: MIT
 """Capture the RE4 runtime input fixtures from the pinned KimiCU 0.7.10 service.
 
 Drives the running KimiCU 0.7.10 service over its local Unix socket with the

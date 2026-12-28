@@ -34,9 +34,10 @@ never spoken.
 
 **Decisions frozen here** (the mockups settle layout and copy, not these): surfaces open with focus on the
 **surface root, never a control**, so a stray Space or Return cannot mutate state; tab order is the spec
-order bracketed by shared chrome — `panel-back` first on pushed routes, the footer button last, and the
-header gear's drawing position is not its tab position; and `hud-grip` gets a keyboard equivalent — arrows
-nudge the HUD 8 pt, 1 pt with Shift — because a drag has no keyboard path.
+order bracketed by shared chrome — `panel-back` first on pushed routes, the footer buttons last
+(`check-updates`, then `quit`), and the header gear's drawing position is not its tab position; and
+`hud-grip` gets a keyboard equivalent — arrows nudge the HUD 8 pt, 1 pt with Shift, and the origin
+persists across launches — because a drag has no keyboard path.
 
 ## 2. The panel and the menu-bar item
 
@@ -139,6 +140,7 @@ footer do not.
 | 11 | `grant-permissions` | Button | Opens floating `03`; the panel stays open behind it. |
 | 12 | `open-settings` | Icon button | Drawn in the header (`:60`), tabs here after the body; `⌘,` is the fast path. |
 | 13 | `check-updates` | Button | Footer; disabled while an update is applying. |
+| 14 | `quit` | Button | Footer; Return sends `host:quit` and quits the app. VoiceOver label `Quit Anton-CU`; the accessibility identifier `anton-cu.panel-dashboard.quit` is not spoken. |
 
 `toggle-browser-connection` is a status badge, not a control: read, never tabbed, and Space does nothing.
 The four `toggle-agent-*` controls are `Copy setup` buttons; none of them writes agent configuration, and
@@ -211,7 +213,7 @@ the row before it reaches the button.
 
 | # | testid | Focus behaviour |
 |---|---|---|
-| 1 | `hud-grip` | Pointer drags the pill; arrows nudge it (§1). |
+| 1 | `hud-grip` | Pointer drags the pill; arrows nudge it 8 pt (Shift 1 pt, §1) and the origin persists across launches, restored clamped to the visible frame. |
 | 2 | `stop-recording` | Stops, finalises, removes the HUD. |
 | 3 | `discard-recording` | Opens the discard confirmation (§5.2). |
 
@@ -302,11 +304,12 @@ the menu pass does not run (§2.5). Each chord is implemented once, locally; the
 | `Space` | local | Toggle the focused switch; press the focused button | `settings-accessibility-toggle` is a button, not a switch: Space presses it and opens the service-returned System Settings pane (§3.3). |
 | `⌘,` | local + menu ("Settings…") | Push `08` from any panel route | From a floating surface it opens the panel first, then pushes `08`; never stacks a duplicate. |
 | `⌘W` | local + menu ("Close Window") | **Hide** the key surface | Not quit: the service, a recording and in-flight work continue. |
-| `⌘Q` | menu only ("Quit Anton-CU") | Terminate the shell | Never bound locally; the panel passes it through so it reaches the frontmost app. The app menu is the only quit path. |
+| `⌘Q` | menu only ("Quit Anton-CU") | Terminate the shell | Never bound locally; the panel passes it through so it reaches the frontmost app. Quit is also reachable from the dashboard footer `quit` button (`host:quit`, §3.1; RC-05 resolved by RE12 `RT164`, 2026-12-28). |
 
 Why `⌘Q` is menu-only: if the panel intercepted it, a user pressing "quit" in the app they are looking at
-would terminate Anton-CU's shell — the accident a non-activating panel must not cause. Quit is therefore
-reachable only while Anton-CU is active, which is rare for an accessory; an accepted trade, listed in §10.
+would terminate Anton-CU's shell — the accident a non-activating panel must not cause. `⌘Q` stays
+reachable while Anton-CU is active, which is rare for an accessory; RE12 `RT164` (2026-12-28) resolved
+the gap with the registered footer Quit button (`quit` → `host:quit`) instead of binding a chord.
 No chord is bound to a destructive action: not `⌘W` (hide), not `⌘Q` (quit), nothing on Stop, Discard or
 the discard confirmation. No chord is global either — no `RegisterEventHotKey`, no event tap, no `CGEvent`
 post — so the app cannot collide with another app's shortcut.
@@ -446,6 +449,7 @@ in Swift.
 | 01 | `grant-permissions` | Button | Grant permissions | — | Opens the permissions guide |
 | 01 | `open-settings` | Button | Settings | — | Opens Settings and About |
 | 01 | `check-updates` | Button | Check for updates | Idle / Checking… / Update available / Up to date / Failed | Checks GitHub Releases; never in the background |
+| 01 | `quit` | Button | Quit Anton-CU | — | Quits Anton-CU; the accessibility identifier is not spoken |
 | 02 | `computer-apps` | Group | Computer apps | Let Anton-CU operate apps on this Mac | — |
 | 02 | `toggle-desktop-access` | Switch | Desktop access | On / Off | Off blocks new requests; work in progress finishes safely |
 | 02 | `permission-accessibility` | Group (combine) | Accessibility | Granted / Missing | Click, type and scroll in app interfaces |
@@ -551,7 +555,7 @@ count first ("Four agents checked. One conflict.") with detail on demand.
 
 **The row is not the hit target; the chevron is.** On `01` the Computer apps row pairs a switch with a separate chevron link (`mockups/src/screens/01-panel-dashboard.tsx:92-101`) and the Browser bridge row pairs a status badge with one (`:112-120`); on `08` the Security row pairs a status row with one (`mockups/src/screens/08-settings-updates.tsx:144-160`). The shared `Row` has no click handler at all (`mockups/src/components/ui.tsx:167-192`) and the shell must not add one: a whole-row click makes a switch's own click ambiguous and turns a reading surface into a navigation target. A switch is its own hit target and is drawn at rest (`mockups/src/styles.css:326-359`).
 
-**Drag exists in exactly two places.** `hud-grip` moves the pill — grab cursor (`mockups/src/styles.css:853-861`), arrows nudge it, and the position persists on the display it was moved on. `preview-window` moves via its title bar, not the whole window, so the canvas keeps frame and text interaction (`mockups/src/screens/07-operation-preview.tsx:218`). Nothing else drags: the panel is not draggable or resizable, the card is not draggable, and selection in a code block is a text drag.
+**Drag exists in exactly two places.** `hud-grip` moves the pill — grab cursor (`mockups/src/styles.css:853-861`), arrows nudge it (8 pt, Shift 1 pt), and the origin persists across launches in `UserDefaults` (`recordingHud.origin.x` / `recordingHud.origin.y`), restored clamped to the visible frame. `preview-window` moves via its title bar, not the whole window, so the canvas keeps frame and text interaction (`mockups/src/screens/07-operation-preview.tsx:218`). Nothing else drags: the panel is not draggable or resizable, the card is not draggable, and selection in a code block is a text drag.
 
 **Cursors.** Link/button convention on buttons, links, switches, segments and HUD buttons (`mockups/src/styles.css:236`, `259`, `318`, `335`, `377`, `893`); open hand, then closed hand while dragging, on `hud-grip` only (`:859`); I-beam in code blocks; arrow on rows, status rows, cards, panel background and panel edges (no resize affordance, because it does not resize).
 
@@ -567,7 +571,7 @@ count first ("Four agents checked. One conflict.") with detail on demand.
 
 **No `NSEvent.mouseLocation` for a hotkey open.** The pointer may be on another display, stale after a wake, or nowhere near the status item. A shell-initiated open anchors from the status item's screen, so the panel appears where the user will look; a click-driven open uses the button's frame too. The pointer is never an input to placement. A service-initiated open is not implemented (`RE6-O6`).
 
-**Floating surfaces.** The HUD stores its offset in the coordinate space of a persistent display identifier, not a screen index, measured from that display's `visibleFrame` origin so a resolution change keeps it proportionate; if its display is gone it appears bottom-centre of `NSScreen.main.visibleFrame`. The preview stack anchors top-right of the display holding the target app's focused window, falls back to the main screen, offsets each additional preview by 4 pt, and is capped at 320 pt wide. Both clamp before ordering on screen and re-clamp on the same notifications as the panel, so neither can land entirely off-screen.
+**Floating surfaces.** The HUD persists its origin in `UserDefaults` under `recordingHud.origin.x` and `recordingHud.origin.y`, written after a nudge, a grip drag and a content-size change; on launch it restores the saved origin clamped to the visible frame via `RecordingHudGeometry.clamped` (with the anchor size), and when no origin is saved it anchors bottom-centre of `NSScreen.main.visibleFrame`. The preview stack anchors top-right of the display holding the target app's focused window, falls back to the main screen, offsets each additional preview by 4 pt, and is capped at 320 pt wide. Both clamp before ordering on screen and re-clamp on the same notifications as the panel, so neither can land entirely off-screen.
 
 ## 9. Accessibility audit
 
@@ -617,18 +621,22 @@ An audit type not requested, a route not visited, or a state not captured is **n
 
 For `UI-GAP-REGISTER.md`; none may be resolved by inventing a control.
 
-1. **Quit reachability.** `⌘Q` is menu-only and the app is almost never active, so a keyboard-only user
-   cannot quit without a pointer; a fix needs a registered entry point, not an interception of `⌘Q`.
-   **Owner decision (2026-12-27):** a registered Quit entry point will be added — `panel-dashboard.quit`
-   on `01`, additively as the 121st control (role `button`, action `host:quit`, copy key `panel.quit`,
-   VoiceOver label `Quit Anton-CU`) — implemented in RE12 `RT164`. It is not yet in the frozen
-   registry: until `RT164` lands the registry stays at 120 controls and the behaviour above stands
-   (`⌘Q` is the only quit path; no registered Quit control exists).
-2. **`hud-grip` keyboard move.** The arrow nudge is this document's decision, not recovered behaviour.
-   **Owner decision (2026-12-27):** keep the arrow nudge **and** persist the HUD origin across
-   launches, restored clamped to the visible frame; the nudge still works and updates the persisted
-   origin. Implemented in RE12 `RT165`. Until `RT165` lands only the arrow nudge exists and the HUD
-   origin does not persist.
+1. **Quit reachability — resolved (RT164, 2026-12-28).** The dashboard footer carries the registered
+   `quit` button (control `panel-dashboard.quit`), added as the 121st control after `check-updates`:
+   role `button`, kind `button`, action `host:quit`, copy key `panel.quit`, VoiceOver label
+   `Quit Anton-CU` (`a11yLabelKey` `panel.quit`; the identifier `anton-cu.panel-dashboard.quit` is not
+   spoken). Pressing it calls `HostActions.quit()` → `NSApplication.shared.terminate(nil)`; it is not
+   an interception of `⌘Q`, which stays menu-only. `CopyKeys.all.count` is 313 and the registry is
+   9 screens / 121 controls (`01` has 27). History: `⌘Q` is menu-only and the app is almost never
+   active, so a keyboard-only user could not quit without a pointer; a fix needed a registered entry
+   point, not an interception of `⌘Q`; decided 2026-12-27 for implementation in RE12 `RT164`.
+2. **`hud-grip` keyboard move — resolved (RT165, 2026-12-28).** The arrow nudge is kept (8 pt per
+   press, 1 pt with Shift) **and** the HUD origin persists across launches in `UserDefaults` under
+   `recordingHud.origin.x` / `recordingHud.origin.y`; on launch the saved origin is restored clamped
+   to the visible frame via `RecordingHudGeometry.clamped` (anchor size), else the HUD anchors
+   bottom-centre. The origin is persisted after nudge, grip drag and content fit; the nudge still
+   updates it. History: the arrow nudge is this document's decision, not recovered behaviour; decided
+   2026-12-27 to keep the nudge and persist the origin in RE12 `RT165`.
 3. **Accessibility mirror.** `settings-accessibility-toggle` is a button (role `button`, action
    `host:system-settings`), not a second switch: it opens the pane the service returns for the guide
    variant. Below macOS 27.3 that is System Settings ▸ Privacy & Security ▸ Accessibility; on macOS 27.3

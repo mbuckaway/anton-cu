@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! Shared handler support: preflight, the persistent input state, the clock
 //! deadline and the result encoder.

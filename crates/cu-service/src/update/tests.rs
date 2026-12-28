@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! Unit tests for the update composition, the GitHub Releases client helpers
 //! and the macOS platform implementation (RT93).

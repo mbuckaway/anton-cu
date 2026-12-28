@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! The `press_key` route: Unicode-whitespace tokenisation, single/batch
 //! routing by token count, and the per-token shortcut paths (RE4 RT39).

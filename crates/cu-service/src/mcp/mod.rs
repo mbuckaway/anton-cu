@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! The MCP stdio front-end: line-delimited JSON-RPC 2.0 over a UDS client.
 //!

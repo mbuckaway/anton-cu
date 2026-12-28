@@ -13,9 +13,8 @@ members = [
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.85"
-# RE1-LICENCE: the repo has no LICENSE file, so no licence is granted yet.
-# Replace this value with the SPDX id from the LICENSE file when the owner publishes one.
-license = "LicenseRef-Proprietary"
+# RT167: MIT licence — see LICENSE at the repository root.
+license = "MIT"
 description = "Anton-CU: a macOS computer-use service with a Rust core and a SwiftUI shell."
 # The workspace is not published, so cargo-deny does not check the workspace licences.
 publish = false

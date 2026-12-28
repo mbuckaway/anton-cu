@@ -20,3 +20,4 @@ anton-cu.panel-dashboard.open-agent-connections|link
 anton-cu.panel-dashboard.grant-permissions|button
 anton-cu.panel-dashboard.open-settings|button
 anton-cu.panel-dashboard.check-updates|button
+anton-cu.panel-dashboard.quit|button

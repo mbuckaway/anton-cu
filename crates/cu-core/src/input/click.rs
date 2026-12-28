@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! The `click` route: channel gate, order of routing stages, semantic helpers
 //! and diagnostics (RE4 RT37, remediation task 4.9).

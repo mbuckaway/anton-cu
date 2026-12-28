@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! The `perform_secondary_action` match, guards, recovery arm and menu
 //! verification (RE4 RT42).

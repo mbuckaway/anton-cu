@@ -1,0 +1,22 @@
+{
+  "kind": "conformance-vector",
+  "name": "cancel-reply",
+  "shape": "cancel-reply",
+  "message": "cancel",
+  "protocol": "ANTON-CU-UDS-1",
+  "version": 1,
+  "result_envelope": false,
+  "derived_from": [
+    "artifacts/kimicu-uds-protocol.json#/errorCodes",
+    "crates/cu-core/src/uds/cancel.rs",
+    "fixtures/kimicu-0.7.10/uds/id-type-preservation.json#/request"
+  ],
+  "body": {
+    "id": "req-num",
+    "ok": false,
+    "request_id": "req-num",
+    "session_id": "0d804ce6-3be2-4e7b-9980-b33124056f11",
+    "error_code": "cancelled",
+    "error": "runtime request cancelled"
+  }
+}

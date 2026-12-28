@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! The macOS `set_value` host over the existing AX reader and pid-scoped input
 //! layer (RE4 RT41).

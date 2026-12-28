@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! Update intake, verification, staging, recovery and apply (RE9 RT93).
 //!

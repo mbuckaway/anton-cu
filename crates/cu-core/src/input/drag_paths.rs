@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! The `drag_paths` preflight, real-cursor guard and stroke batch (RE4 RT45).
 //!

@@ -3,6 +3,7 @@
 //
 import AppKit
 import CoreGraphics
+import Foundation
 import ShellKit
 import SwiftUI
 
@@ -90,8 +91,14 @@ enum RecordingHudGeometry {
 
 @MainActor
 final class RecordingHudWindow: NSPanel {
+    // The HUD origin persists in the shell's UserDefaults under these two keys,
+    // restored clamped to the visible frame on relaunch.
+    static let originXKey = "recordingHud.origin.x"
+    static let originYKey = "recordingHud.origin.y"
+
     private let model: RecordingHudModel
     private let visibleFrameProvider: () -> CGRect
+    private let defaults: UserDefaults
     private var gripDragOrigin: CGPoint?
 
     override var canBecomeKey: Bool {
@@ -104,11 +111,13 @@ final class RecordingHudWindow: NSPanel {
 
     init(
         model: RecordingHudModel,
-        visibleFrame: @escaping () -> CGRect = { NSScreen.main?.visibleFrame ?? .zero }
+        visibleFrame: @escaping () -> CGRect = { NSScreen.main?.visibleFrame ?? .zero },
+        defaults: UserDefaults = .standard
     ) {
         self.model = model
         visibleFrameProvider = visibleFrame
-        let frame = RecordingHudGeometry.anchor(in: visibleFrame())
+        self.defaults = defaults
+        let frame = Self.initialFrame(in: visibleFrame(), defaults: defaults)
         super.init(
             contentRect: frame,
             styleMask: RecordingHudWindowStyle.styleMask,
@@ -138,6 +147,29 @@ final class RecordingHudWindow: NSPanel {
         setFrame(frame, display: false)
     }
 
+    private static func initialFrame(in visibleFrame: CGRect, defaults: UserDefaults) -> CGRect {
+        let anchor = RecordingHudGeometry.anchor(in: visibleFrame)
+        guard
+            let savedX = defaults.object(forKey: originXKey) as? NSNumber,
+            let savedY = defaults.object(forKey: originYKey) as? NSNumber
+        else {
+            return anchor
+        }
+        let saved = CGRect(
+            x: CGFloat(savedX.doubleValue),
+            y: CGFloat(savedY.doubleValue),
+            width: anchor.width,
+            height: anchor.height
+        )
+        return RecordingHudGeometry.clamped(saved, in: visibleFrame)
+    }
+
+    private func persistOrigin() {
+        let origin = frame.origin
+        defaults.set(Double(origin.x), forKey: Self.originXKey)
+        defaults.set(Double(origin.y), forKey: Self.originYKey)
+    }
+
     func updateVisibility(isLive: Bool) {
         if isLive {
             if !isVisible {
@@ -153,6 +185,7 @@ final class RecordingHudWindow: NSPanel {
             frame, direction: direction, shift: shift, in: visibleFrameProvider()
         )
         setFrame(next, display: true)
+        persistOrigin()
     }
 
     func dragGrip(to translation: CGSize) {
@@ -167,6 +200,7 @@ final class RecordingHudWindow: NSPanel {
             height: frame.height
         )
         setFrame(RecordingHudGeometry.clamped(proposed, in: visibleFrameProvider()), display: true)
+        persistOrigin()
     }
 
     func endGripDrag() {
@@ -207,5 +241,6 @@ final class RecordingHudWindow: NSPanel {
             height: size.height
         )
         setFrame(RecordingHudGeometry.clamped(next, in: visibleFrameProvider()), display: true)
+        persistOrigin()
     }
 }

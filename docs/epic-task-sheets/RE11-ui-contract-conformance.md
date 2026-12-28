@@ -4,7 +4,7 @@
 
 | Epic | Phase(s) | Milestone | Size | Owner role(s) | Status | Topic branch | Plan refs |
 |---|---|---|---|---|---|---|---|
-| `RE11` — UI contract conformance | 6–10 (continuous; no dedicated phase — dispatched alongside RE6–RE10, `docs/PROJECTPLAN.md` §2.1, §3) | No milestone of its own; runs beside `M6`–`M10`, and the 1.0 lock lands on `M10` (`docs/PROJECTPLAN.md` §7.1) | S (4 active tasks: `RT117`, `RT119`, `RT120`, `RT121`; `RT118` removed 2026-12-21) | `docs-writer` (RT117, the RT119 fix pass, RT120, RT121); the RT119 review swarm (`adversarial-reviewer` / `refuter` / `judge` / `completeness-critic`) is dispatched by the main session, not a writer | DONE — PR #35 (squash; branch deleted) | `main` (branch deleted) | `docs/PROJECTPLAN.md` §2.1–§2.3, §4 RE11 (`RT117`–`RT121`), §5.1–§5.2, §5.6–§5.7, §6 (`PR-16`), §7.1, §7.3–§7.4; `docs/ARCHITECTURE.md` §4.3 (and RD-1, RD-3, RD-10, RD-15, RD-16, RD-20, RD-21, RD-22 in §1.1); `docs/DESIGN.md` §6.8, §11 (`Q7`, `Q11`, `Q12`, `Q15`); `docs/REQUIREMENTS.md` register integrity + `R-81`, `R-82`, `R-83`, `R-89`, `R-92`; `docs/CI-AND-RELEASE.md` §4.1 step 10, §4.2, §4.4–§4.5; `docs/PARITY.md` `RFR-11`; `docs/ui/README.md`; `docs/REVIEW-FINDINGS.md` |
+| `RE11` — UI contract conformance | 6–10 (continuous; no dedicated phase — dispatched alongside RE6–RE10, `docs/PROJECTPLAN.md` §2.1, §3) | No milestone of its own; runs beside `M6`–`M10`, and the 1.0 lock lands on `M10` (`docs/PROJECTPLAN.md` §7.1) | S (4 active tasks: `RT117`, `RT119`, `RT120`, `RT121`; `RT118` removed 2026-12-21) | `docs-writer` (RT117, the RT119 fix pass, RT120, RT121); the RT119 review swarm (`adversarial-reviewer` / `refuter` / `judge` / `completeness-critic`) is dispatched by the main session, not a writer | DONE — PR #35 (squash `240b4ab`, 2026-12-26; PR-head run `52054322360`; branch deleted) | `main` (branch deleted) | `docs/PROJECTPLAN.md` §2.1–§2.3, §4 RE11 (`RT117`–`RT121`), §5.1–§5.2, §5.6–§5.7, §6 (`PR-16`), §7.1, §7.3–§7.4; `docs/ARCHITECTURE.md` §4.3 (and RD-1, RD-3, RD-10, RD-15, RD-16, RD-20, RD-21, RD-22 in §1.1); `docs/DESIGN.md` §6.8, §11 (`Q7`, `Q11`, `Q12`, `Q15`); `docs/REQUIREMENTS.md` register integrity + `R-81`, `R-82`, `R-83`, `R-89`, `R-92`; `docs/CI-AND-RELEASE.md` §4.1 step 10, §4.2, §4.4–§4.5; `docs/PARITY.md` `RFR-11`; `docs/ui/README.md`; `docs/REVIEW-FINDINGS.md` |
 
 **Shared defaults (restated in full; the executing agent applies these without reading the plan).**
 
@@ -562,6 +562,11 @@ RE11 exits when, at RE10 exit / the 1.0 cutover:
 5. No `BLOCKING:` line is open, no new workflow/job/required context exists, no UI document, control
    id or route name was renamed, and no id was renumbered.
 6. This epic's own PR is green under `Gate success` on its head commit, with the run URL recorded.
+   **Evidence (2026-12-28):** PR #35 squash-merged to `main` as `240b4ab` on 2026-12-26; PR-head CI
+   run `52054322360` is `Gate success` green. The post-merge `main` run `52055812800` on `240b4ab`
+   was red on the ShellKit `FakeRuntimeServer` fd-reuse race, owned and fixed by RE12 `RT149` (PR #36,
+   squash `86cb91e`, 2026-12-27); its post-merge `main` run `52124309141` is green, and a later run
+   `52168596690` on `90be0fc` is green.
 
 **Status at 2026-12-21 (SUPERSEDED 2026-12-26 — see the dated status below): the wiring change has
 landed; RT118 is removed; the recurring verify/audit/lock work is not started.** The UI-reference
@@ -571,7 +576,7 @@ active tasks (`RT117`, `RT119`, `RT120`, `RT121`). RT117 verifies the graph is c
 walk against the canonical ten-doc list, and RT119–RT121 remain open. Every acceptance above is an
 obligation to verify, not a present result.
 
-**Status at 2026-12-26: DONE — merged via PR #35 (squash; branch topic/re11-ui-contract-conformance deleted).** RT117, RT119, RT120 and RT121 landed and merged; the dated freeze line is in docs/PROJECTPLAN.md §2.3; next is the separate 1.0 version-bump PR and the v1.0.0 tag.
+**Status at 2026-12-26: DONE — merged via PR #35 (squash `240b4ab`, 2026-12-26; PR-head run `52054322360`; branch topic/re11-ui-contract-conformance deleted).** RT117, RT119, RT120 and RT121 landed and merged; the dated freeze line is in docs/PROJECTPLAN.md §2.3; next is the separate 1.0 version-bump PR and the v1.0.0 tag. The post-merge `main` run `52055812800` on `240b4ab` was red on the ShellKit `FakeRuntimeServer` fd-reuse race, fixed by RE12 `RT149` (PR #36, squash `86cb91e`, green `main` run `52124309141`); superseded 2026-12-27 by the RE12/RE13 completion plan.
 
 ---
 
@@ -612,12 +617,16 @@ both rows are present and current rather than adding them.
 **Residual UI decisions — cross-link only, none reopened here.** `docs/ui/UI-GAP-REGISTER.md` §4 owns
 `UI-D-13` (synthetic cursor and second detail window are v1 non-goals), `OPEN-1` (Safari's
 Developer-features prerequisite cannot be detected), `PR-16` (Full Disk Access may not reach the
-launch-agent child) and `RE6-O4` (the preview frame shape on the wire), plus the residual control gaps
+launch-agent child) and `RE6-O4` (what feeds the browser route: the bridge-status source while the
+bridge is excluded), plus the residual control gaps
 `RC-01`…`RC-08`. RE11 keeps their cross-links true and decides none of them; a change to one is made in
 the owning document, not here. The macOS 27.3 permission-flow follow-up in §4 is closed by
 `RD-21`/`RD-22` with the 120 control ids and the generated registry unchanged; RE11 audits the
 updated `UI-COPY-DECK.md`, `UI-BEHAVIOUR.md` and `UI-DATA-MAP.md` content and the recorded `Q15`
-host-verification result from RE7 `RT71`, and re-decides neither.
+host-verification result from RE7 `RT71`, and re-decides neither. Superseded 2026-12-28: `RE6-O4` is
+closed by RE12 `RT166` under fallback (a); `RC-05` and `RC-06` are resolved by `RT164`/`RT165`
+(the 121st control `quit` and the persisted HUD origin); `OPEN-1` and `PR-16` remain PENDING
+owner-run (`RT162`/`RT161`) with procedures in `docs/runbooks/safari-automation.md`.
 
 ### Blocking
 

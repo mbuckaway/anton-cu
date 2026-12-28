@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! Functional tests for the input plane's click routing and verification contracts (RE4 RT37).
 //!

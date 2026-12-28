@@ -26,19 +26,41 @@ private enum WindowRepo {
     }
 }
 
+private final class TestDefaults {
+    let suiteName: String
+    let defaults: UserDefaults
+
+    init() {
+        suiteName = "AntonCU.RecordingHudWindowTests.\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)!
+        defaults.removePersistentDomain(forName: suiteName)
+    }
+
+    func cleanUp() {
+        defaults.removePersistentDomain(forName: suiteName)
+    }
+}
+
+@MainActor
+private func makeHudWindow(
+    defaults: UserDefaults,
+    visibleFrame: CGRect,
+    clock: @escaping () -> UInt64 = { 1_700_000_000_000 }
+) -> RecordingHudWindow {
+    let client = UDSClient(configuration: .applicationDefault)
+    let model = RecordingHudModel(client: client, now: clock)
+    return RecordingHudWindow(model: model, visibleFrame: { visibleFrame }, defaults: defaults)
+}
+
+@MainActor
+private func persistedOrigin(_ defaults: UserDefaults) -> CGPoint {
+    let x = defaults.double(forKey: RecordingHudWindow.originXKey)
+    return CGPoint(x: x, y: defaults.double(forKey: RecordingHudWindow.originYKey))
+}
+
 @MainActor
 struct RecordingHudWindowTests {
     private let visibleFrame = CGRect(x: 0, y: 0, width: 1440, height: 900)
-
-    private func makeWindow(
-        visibleFrame: CGRect? = nil,
-        clock: @escaping () -> UInt64 = { 1_700_000_000_000 }
-    ) -> RecordingHudWindow {
-        let client = UDSClient(configuration: .applicationDefault)
-        let model = RecordingHudModel(client: client, now: clock)
-        let frame = visibleFrame ?? self.visibleFrame
-        return RecordingHudWindow(model: model, visibleFrame: { frame })
-    }
 
     @Test("uses the non-activating borderless status-bar panel style")
     func nonActivatingStyle() {
@@ -190,9 +212,11 @@ struct RecordingHudWindowTests {
     )
     func keyDownCancelsDiscardConfirmation(keyCode: UInt16) async throws {
         _ = NSApplication.shared
+        let store = TestDefaults()
+        defer { store.cleanUp() }
         let client = UDSClient(configuration: .applicationDefault)
         let model = RecordingHudModel(client: client, now: { 1_700_000_000_000 })
-        let window = RecordingHudWindow(model: model, visibleFrame: { visibleFrame })
+        let window = RecordingHudWindow(model: model, visibleFrame: { visibleFrame }, defaults: store.defaults)
         defer { window.updateVisibility(isLive: false) }
         await model.handle("discard-recording")
         #expect(model.mode == .discardConfirm)
@@ -218,7 +242,9 @@ struct RecordingHudWindowTests {
     @Test("creates a key-capable non-main panel anchored above the bottom edge")
     func panelPropertiesAndAnchor() {
         _ = NSApplication.shared
-        let window = makeWindow()
+        let store = TestDefaults()
+        defer { store.cleanUp() }
+        let window = makeHudWindow(defaults: store.defaults, visibleFrame: visibleFrame)
         defer { window.updateVisibility(isLive: false) }
 
         #expect(window.canBecomeKey)
@@ -238,7 +264,9 @@ struct RecordingHudWindowTests {
     @Test("orders the panel in while live and out when idle")
     func visibilityFollowsLiveness() {
         _ = NSApplication.shared
-        let window = makeWindow()
+        let store = TestDefaults()
+        defer { store.cleanUp() }
+        let window = makeHudWindow(defaults: store.defaults, visibleFrame: visibleFrame)
         defer { window.updateVisibility(isLive: false) }
 
         window.updateVisibility(isLive: true)
@@ -251,7 +279,9 @@ struct RecordingHudWindowTests {
     @Test("moves the panel by arrow-key nudges and clamped grip drags")
     func nudgeAndDrag() {
         _ = NSApplication.shared
-        let window = makeWindow()
+        let store = TestDefaults()
+        defer { store.cleanUp() }
+        let window = makeHudWindow(defaults: store.defaults, visibleFrame: visibleFrame)
         defer { window.updateVisibility(isLive: false) }
         let start = window.frame
 
@@ -289,5 +319,82 @@ struct RecordingHudWindowTests {
         let appSource = try WindowRepo.text("apps/AntonCU/Sources/AntonCU/App.swift")
         #expect(appSource.contains("RecordingHudWindow(model: presenter.hud"))
         #expect(appSource.contains("presenter.hud.refreshStatus()"))
+    }
+}
+
+@MainActor
+struct RecordingHudOriginPersistenceTests {
+    private let visibleFrame = CGRect(x: 0, y: 0, width: 1440, height: 900)
+    private func withHudWindow(savedOrigin: CGPoint? = nil, _ body: (RecordingHudWindow, UserDefaults) -> Void) {
+        _ = NSApplication.shared
+        let store = TestDefaults()
+        defer { store.cleanUp() }
+        if let savedOrigin {
+            store.defaults.set(Double(savedOrigin.x), forKey: RecordingHudWindow.originXKey)
+            store.defaults.set(Double(savedOrigin.y), forKey: RecordingHudWindow.originYKey)
+        }
+        let window = makeHudWindow(defaults: store.defaults, visibleFrame: visibleFrame)
+        defer { window.updateVisibility(isLive: false) }
+        body(window, store.defaults)
+    }
+
+    @Test("persists the HUD origin when nudged")
+    func nudgePersistsOrigin() {
+        withHudWindow { window, defaults in
+            window.nudge(.right, shift: false)
+            #expect(persistedOrigin(defaults) == window.frame.origin)
+        }
+    }
+
+    @Test("restores the nudged origin in a new window created with the same defaults")
+    func relaunchRestoresPersistedOrigin() {
+        withHudWindow { first, defaults in
+            first.nudge(.left, shift: false)
+            first.nudge(.up, shift: false)
+            let expected = first.frame.origin
+            let second = makeHudWindow(defaults: defaults, visibleFrame: visibleFrame)
+            defer { second.updateVisibility(isLive: false) }
+            #expect(second.frame.origin == expected)
+            #expect(second.frame.size == first.frame.size)
+        }
+    }
+
+    @Test("restores a saved far-off-screen origin clamped to the 8 pt inset")
+    func restoresOffscreenOriginClamped() {
+        withHudWindow(savedOrigin: CGPoint(x: 5000, y: -5000)) { window, _ in
+            #expect(window.frame.maxX == visibleFrame.maxX - 8)
+            #expect(window.frame.minY == visibleFrame.minY + 8)
+            #expect(window.frame.size == CGSize(width: Route.recordingHud.width, height: Route.recordingHud.height))
+        }
+    }
+
+    @Test("persists a shift nudge at 1 pt resolution")
+    func shiftNudgePersistsFineOrigin() {
+        withHudWindow { window, defaults in
+            let start = window.frame.origin
+            window.nudge(.right, shift: true)
+            #expect(window.frame.origin.x == start.x + 1)
+            #expect(window.frame.origin.y == start.y)
+            #expect(persistedOrigin(defaults) == CGPoint(x: start.x + 1, y: start.y))
+        }
+    }
+
+    @Test("persists the dragged grip origin")
+    func dragGripPersistsOrigin() {
+        withHudWindow { window, defaults in
+            window.dragGrip(to: CGSize(width: 40, height: -20))
+            window.endGripDrag()
+            #expect(persistedOrigin(defaults) == window.frame.origin)
+        }
+    }
+
+    @Test("anchors bottom-centre when no origin has been saved")
+    func anchorsWithoutSavedOrigin() {
+        withHudWindow { window, defaults in
+            #expect(window.frame.minY == visibleFrame.minY + 54)
+            #expect(abs(window.frame.midX - visibleFrame.midX) <= 0.5)
+            #expect(defaults.object(forKey: RecordingHudWindow.originXKey) == nil)
+            #expect(defaults.object(forKey: RecordingHudWindow.originYKey) == nil)
+        }
     }
 }

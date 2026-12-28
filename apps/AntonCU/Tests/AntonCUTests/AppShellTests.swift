@@ -97,7 +97,7 @@ struct AppShellTests {
         let catalogKeys = Set(strings?.keys.map { $0 } ?? [])
 
         #expect(deckKeys == catalogKeys)
-        #expect(catalogKeys.count == 312)
+        #expect(catalogKeys.count == 313)
         #expect(object?["sourceLanguage"] as? String == "en")
     }
 

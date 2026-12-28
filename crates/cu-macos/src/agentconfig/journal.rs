@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! The shared backup, atomic-write, read-back, rollback and journal helpers.
 //!

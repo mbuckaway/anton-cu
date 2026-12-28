@@ -1,11 +1,11 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! The single lifecycle hook seam (RT70) and hook composition (RT82).
 //!
 //! The server calls `on_startup` once after it binds and announces the socket,
-//! and `on_shutdown` once during shutdown. The recording pipeline (RE8) fills
-//! this seam and [`ClipboardRestoreHook`] restores pending paste clipboards
-//! (RE12 RT154); the default hook is a no-op. [`LifecycleHooks`] runs its
+//! and `on_shutdown` once during shutdown. The recording pipeline
+//! (`RecordingHook`, RE8) and [`ClipboardRestoreHook`] (RE12 RT154) fill this
+//! seam; the default hook is a no-op. [`LifecycleHooks`] runs its
 //! member hooks in startup order and in reverse order on shutdown, so the
 //! recording recovery runs after bootstrap and its finalise runs before
 //! bootstrap.
@@ -28,7 +28,7 @@ pub trait LifecycleHook {
     }
 }
 
-/// The default no-op hook used until the recording pipeline lands.
+/// The default no-op hook used by the hookless `run` path and tests.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct NoRecordingHook;
 

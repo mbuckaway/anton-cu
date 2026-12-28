@@ -29,3 +29,10 @@ DerivedData/
 
 # Local gate scratch output (Gate L1 key files)
 build/
+
+# Defense-in-depth: never commit signing credentials or environment files
+*.p12
+*.p8
+*.pem
+.env
+.env.*

@@ -1,0 +1,37 @@
+{
+  "kind": "conformance-vector",
+  "name": "invoke-reply",
+  "shape": "invoke-reply",
+  "message": "invoke",
+  "protocol": "ANTON-CU-UDS-1",
+  "version": 1,
+  "result_envelope": true,
+  "derived_from": [
+    "artifacts/kimicu-uds-protocol.json#/messages/RuntimeInvokeResponse",
+    "artifacts/kimicu-uds-protocol.json#/messages/RuntimeAttachment",
+    "fixtures/kimicu-0.7.10/uds/id-type-preservation.json#/reply",
+    "crates/cu-core/src/tools/list_apps.rs",
+    "crates/cu-core/src/uds/response.rs"
+  ],
+  "body": {
+    "id": 42,
+    "ok": true,
+    "request_id": "req-num",
+    "session_id": "0d804ce6-3be2-4e7b-9980-b33124056f11",
+    "value": {
+      "ok": true,
+      "apps": []
+    },
+    "attachments": [
+      {
+        "id": "screenshot",
+        "screenshot_id": "shot-1",
+        "mime_type": "image/png",
+        "byte_length": 3,
+        "data_base64": "AAAA",
+        "sha256": "709e80c88487a2411e1ee4dfb9f22a861492d20c4765150c0c794abd70f8147c"
+      }
+    ],
+    "meta": {}
+  }
+}

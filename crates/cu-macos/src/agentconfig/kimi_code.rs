@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! The Kimi Code adapter over `$KIMI_CODE_HOME/mcp.json` or
 //! `~/.kimi-code/mcp.json`.

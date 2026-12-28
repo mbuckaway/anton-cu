@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! Engine-edge tool handlers and the control-panel pseudo-tool dispatch.
 

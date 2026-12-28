@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: LicenseRef-Proprietary
+# SPDX-License-Identifier: MIT
 #
 # auth-mask-conformance.sh — build and run the RT158 golden-host live
 # masked-auth-dialog conformance runner. With DEVELOPER_ID_APPLICATION_IDENTITY

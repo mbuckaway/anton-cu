@@ -219,7 +219,12 @@ cross-cutting, not a fabricated phase.
 **95%.** Counts (121 tasks / 11 epics / 11 phases), the ten-doc set (R-92), RT117–RT121, and the
 reference gate were verified by the docs-integrity check (since removed 2026-12-21) and the finder
 swarm. Residual risk is confined to the eight recorded UI residuals in
-`docs/ui/UI-GAP-REGISTER.md` §4, none of which this change introduces.
+`docs/ui/UI-GAP-REGISTER.md` §4, none of which this change introduces. Superseded 2026-12-28: the
+recorded UI residuals are dispositioned — `RC-05` Quit control closed by RE12 `RT164`, `RC-06`
+HUD origin persistence closed by `RT165`, `RE6-O4` closed under fallback (a) by `RT166`; `OPEN-1`
+and `PR-16` remain PENDING owner-run spikes `RT162`/`RT161` (the agent session lacks Full Disk
+Access; procedures in `docs/runbooks/safari-automation.md`); see the 2026-12-28 closeout round
+below.
 
 ## Round — epic-prompt gap closure (2026-12-13)
 
@@ -738,7 +743,13 @@ merges.
 
 **Verification.** All three §7 gates exit 0 on the branch head: `node scripts/gen-ui-registry.mjs --check` → `UI registry OK: 9 screens, 120 controls — docs/ui-control-registry.json and docs/ui/UI-INVENTORY.md match mockups/src/screens/control-spec.json` and `UI copy keys OK`; `(cd mockups && npm run typecheck && npm run build)` exit 0; `node scripts/measure-mockups.mjs --check` → `OK (22 route/theme measurements match)`. `bash scripts/fixtures-verify.sh` → `OK (57 fixtures)`. Registry unchanged (`git log -1 docs/ui-control-registry.json` = `2365467`, 2026-12-14); 120 control ids intact. The manual review walk (four tables + 22 blocks; files inspected, command/diff and result) is recorded in the RE11 PR body. No workflow, job, required context or docs check was added; `scripts/check-docs.sh` remains absent. The 1.0 version bump and the `v1.0.0` tag remain a separate post-RE11 step (`docs/CI-AND-RELEASE.md` §4.4, §5.1); root `Cargo.toml` is still `0.1.0`.
 
-**Closing note (2026-12-26):** PR #35 squash-merged to `main` (squash SHA not recorded here); branch `topic/re11-ui-contract-conformance` deleted; **RE11 — UI contract conformance is DONE** (marked DONE inside PR #35). The epic register is exhausted (all RE1..RE11 DONE); the separate 1.0 version-bump PR and the `v1.0.0` tag are the next step.
+**Closing note (2026-12-26):** PR #35 squash-merged to `main` (squash `240b4ab`, 2026-12-26;
+PR-head run `52054322360` `Gate success` green; branch `topic/re11-ui-contract-conformance` deleted);
+**RE11 — UI contract conformance is DONE** (marked DONE inside PR #35). The epic register is exhausted
+(all RE1..RE11 DONE); the separate 1.0 version-bump PR and the `v1.0.0` tag are the next step.
+The post-merge `main` run `52055812800` on `240b4ab` was red on the ShellKit `FakeRuntimeServer`
+fd-reuse race, fixed by RE12 `RT149` (PR #36, squash `86cb91e`, 2026-12-27; green `main` run
+`52124309141`).
 
 ## Round — 2026-12-27 RE12 live conformance proofs (topic/re12-tcc-lane)
 
@@ -814,6 +825,66 @@ the earlier main-push run `52226139521` exited with `error: Exited with unexpect
 next main run (`52227710399`, head `edfed53`) is green. Not reproduced in 60 consecutive local
 ShellKit full-suite runs after the merge; recorded as an observation, no fix claimed.
 
-**Closeout.** `RT163` (runner registration + first green lane run) is DONE in `PR #41`
-(branch `topic/re12-rt163-closeout`). Remaining RE12 tasks `RT160`–`RT171` are PENDING; RE13 —
+**Closeout.** `RT163` (runner registration + first green lane run) is DONE in `PR #41` (squash
+`6ae4d01`, 2026-12-28; branch `topic/re12-rt163-closeout`; green `main` run `52232432635` on
+`6ae4d01`). Remaining RE12 tasks `RT160`–`RT171` are PENDING; RE13 —
 0.9.0 → 1.0.0 releases (`RT172`–`RT176`) is PENDING.
+
+## Round — 2026-12-28 RE12 closeout (RT160, RT164–RT171; topic/re12-rt160-rt171-closeout)
+
+**PR chain and run record.** On branch `topic/re12-rt160-rt171-closeout` (`PR #42`),
+`RT160` and `RT164`–`RT171` land. Merged chain: PR #36 (squash `86cb91e`; `RT149`), PR #37
+(squash `90be0fc`; `RT148` plan registration, RD-41 CI trim, `RT150`–`RT154`), PR #38 (squash
+`9c2bc79`; `RT156`–`RT159`), PR #39 (squash `edfed53`; `RT155` `tcc-integration` lane), PR #40
+(squash `142493e`; `DashboardRestartTests` deflake), PR #41 (squash `6ae4d01`; `RT163`). Green
+`main` runs: `52124309141` (`86cb91e`), `52168596690` (`90be0fc`), lane runs `52227710399`
+(`edfed53`) and `52232432635` (`6ae4d01`); the failed post-RE11 `main` run `52055812800` on
+`240b4ab` is superseded by the green runs.
+
+- **RT160 — golden-host RT06 closed by disposition (2026-12-28).** Read-only recon on the adopted
+  golden host records macOS 27.4 (build 26D5036l) arm64 and the main display at native 3440x1440
+  (`UI Looks like: 3440 x 1440 @ 60.00Hz`, 1:1, not scale-locked); synthetic-app provisioning is
+  dispositioned to per-run targets (`scripts/ax-target.m` built into `AXTarget.app` per
+  `scripts/ax-conformance.sh` run, plus per-run temporary signed `ca.buckaway.anton-cu.harness`
+  bundles); the TCC grant matrix is observed indirectly via public trust probes, not read; the
+  live proofs are exercised by the green `tcc-integration` lane. Evidence:
+  `docs/spikes/15-golden-host.md` §RT160 resolution / closeout; `docs/spikes/00-README.md` row 15
+  updated; no user data captured.
+- **RT164 — Quit control (RC-05).** 121 controls (01 dashboard 27; `CopyKeys` 313); control `quit`,
+  a11y `anton-cu.panel-dashboard.quit`, role button, action `host:quit`, copyKey `panel.quit`,
+  VoiceOver label `Quit Anton-CU`.
+- **RT165 — HUD origin persisted (RC-06).** Origin persisted in `UserDefaults` keys
+  `recordingHud.origin.x` / `recordingHud.origin.y`, restored clamped to the visible frame.
+- **RT166 — RE6-O4 closed under fallback (a).** Browser route always renders `not-installed`, reads
+  no file and never polls; the `preview frame shape` mislabels are corrected (including
+  `RE11-ui-contract-conformance.md`).
+- **RT167 — MIT licence.** Added `LICENSE` (MIT, © 2026 Mark Buckaway); `Cargo.toml`
+  `license = "MIT"`; source SPDX headers converted to `MIT` (400 files).
+- **RT168 — Homebrew docs fixed.** Documented the explicit-URL tap form only; the three-part
+  shorthand needs a `homebrew-anton-cu` repository that does not exist.
+- **RT169 — docs truth sweep.** Dated supersession corrections across `PARITY.md`, the
+  runbooks, `PROJECTPLAN.md`, `STATUS.md`, `TODO.md`, the epic-sheet index, this file and the spike
+  index; the stale "Tests and coverage still running" text is resolved (run `51648846780` completed
+  `success`); the failed `52055812800` and green `52124309141`, `52168596690`, `52227710399`,
+  `52232432635` runs, the RE11 squash `240b4ab` and PR #35 run `52054322360` are recorded; the code
+  comments in `lifecycle.rs` and `dispatch.rs` are corrected comment-only (the `dispatch.rs`
+  `Anton-CU RE1` refusal text is a wire string literal, not a comment, and is left unchanged;
+  `admin.rs:1651` was already corrected by `RT150`).
+- **RT170 — conformance vectors.** Added `fixtures/conformance/` (eight JSON vectors plus
+  `README.md`) and the functional test `conformance::conformance_vectors_round_trip`
+  (`crates/cu-core/tests/functional/conformance.rs`; `cu-core` functional count 24), cited from
+  `docs/runbooks/protocol-compatibility.md`; `TODO.md` items 241/242 closed.
+- **RT171 — repo hygiene.** Added the `.gitignore` defense-in-depth patterns (`*.p12`, `*.p8`,
+  `*.pem`, `.env`, `.env.*`); stale remote-tracking refs pruned.
+- **Still pending owner-run.** `RT161` (`PR-16` Full Disk Access spike) and `RT162` (`OPEN-1` Safari
+  Developer-features spike) remain PENDING: the agent session lacks Full Disk Access (`ls
+  ~/Library/WebDriver` and the Safari container prefs return Operation not permitted); the
+  procedures are in `docs/runbooks/safari-automation.md` and the rows stay open in
+  `docs/ui/UI-GAP-REGISTER.md` §4.
+
+**Verification on the closeout branch.** Rust: 4,914 tests default / 4,961 feature-on
+(`--features cu-service/debug-tap`); coverage 92.12% lines / 90.70% branches; Swift: 34 app tests /
+256 ShellKit tests; 58 manifest fixtures verify (`scripts/fixtures-verify.sh`) plus 8
+`fixtures/conformance/` vectors; `cu-core` functional count 24; 121 UI controls (`CopyKeys` 313);
+`cargo fmt --check` and `cargo check -p cu-core -p cu-service --locked` pass after the
+comment-only edits. `RE13 — 0.9.0 → 1.0.0 releases` (`RT172`–`RT176`) remains PENDING.

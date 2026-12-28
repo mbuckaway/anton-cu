@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! Unit tests for agent detection, ownership resolution, the four adapters
 //! and the journal/rollback/conflict contract (RT107-RT112, RT114).

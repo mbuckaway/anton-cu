@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! Unit tests for the `perform_secondary_action` match, guards, recovery
 //! seam and menu verification (RE4 RT42).

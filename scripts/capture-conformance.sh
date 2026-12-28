@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: LicenseRef-Proprietary
+# SPDX-License-Identifier: MIT
 #
 # capture-conformance.sh — build and run the RE3 golden-host capture
 # conformance runner. With DEVELOPER_ID_APPLICATION_IDENTITY set (name only,

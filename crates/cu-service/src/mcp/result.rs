@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! JSON-RPC response encoding and the tool-versus-transport result mapping.
 //!

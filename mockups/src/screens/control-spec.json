@@ -404,6 +404,19 @@
           "enabledWhen": "update-not-applying",
           "action": "update.check",
           "copyKey": "panel.check-updates"
+        },
+        {
+          "testid": "quit",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "host:quit",
+          "copyKey": "panel.quit"
         }
       ]
     },

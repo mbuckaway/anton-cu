@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: LicenseRef-Proprietary
+# SPDX-License-Identifier: MIT
 #
 # input-conformance.sh — build and run the RE4 golden-host input conformance
 # harness. With DEVELOPER_ID_APPLICATION_IDENTITY set (name only, never a

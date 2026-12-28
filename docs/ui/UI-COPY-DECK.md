@@ -21,9 +21,10 @@ Authority order is the one in [`README.md`](README.md): `ARCHITECTURE.md`, `DESI
 the mockups. Where a mockup and the contract disagree, the contract wins and the row says so. Where
 neither shows a string, the row is marked **design copy** — a decision, not recovered evidence.
 
-This deck does not create controls. There are **120 registered controls** and **120 control copy
-keys**; every other key below is chrome, section, state, error or accessibility-label copy attached
-to a control that already exists.
+This deck does not create controls. There are **121 registered controls** and **121 control copy
+keys** (120 at the 1.0 lock; RE12 `RT164` adds `panel-dashboard.quit` with `panel.quit`, 2026-12-28);
+every other key below is chrome, section, state, error or accessibility-label copy attached to a
+control that already exists.
 
 ## 1. How to read a row
 
@@ -65,7 +66,7 @@ that is document prose, not UI copy, and this deck does not retro-fit it.
 
 ## 3. Control copy — one row per `copyKey`
 
-120 rows, in spec order. The value matches the mockup where the mockup renders one; where the
+121 rows, in spec order. The value matches the mockup where the mockup renders one; where the
 control renders nothing on its own, the value is the label or accessibility name the mockup supplies
 (the switch `label`, `aria-label` or `title`). The eight per-agent buttons share one visible label,
 `Copy setup`, and are told apart by the agent row they sit in, so the label is fixed copy here rather
@@ -99,6 +100,7 @@ than a runtime join.
 | `panel.grant-permissions` | Grant permissions | `grant-permissions` · primary button | — |
 | `panel.open-settings` | Settings | `open-settings` · gear button `aria-label` and tooltip | — |
 | `panel.check-updates` | Check for updates | `check-updates` · footer button | — |
+| `panel.quit` | Quit Anton-CU | `quit` · footer button and VoiceOver label | — |
 | `computer-apps.title` | Computer apps | `computer-apps` · panel heading and accessibility label | — |
 | `computer-apps.desktop-access` | Desktop access | `toggle-desktop-access` · row title and switch label | — |
 | `computer-apps.permission-accessibility` | Accessibility | `permission-accessibility` · row title; grant state is a badge from §4.5 | — |
@@ -637,7 +639,7 @@ Product names are never localised and never replaced with a different product na
    the spec, then this deck.
 4. Adding copy is additive. Changing a rendered English value is a copy change, not a contract
    change; changing a key, a control id or a state name is a contract break and needs a version note
-   (contract §7). Gate L1 (`docs/ui/UI-LOCALISATION.md` §8) extracts every key table in this deck (keys contain a dot) plus the §6 `error.*` keys (312 keys at this revision).
+   (contract §7). Gate L1 (`docs/ui/UI-LOCALISATION.md` §8) extracts every key table in this deck (keys contain a dot) plus the §6 `error.*` keys (313 keys at this revision).
 
 **Change process.** Change the spec first if the control list changes, then this deck, then regenerate
 the registry. Where a mockup string asserts a capability the app does not have — the browser-bridge

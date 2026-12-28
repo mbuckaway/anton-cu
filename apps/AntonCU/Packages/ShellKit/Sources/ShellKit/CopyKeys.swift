@@ -10,7 +10,8 @@ public enum CopyKeys {
     panel.check-safari-automation panel.agent-claude panel.toggle-claude panel.agent-codex panel.toggle-codex
     panel.agent-gemini panel.toggle-gemini panel.agent-kimi panel.toggle-kimi panel.open-agent-connections
     panel.restart-safari-dialog panel.dismiss-restart-safari panel.check-safari-restart panel.open-safari
-    panel.grant-permissions panel.open-settings panel.check-updates computer-apps.title computer-apps.desktop-access
+    panel.grant-permissions panel.open-settings panel.check-updates panel.quit computer-apps.title
+    computer-apps.desktop-access
     computer-apps.permission-accessibility computer-apps.open-accessibility
     computer-apps.permission-screen-recording computer-apps.open-screen-recording
     computer-apps.permission-input-monitoring computer-apps.permission-full-disk-access

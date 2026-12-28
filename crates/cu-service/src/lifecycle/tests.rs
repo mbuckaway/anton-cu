@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! Unit tests for the lifecycle hook seam and composition (RT70, RT82, RE12 RT154).
 

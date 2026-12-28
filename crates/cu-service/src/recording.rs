@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Proprietary
+// SPDX-License-Identifier: MIT
 
 //! The recording coordinator: service-side consent, one live session, the
 //! per-session lock, the session lifecycle and the time limit (RE8 RT75, RT82,
