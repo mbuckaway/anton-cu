@@ -93,17 +93,22 @@ import Testing
             "status.get": [.ok(Self.statusJSON)],
             "mcp.safari.get": [.ok(#"{"ok":true,"enabled":true}"#)],
         ]
-        configuration.adminDelayMicroseconds = 400_000
         let server = try FakeRuntimeServer(environment: environment, configuration: configuration)
+        let adminReplyGate = DispatchSemaphore(value: 0)
+        server.adminReplyGate = adminReplyGate
         server.start()
         defer { server.stop() }
-        let model = DashboardModel(client: environment.client(receiveTimeout: 2))
+        defer { adminReplyGate.signal() }
+        let model = DashboardModel(client: environment.client(receiveTimeout: 30))
         let task = Task { await model.panelDidOpen() }
-        for _ in 0 ..< 100 where server.adminRequestCount(op: "status.get") == 0 {
+        for _ in 0 ..< 1000 where server.adminRequestCount(op: "status.get") == 0 {
             try await Task.sleep(for: .milliseconds(5))
         }
+        // The gate holds the status.get reply until the panel is hidden, so the hide does not
+        // depend on how long the test task waits to be scheduled.
         #expect(server.adminRequestCount(op: "status.get") == 1)
         model.panelDidHide()
+        adminReplyGate.signal()
         await task.value
         #expect(server.adminRequestCount(op: "mcp.safari.get") == 0)
         #expect(model.safariMCPEnabled == false)
