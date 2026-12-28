@@ -103,6 +103,7 @@ final class FakeRuntimeServer: @unchecked Sendable {
     private var storedMessages: [[String: Any]] = []
     private var adminCursors: [String: Int] = [:]
     private var serveGateStorage: DispatchSemaphore?
+    private var adminReplyGateStorage: DispatchSemaphore?
     private var isStopped = false
 
     /// Test-only gate: when set, `serve()` waits on it before entering `accept()`.
@@ -115,6 +116,20 @@ final class FakeRuntimeServer: @unchecked Sendable {
         set {
             gateLock.lock()
             serveGateStorage = newValue
+            gateLock.unlock()
+        }
+    }
+
+    /// Test-only gate: when set, every admin reply waits on it after the request is recorded.
+    var adminReplyGate: DispatchSemaphore? {
+        get {
+            gateLock.lock()
+            defer { gateLock.unlock() }
+            return adminReplyGateStorage
+        }
+        set {
+            gateLock.lock()
+            adminReplyGateStorage = newValue
             gateLock.unlock()
         }
     }
@@ -273,6 +288,7 @@ final class FakeRuntimeServer: @unchecked Sendable {
     }
 
     private func adminResponse(for message: [String: Any]) -> ServerResponse {
+        adminReplyGate?.wait()
         if configuration.adminDelayMicroseconds > 0 {
             usleep(configuration.adminDelayMicroseconds)
         }
