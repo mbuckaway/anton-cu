@@ -129,7 +129,14 @@ ls: /Users/mark/Library/Application Support/com.apple.TCC/TCC.db: No such file o
   structural goldens above do not need a TCC grant. Real-AX/TCC conformance remains the
   `tcc-integration` lane, which is not in `.github/workflows/ci.yml` and not a merge gate while no
   `anton-tcc-arm64` runner is registered (`OPEN-7` in `docs/CI-AND-RELEASE.md`); it is
-  release-blocking, not a default-gate failure.
+  release-blocking, not a default-gate failure. *(Superseded 2026-12-28 by `RT163`: the
+  `tcc-integration` lane is in `.github/workflows/ci.yml` since PR #39 (squash `edfed53`), the
+  `anton-tcc-arm64` runner is registered and online as `markmacmini-2` since 2026-12-27 (labels
+  `self-hosted, macOS, ARM64, anton-tcc-arm64`, runner v2.339.1 at `~/actions-runner`, LaunchAgent
+  `actions.runner.mbuckaway.anton-cu.markmacmini-2`), and the first green lane run on `main` is
+  `52227710399` (head `edfed53`, 2026-12-28; T0–T7 and all required jobs success), with pre-merge
+  `workflow_dispatch` validation run `52222684623` (head `c9bb2b9`); the lane stays non-gate and
+  release-blocking, and `OPEN-7` is closed.)*
 - RD-21/RD-22 are unaffected: the host is macOS 27.4 (≥ 27.3), so the guide's System and App
   Protection Override + per-app **Choose App** path still applies; Bypass System Protections
   remains a recorded test-host fact only and is never a product path.
@@ -141,8 +148,18 @@ ls: /Users/mark/Library/Application Support/com.apple.TCC/TCC.db: No such file o
   new fixture was added, so there are no manifest entries to append.
 - **Unrecovered:** the live TCC grant matrix (system `TCC.db` is root-owned; no read attempted)
   and any real-AX conformance run (out of scope for the grant-free default gate; `OPEN-7`).
-  Nothing was guessed.
+  Nothing was guessed. *(Superseded 2026-12-28 by `RT163`: `OPEN-7` and `O-13` are closed; the
+  `tcc-integration` lane landed in `.github/workflows/ci.yml` via PR #39 (squash `edfed53`), and
+  real-AX conformance runs as its step T5, green in the first green lane run on `main`
+  `52227710399` (head `edfed53`, 2026-12-28), with pre-merge `workflow_dispatch` validation run
+  `52222684623` (head `c9bb2b9`).)*
 - RD-27 is registered in `docs/ARCHITECTURE.md` §1.1 by RT143 citing this record; this spike does
   not edit `docs/ARCHITECTURE.md`.
 - **Closing note (2026-12-24):** the fixture count at final RE10 is 57; the 49 fixtures verified at
   run time above was the pre-RE10 manifest (RE10 added the `tools`/`result`/`input` fixtures).
+- **Closing note (2026-12-28):** `RT163` closed `O-13` and `OPEN-7`: the `tcc-integration` lane is in
+  `.github/workflows/ci.yml` since PR #39 (squash `edfed53`), the `markmacmini-2` runner is
+  registered and online since 2026-12-27, and the first green lane run on `main` is `52227710399`
+  (head `edfed53`, 2026-12-28; T0–T7 and all required jobs success), with pre-merge
+  `workflow_dispatch` validation run `52222684623` (head `c9bb2b9`). The drift record above is
+  unchanged.

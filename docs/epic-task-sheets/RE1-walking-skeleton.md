@@ -481,7 +481,11 @@ build/test/format/lint → UI registry drift) and an `if: always()`
 `Gate success` aggregator. Jobs and names exactly as `CI-AND-RELEASE.md` §3.1: `lint`, `test`,
 `core-linux`, `swift`, `ui-registry`, `gate`; `core-linux` is optional/informational
 (`continue-on-error`, not in `gate`'s `needs:`, so its failure does not block) and `tcc-integration` is
-**not** added in RE1 (its filter is fixed at RE4, `CI-AND-RELEASE.md` §2.1 `O-13`). Add
+**not** added in RE1 (its filter is fixed at RE4, `CI-AND-RELEASE.md` §2.1 `O-13`). **Superseded
+(RT163, 2026-12-28):** the `tcc-integration` lane landed in `.github/workflows/ci.yml` via PR #39
+(squash `edfed53`) on the self-hosted runner `markmacmini-2` (registered and online since 2026-12-27;
+labels `self-hosted, macOS, ARM64, anton-tcc-arm64`); first green `main` run CI `52227710399` (head
+`edfed53`); `O-13` and `OPEN-7` are closed. The lane is non-PR and never a required context. Add
 `.config/nextest.toml` with the profile names `PARITY.md` rows cite (`unit`, `functional`,
 `integration`) as local filters, and a default profile with no filter (`CI-AND-RELEASE.md` §4.2). Do
 not add `scripts/fixtures-verify.sh` to CI: there is no automated docs gate (removed 2026-12-21) and
@@ -870,6 +874,10 @@ and its failure does not block.
 
 - `tcc-integration` — the TCC-dependent half of the integration tier lands with the RE4 suite; its
   filter is fixed at `RT37`–`RT47` (`CI-AND-RELEASE.md` §2.1 `O-13`). It is never a required context.
+  **Superseded (RT163, 2026-12-28):** `tcc-integration` landed in `.github/workflows/ci.yml` via PR
+  #39 (squash `edfed53`) on the self-hosted runner `markmacmini-2` (registered and online since
+  2026-12-27); first green `main` run CI `52227710399` (head `edfed53`); `O-13` and `OPEN-7` are
+  closed. It is still never a required context.
 - App assembly/signing runs only in release.yml build-sign (RE9); the merge gate does not call
   release-macos.sh (`RT87` creates the script in RE9). A stub script in RE1 would be a "green with
   nothing run" step and is banned (`CI-AND-RELEASE.md` §1 invariant 6).

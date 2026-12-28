@@ -65,7 +65,7 @@ source does, and the editor-write ladder, context-menu recovery and burst contex
 | `cu-macos` | `crates/cu-macos/src/ctxmenu.rs` | annotated-session listen-only tap |
 | `cu-service` | `crates/cu-service/src/handlers/` | registration of the ten input handlers on the RT14 dispatcher entry |
 | Fixtures | `fixtures/kimicu-0.7.10/input/*.json`, `fixtures/kimicu-0.7.10/result/okresult-fieldset.json` | 9 epic-owned fixture files: 3 static authored (`result/okresult-fieldset.json`, `input/burst-tag3.json`, `input/burst-clock.json`) + 6 runtime captured 2026-12-18 (`input/{click-delivery,key-batch-timing,set-value-electron,paste-delivery,drag-synthetic,activate-window-effect}.json`; U-31 `input/set-value-electron.json` captured against Tabby — Electron 43.7.0, Settings → Config file `AXTextArea` index 94, value `"anton-conformance"`, reply `ok:true`, `verified:true`, `used_backend:"background_menu_paste"`, `foreground_changed:false`), 44 total in the manifest (including the remediation `input/paste-refusals.json` consumed by `in13`); the six runtime gate tests landed 2026-12-18: `in04`/`in07`/`in14`/`in19` read `match` (production macOS seams are `Unavailable` for `in10`/`in16`, which remain residual `unverified`; fixtures and gate tests present); see §3/§11 |
-| CI | `docs/CI-AND-RELEASE.md` §2.1/§3.1/§11 | the fixed `tcc-integration` selector `-E 'test(/in(01|0[4-9]|1[0-7]|19|21)_/)'` = 17 grant-dependent rows, all 17 present; **no `ci.yml` edit / no job** (still not a job in `ci.yml` today — O-13) |
+| CI | `docs/CI-AND-RELEASE.md` §2.1/§3.1/§11 | the fixed `tcc-integration` selector `-E 'test(/in(01|0[4-9]|1[0-7]|19|21)_/)'` = 17 grant-dependent rows, all 17 present; **no `ci.yml` edit / no job** (still not a job in `ci.yml` today — O-13; superseded RT163 2026-12-28: the `tcc-integration` lane landed in `ci.yml` via PR #39, squash `edfed53`, on self-hosted runner `markmacmini-2`; first green `main` run CI `52227710399`, head `edfed53`; `O-13` closed) |
 | Parity | `docs/PARITY.md` §7 Input semantics + §4 `res01`/`res02`/`res06` | the 23 `in::` rows this epic owns (all 23 present) plus the 3 `res::` tests; §7 reads 21 match + 1 fixed + 0 mismatch + 2 unverified (`in10`/`in16` residual `unverified` with fixtures and gate tests present; production macOS seams `Unavailable`), `res01` flipped to `match`, `res02` target corrected, `res06` test landed |
 
 **Requirement coverage (from `docs/PROJECTPLAN.md` §5.7).** Every active requirement this epic
@@ -220,7 +220,10 @@ An `inNN` selector is the matrix 7 gate test (`-P integration|functional|unit: i
   `tcc-integration` selector `-E 'test(/in(01|0[4-9]|1[0-7]|19|21)_/)'` (17 grant-dependent rows;
   `in18` excluded — RT08's availability-gate test at `crates/cu-core/tests/integration/in.rs:67`;
   RT97/RE10 is only the tap body) in `docs/CI-AND-RELEASE.md` §2.1/§3.1/§11; the lane is not a job
-  in `ci.yml` today (O-13).
+  in `ci.yml` today (O-13). **Superseded (RT163, 2026-12-28):** the `tcc-integration` lane landed in
+  `.github/workflows/ci.yml` via PR #39 (squash `edfed53`) on the self-hosted runner
+  `markmacmini-2` (registered and online since 2026-12-27); first green `main` run CI `52227710399`
+  (head `edfed53`); `O-13` and `OPEN-7` are closed.
 - **Dev-steps.**
   1. **Red.** Record the `ENTRY: RE4` proof first: post one harmless event to a synthetic app's pid,
      observe it, then record the refused no-grant case; commit the transcript beside the spike. Write
@@ -243,6 +246,9 @@ An `inNN` selector is the matrix 7 gate test (`-P integration|functional|unit: i
 - **RFR-trace.** `RFR-9` (`docs/PARITY.md` §RFR register; matrix 7, row `in01`).
 - **Agent.** `tdd-rust-writer` (`.rs`); the matching `docs/CI-AND-RELEASE.md` §2.1/§3.1/§11
   selector record is a status-only doc edit by the epic owner; no `ci.yml` edit and no job.
+  Superseded RT163 2026-12-28: the `tcc-integration` lane landed in `.github/workflows/ci.yml` via
+  PR #39, squash `edfed53`, on the self-hosted runner `markmacmini-2`; first green `main` run CI
+  `52227710399` (head `edfed53`); `O-13`/`OPEN-7` closed.
 
 ### RT35A — `OkResult` result type [PORT]
 
@@ -729,7 +735,11 @@ promotion, step 5). A `match` written ahead of a green gate test is a false gree
 
 No new workflow, no new job and no new required context. The required check stays exactly
 `Gate success` (`.github/workflows/ci.yml`, job `gate`). **There is no `.github/workflows/ci.yml`
-edit in RE4** — the `tcc-integration` lane is not a job in `ci.yml` today (O-13).
+edit in RE4** — the `tcc-integration` lane is not a job in `ci.yml` today (O-13). **Superseded
+(RT163, 2026-12-28):** the `tcc-integration` lane landed in `.github/workflows/ci.yml` via PR #39
+(squash `edfed53`) on the self-hosted runner `markmacmini-2` (registered and online since
+2026-12-27); first green `main` run CI `52227710399` (head `edfed53`); `O-13` and `OPEN-7` are
+closed.
 
 The selector is fixed by RE4 and recorded in `docs/CI-AND-RELEASE.md` §2.1/§3.1/§11: the
 `tcc-integration` lane on `anton-tcc-arm64` selects the 17 grant-dependent input rows (`in01`,
@@ -761,7 +771,10 @@ RT47A's). Six of RE4's rows are default-run only — `in02`, `in03`, `in20`, `in
 `in24` — and never enter the TCC lane.
 
 Record the selector in `docs/CI-AND-RELEASE.md` §2.1/§3.1/§11 (no `.github/workflows/ci.yml` edit
-and no job; the lane is not a job in `ci.yml` today — O-13). Do not add a `paths:` filter, a
+and no job; the lane is not a job in `ci.yml` today — O-13; superseded RT163 2026-12-28: the
+`tcc-integration` lane landed in `.github/workflows/ci.yml` via PR #39, squash `edfed53`, on the
+self-hosted runner `markmacmini-2`, first green `main` run CI `52227710399`, head `edfed53`;
+`O-13`/`OPEN-7` closed). Do not add a `paths:` filter, a
 `continue-on-error`, a step-level `if:` or a second required context. The default test profile
 gains no filter; every present `in::` test runs in the default gate, so `Gate success` proves them
 on every PR. The `tcc-integration` run on the tagged commit remains release-blocking but is never a
@@ -932,7 +945,10 @@ non-zero-test-but-vacuous suite.
 
 The `docs/CI-AND-RELEASE.md` §2.1/§3.1/§11 selector record is a status-only doc edit owned by the
 epic owner (no `docs-writer` is dispatched by RE4); there is **no `config-writer` and no
-`.github/workflows/ci.yml` edit** (O-13 — the lane is not a job in `ci.yml` today).
+`.github/workflows/ci.yml` edit** (O-13 — the lane is not a job in `ci.yml` today; superseded RT163
+2026-12-28: the `tcc-integration` lane landed in `.github/workflows/ci.yml` via PR #39, squash
+`edfed53`, on the self-hosted runner `markmacmini-2`; first green `main` run CI `52227710399`, head
+`edfed53`; `O-13`/`OPEN-7` closed).
 
 **Sequential-writer rule.** One writer at a time within a compile unit — crate, module, project — and
 parallel only across disjoint units. `cu-core`, `cu-macos` and `cu-service` are separate compile
@@ -966,7 +982,10 @@ step 5).
   macOS seams return `PlatformError::Unavailable`; fixtures and gate tests present). A `BLOCKING:`
   open means the epic is not DONE; no `BLOCKING:` remains open in RE4.
 - **Green check.** `Gate success` on the PR head and branch up to date with `main`; the
-  `tcc-integration` lane remains planned/not a job in `ci.yml` today (O-13). Every heavy job runs;
+  `tcc-integration` lane remains planned/not a job in `ci.yml` today (O-13; superseded RT163
+  2026-12-28: the lane landed in `.github/workflows/ci.yml` via PR #39, squash `edfed53`, on the
+  self-hosted runner `markmacmini-2`; first green `main` run CI `52227710399`, head `edfed53`;
+  `O-13`/`OPEN-7` closed). Every heavy job runs;
   a skipped job is red.
 - **Merge.** Squash-merge, delete the branch, never tag. A version bump is its own PR, never part of
   this one.
@@ -1028,7 +1047,10 @@ The Phase 4 Exit restated as checkable conditions:
 8. The `tcc-integration` selector definition is 17 grant-dependent rows (`in01`, `in04`–`in17`,
    `in19`, `in21`; `in18` excluded — RT08's availability-gate test), recorded in
    `docs/CI-AND-RELEASE.md` §2.1/§3.1/§11; no `ci.yml` edit and no job (the lane is still not a
-   job in `ci.yml` today — O-13). All 17 of those rows are present on this branch (17/17).
+   job in `ci.yml` today — O-13; superseded RT163 2026-12-28: the lane landed in
+   `.github/workflows/ci.yml` via PR #39, squash `edfed53`, on the self-hosted runner
+   `markmacmini-2`, first green `main` run CI `52227710399`, head `edfed53`; `O-13`/`OPEN-7` closed).
+   All 17 of those rows are present on this branch (17/17).
 9. Every task has its gate test, trace pointer and writer (all six runtime-fixture-gated gate
    tests landed 2026-12-18: `in04`/`in07`/`in14`/`in19` read `match`, `in10`/`in16` remain residual
    `unverified`; all 6 runtime fixtures were captured 2026-12-18, U-31's `set-value-electron`

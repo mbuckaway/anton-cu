@@ -120,7 +120,11 @@ signed test harness identity:
     remains planned/not present (`O-13`); this is a recorded golden-host run, not a CI-lane pass.
     (Superseded 2026-12-27 by the `RT158` live masked-auth-dialog record below: the live proof
     passed on the golden host with `{"auth_dialog_masked": true}`; `shot06_auth_dialog_masking`
-    remains the TCC-free seam proof.)
+    remains the TCC-free seam proof. Superseded 2026-12-28 by `RT163`: the `tcc-integration` job
+    is in `.github/workflows/ci.yml` since PR #39 (squash `edfed53`) and the first green lane run
+    on `main` is `52227710399` (head `edfed53`, 2026-12-28; T2 capture-conformance, T6
+    auth-mask), with pre-merge `workflow_dispatch` validation run `52222684623` (head `c9bb2b9`);
+    this 2026-12-17 record remains a preserved golden-host run.)
 - **Reusable procedure (kept for re-runs).**
   1. Build and launch the std-only runner on the golden host with the signed harness identity
      (name only, never a secret):
@@ -221,7 +225,13 @@ signed test harness identity:
   ```
   No TCC prompt, `TCC.db` edit or `sudo` was used; the authorization dialog appeared and was
   dismissed by terminating the trigger `osascript` child. The result is a host-run record, not a
-  CI run id: the `tcc-integration` lane job is still pending (`RT155`/`RT163`).
+  CI run id: the `tcc-integration` lane job is still pending (`RT155`/`RT163`). *(Superseded
+  2026-12-28 by `RT163`: the `tcc-integration` job is in `.github/workflows/ci.yml` since PR #39
+  (squash `edfed53`) and the first green lane run on `main` is `52227710399` (head `edfed53`,
+  2026-12-28; T0–T7 and all required jobs success, including T2 capture-conformance and T4
+  tcc-reidentity, T5 ax-conformance, T6 auth-mask, T7 signed-peer), with pre-merge
+  `workflow_dispatch` validation run `52222684623` (head `c9bb2b9`); the 2026-12-27 host-run
+  record above is preserved.)*
 - **Honest scope.** The dialog was triggered with `osascript` from the signed harness; the
   SecurityAgent window frame covered the whole captured window, so the masked region is the whole
   dialog-only capture. The `osascript` authorization dialog is owned by `com.apple.SecurityAgent`;

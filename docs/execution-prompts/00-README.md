@@ -51,3 +51,13 @@ unlocked). The rows' `Depends on` mirror `docs/PROJECTPLAN.md` §2.2; the earlie
 prompts and their DONE statuses are untouched. The dated completion-plan register is in
 `docs/PROJECTPLAN.md` §7.4 (2026-12-27) and the paired board is
 `docs/epic-task-sheets/00-README.md`.
+
+Dated supersession note (2026-12-28): `RE12` `RT163` closeout — runner `markmacmini-2` is registered
+and online since 2026-12-27 (`anton-tcc-arm64` label); the `tcc-integration` job landed in
+`.github/workflows/ci.yml` via PR #39 (squash `edfed53`); the first green lane run on `main` is CI
+run `52227710399` (push, head `edfed53`, 2026-12-28, TCC integration success), with pre-merge
+`workflow_dispatch` validation run `52222684623` (head `c9bb2b9`) green including the lane. `O-13`
+and `OPEN-7` are RESOLVED/CLOSED; `RT155`–`RT159` and `RT163` are DONE (PR #38 squash `9c2bc79`,
+PR #39 squash `edfed53`; PR #40 squash `142493e` deflaked `DashboardRestartTests`), the remaining
+`RT160`–`RT171` are PENDING, and `RE13` remains PENDING. The 2026-12-27 note and the earlier pending
+wording are the historical record.

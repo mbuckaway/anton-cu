@@ -253,6 +253,14 @@ release-macos.sh, so no entry condition depends on `RT87`. `scripts/release-maco
 (commit `3ca70a0`); `RT87`/RE9 extends it rather than creating it. If `RT03`'s fixtures are absent or a
 sub-probe failed, stop with `BLOCKING: B-8 ...` before `RT79`. Do not add a stub release script.
 
+**Supersession note (2026-12-28):** the `tcc-integration` lane is no longer planned: the job landed
+in `.github/workflows/ci.yml` via PR #39 (squash `edfed53`), the runner `markmacmini-2` is registered
+and online since 2026-12-27 (`anton-tcc-arm64`), the first green lane run on `main` is CI run
+`52227710399` (push, head `edfed53`, 2026-12-28), and pre-merge `workflow_dispatch` validation run
+`52222684623` (head `c9bb2b9`) was green including the lane (`O-13` RESOLVED, `OPEN-7` CLOSED). The
+planned-lane wording above is the historical RE8 record; RE8's own `OPEN-7` disposition
+(`scripts/fixtures-verify.sh`) is unrelated and unchanged.
+
 ---
 
 ## Rules of engagement

@@ -275,3 +275,11 @@ Paired with the sheet's §12 Addendum — 2026-12-20; the sheet is the contract 
 - **RT71/RT72/RT116:** `status.get.permissions` is the four-field object; `status.get.desktop_access` is `{"state":"available","enabled":<bool>}` / `{"state":"unknown"}` (unreadable file only); `permissions.ensure` and `permissions.guide` shapes as in DESIGN §6.4 (+ `recovery` with `tcc_service: SystemPolicyAllFiles`); FDA tokens `granted`/`denied`/`absent` with Swift `denied`→`.missing`, `absent`→`.needsAction`; desktop-access gate returns `desktop_access_denied` before the handler; token handling is already-landed RT12/RE5.
 - **RT74 / CI:** no `tcc-integration` job is added (`anton-tcc-arm64` not registered) — `OPEN-7`; `up09_tcc_reidentity` runs in the default integration profile (ad-hoc-signed probe bundle, LaunchServices) and the golden-host evidence is linked in the PR body; logout/login survival is recorded as `OPEN-7`.
 - **Phase 5 review fixes:** pipelined frame drain + scratch buffer; dead-pid stale-lock reclaim; temp nonce retry; `Versioned` single-parse reads; typed signal errors with disposition restore; waiter stop seam + cached OS version; seam-only `full_disk_access: "unknown"`; per-run `launchd_sigkill_restart` label; Swift shared `GuideReply.parse`, non-`granted` = missing, separated `openError`, Privacy & Security root fallback.
+
+**Supersession note (2026-12-28):** `OPEN-7` is CLOSED and `O-13` is RESOLVED: the self-hosted
+runner `markmacmini-2` is registered and online since 2026-12-27 (`anton-tcc-arm64` label), the
+`tcc-integration` job landed in `.github/workflows/ci.yml` via PR #39 (squash `edfed53`), the first
+green lane run on `main` is CI run `52227710399` (push, head `edfed53`, 2026-12-28, TCC integration
+success), and pre-merge `workflow_dispatch` validation run `52222684623` (head `c9bb2b9`) was green
+including the lane. The `OPEN-7` / no-`tcc-integration`-job wording above and in the 2026-12-20
+addendum (`RT74 / CI`) is the historical record.

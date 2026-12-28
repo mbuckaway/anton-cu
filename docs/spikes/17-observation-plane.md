@@ -6,8 +6,11 @@ RT17A `U-50A`–`U-50F`).
 is `match` or `fixed` in `docs/PARITY.md` (`ax09`/`ax16` are `fixed` by D-23/RD-23), backed by
 committed fixtures and default-run tests. The golden-host
 ENTRY/bootstrap record is below; real-AX conformance is **PASS** on the golden host (`RT157`,
-2026-12-27; see the real-AX conformance record at the end of this file), while the
-`tcc-integration` lane job is still pending and is not a GitHub CI job, not a CI gate pass; the
+2026-12-27; see the real-AX conformance record at the end of this file), and the `tcc-integration`
+lane is in `.github/workflows/ci.yml` since PR #39 (squash `edfed53`) with the first green lane
+run on `main` `52227710399` (head `edfed53`, 2026-12-28; T5 ax-conformance, T6 auth-mask) and
+pre-merge `workflow_dispatch` validation run `52222684623` (head `c9bb2b9`) — superseding the
+earlier pending/not-a-CI-job status (`RT163`, 2026-12-28; `O-13`/`OPEN-7` closed); the
 `ax18`/`U-25` and system-state live probes returned `feature_disabled` from the 0.7.10 service, so
 their fixtures record static evidence plus the unresolved fields.
 **Run:** 2026-12-14 on the golden host (macOS 27.3, build 26C60, arm64).
@@ -128,7 +131,12 @@ guess is encoded.
   platform seam, the `test-platform` fake and injected clock, with committed fixtures supplying the
   expected values. The real-AX run is an additional golden-host check and remains ENTRY for the
   TCC-dependent lane (`O-13` in `docs/CI-AND-RELEASE.md`); this record states only the proven
-  bootstrap/grant facts and claims no host conformance run.
+  bootstrap/grant facts and claims no host conformance run. *(Superseded 2026-12-28 by `RT163`:
+  the `tcc-integration` lane is in `.github/workflows/ci.yml` since PR #39 (squash `edfed53`),
+  real-AX conformance passed on the golden host (`RT157`, 2026-12-27; record below), and the first
+  green lane run on `main` is `52227710399` (head `edfed53`, 2026-12-28; T5 ax-conformance), with
+  pre-merge `workflow_dispatch` validation run `52222684623` (head `c9bb2b9`); `O-13`/`OPEN-7`
+  closed.)*
 - **Review note (user-requested).** Long-term the Anton-CU app must use a more fine-grained
   permission set (macOS 27.3 Choose Apps / per-app scoping) instead of Bypass System Protections,
   because that setting is extremely broad. This needs review before the app relies on the global
@@ -183,7 +191,11 @@ above are unchanged.
   errors and traversal branches through injected callbacks/probes; no test prompts for TCC, edits
   `TCC.db`, runs `tccutil`, calls `sudo`, or calls a live AX/window-server API. Real signed-bundle
   AX and Screen-Recording conformance remains **ENTRY** for the planned `tcc-integration` lane; no
-  golden-host conformance run was performed or claimed in this record.
+  golden-host conformance run was performed or claimed in this record. *(Superseded 2026-12-28 by
+  `RT163`: the `tcc-integration` lane is in `.github/workflows/ci.yml` since PR #39 (squash
+  `edfed53`) and runs the live proofs as steps T2–T7; the first green lane run on `main` is
+  `52227710399` (head `edfed53`, 2026-12-28), with pre-merge `workflow_dispatch` validation run
+  `52222684623` (head `c9bb2b9`).)*
 - **Local checks run.** No live `AXIsProcessTrusted()` or `CGPreflightScreenCaptureAccess()` check
   was run for this record. A read-only local `CGWindowListCopyWindowInfo` key-shape check was run
   with temporary Swift scripts `/tmp/cgkeys.swift` and `/tmp/cgkeys2.swift` (on-screen window keys
@@ -215,7 +227,11 @@ above are unchanged.
   TCC-free seam/fixture test `shot06_auth_dialog_masking` (no live auth dialog used); the
   `tcc-integration` GitHub job remains planned/not present (`O-13`). Full commands, results and
   scope are recorded in [`05-screencapturekit.md`](05-screencapturekit.md) (Phase 7 conformance
-  record).
+  record). *(Superseded 2026-12-28 by `RT163`: the `tcc-integration` job is in
+  `.github/workflows/ci.yml` since PR #39 (squash `edfed53`) and the first green lane run on
+  `main` is `52227710399` (head `edfed53`, 2026-12-28; T2 capture-conformance, T6 auth-mask; all
+  required jobs success), with pre-merge `workflow_dispatch` validation run `52222684623` (head
+  `c9bb2b9`); `O-13`/`OPEN-7` closed.)*
 
 ## Real-AX conformance record (RT157, 2026-12-27)
 
@@ -244,4 +260,9 @@ above are unchanged.
 - **ENTRY -> PASS.** Real-AX conformance is PASS on the golden host as of 2026-12-27. The result
   is a host-run record, not a CI run id: the `tcc-integration` GitHub job is still pending
   (`RT155`, `O-13`), and the default gate stays TCC-free, where the bounds are proven by the
-  `ax::conformance::tests` unit tests.
+  `ax::conformance::tests` unit tests. *(Superseded 2026-12-28 by `RT163`: the `tcc-integration`
+  job is in `.github/workflows/ci.yml` since PR #39 (squash `edfed53`) and runs this check as step
+  T5; the first green lane run on `main` is `52227710399` (head `edfed53`, 2026-12-28; T0–T7 and
+  all required jobs success), with pre-merge `workflow_dispatch` validation run `52222684623`
+  (head `c9bb2b9`); `O-13`/`OPEN-7` closed. The 2026-12-27 golden-host host-run record above is
+  preserved, and the default gate stays TCC-free.)*

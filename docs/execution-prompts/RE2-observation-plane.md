@@ -149,6 +149,12 @@ display and a stale-page error surface. This epic adds neither.
   conformance remains ENTRY for the `tcc-integration` lane and is not a GitHub CI job; the
   `tcc-integration` lane remains planned and not in `ci.yml` (`O-13`).
 
+**Supersession note (2026-12-28):** `O-13` is RESOLVED and `OPEN-7` is CLOSED: the `tcc-integration`
+job landed in `.github/workflows/ci.yml` via PR #39 (squash `edfed53`); the first green lane run on
+`main` is CI run `52227710399` (push, head `edfed53`, 2026-12-28, TCC integration success), with
+pre-merge `workflow_dispatch` validation run `52222684623` (head `c9bb2b9`) green including the lane.
+The planned/not-in-`ci.yml` statement above is the historical pre-closeout record.
+
 ## Mission
 
 Deliver the observation plane: the frozen 21-name catalog first, then bounded AX capture, a byte-exact

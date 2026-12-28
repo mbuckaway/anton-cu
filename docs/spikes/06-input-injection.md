@@ -132,7 +132,11 @@ and the synthetic observer saw only its own locally enqueued key-up (`type=11`, 
 the externally posted pid-scoped event. This is the no-grant refused case required by the ENTRY
 rule, not a live-injection pass. A signed bundle with the G2 identity grant (or a harness binary
 that performs the post) is still needed to record the observed-effect case; tracked as `BLOCKING:`
-for the `tcc-integration` lane.
+for the `tcc-integration` lane. (Superseded 2026-12-28 by `RT163`: the `tcc-integration` lane is
+in `.github/workflows/ci.yml` since PR #39 (squash `edfed53`) and the first green lane run on
+`main` is `52227710399` (head `edfed53`, 2026-12-28; T1 frozen 17-row selector, T3
+input-conformance), with pre-merge `workflow_dispatch` validation run `52222684623` (head
+`c9bb2b9`).)
 
 ## ENTRY observed — 2026-12-18 (live pid-scoped injection PASS)
 
