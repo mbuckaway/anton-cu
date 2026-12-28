@@ -9,7 +9,7 @@ Updated: 2026-12-28
 
 ## Phase
 **RE12 — Conformance closure is IN PROGRESS** (registered 2026-12-27; `RT148`–`RT159` DONE, `RT163`
-DONE in `PR #<closeout PR>` on branch `topic/re12-rt163-closeout`, remaining `RT160`–`RT171`
+DONE in `PR #41` on branch `topic/re12-rt163-closeout`, remaining `RT160`–`RT171`
 PENDING); **RE13 — 0.9.0 → 1.0.0 releases is PENDING**. The `tcc-integration` lane is live on the
 self-hosted `anton-tcc-arm64` runner `markmacmini-2` (online since 2026-12-27) and green on `main`
 (CI run `52227710399`, push, head `edfed53`; PR #39 squash `edfed53`); `O-13` and `OPEN-7` are
@@ -156,7 +156,7 @@ gate). Superseded 2026-12-27 (RD-41): the `cargo doc` step was removed from `lin
   `adminReplyGate` timing race). Pre-merge validation: `workflow_dispatch` run `52222684623` on
   branch head `c9bb2b9` green including the lane. First green lane run on `main`: CI run
   `52227710399` (push, head `edfed53`) — `lint`, `test`, `swift`, `ui-registry`, `Gate success` and
-  TCC integration all success (steps T0–T7). `RT163` is DONE in `PR #<closeout PR>`
+  TCC integration all success (steps T0–T7). `RT163` is DONE in `PR #41`
   (`topic/re12-rt163-closeout`); `O-13` and `OPEN-7` are RESOLVED/CLOSED. Remaining RE12 tasks:
   `RT160`–`RT171` PENDING; RE13 0.9.0 → 1.0.0 releases is PENDING (`docs/PROJECTPLAN.md` §7.4).
   `ci.yml` jobs remain `lint`, `test`, `swift`, `ui-registry`, `gate`, plus the non-gate
@@ -302,7 +302,7 @@ gate). Superseded 2026-12-27 (RD-41): the `cargo doc` step was removed from `lin
 - Current work (2026-12-28): **RE12 — Conformance closure is IN PROGRESS** — `RT148`–`RT159` DONE
   (PR #37 squash `90be0fc`; PR #38 squash `9c2bc79`), `RT155` DONE (PR #39 squash `edfed53`), the
   `tcc-integration` lane live on self-hosted `anton-tcc-arm64` runner `markmacmini-2` and green on
-  `main` (CI run `52227710399`, head `edfed53`), `RT163` DONE in `PR #<closeout PR>`
+  `main` (CI run `52227710399`, head `edfed53`), `RT163` DONE in `PR #41`
   (`topic/re12-rt163-closeout`), `O-13`/`OPEN-7` RESOLVED/CLOSED; remaining `RT160`–`RT171`
   PENDING; RE13 0.9.0 → 1.0.0 releases PENDING.
 - Prior: **RE10 — Parity closure and 1.0 hardening is DONE** (merged to `main` via PR #33
@@ -830,7 +830,7 @@ gate). Superseded 2026-12-27 (RD-41): the `cargo doc` step was removed from `lin
       RE1..RE11 DONE).
 - [ ] RE12 — Conformance closure: IN PROGRESS — `RT148`–`RT159` DONE (PR #37 squash `90be0fc`;
       PR #38 squash `9c2bc79`), `RT155` DONE (PR #39 squash `edfed53`; lane green on `main` run
-      `52227710399`), `RT163` DONE in `PR #<closeout PR>` (`topic/re12-rt163-closeout`); `O-13`/
+      `52227710399`), `RT163` DONE in `PR #41` (`topic/re12-rt163-closeout`); `O-13`/
       `OPEN-7` closed; remaining `RT160`–`RT171` PENDING; RE13 0.9.0 → 1.0.0 releases PENDING.
 - [ ] Next: RE13 — the `v0.9.0` rehearsal release, then the `v1.0.0` bump PR and `v1.0.0` tag
       (`docs/PROJECTPLAN.md` §7.4; `docs/CI-AND-RELEASE.md` §4.4, §5.1) — supersedes the earlier

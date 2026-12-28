@@ -10,7 +10,7 @@
   conformance proofs), PR #39 (squash `edfed53`; `RT155` `tcc-integration` lane on
   `anton-tcc-arm64`), PR #40 (squash `142493e`;
   `DashboardRestartTests.hideDuringAwaitStopsSecondRequest` deflaked, `FakeRuntimeServer`
-  `adminReplyGate` timing race), and this closeout PR `PR #<closeout PR>`
+  `adminReplyGate` timing race), and this closeout PR `PR #41`
   (`topic/re12-rt163-closeout`; `RT163` runner registration + first green lane run DONE).
   Pre-merge validation: `workflow_dispatch` run `52222684623` on branch head `c9bb2b9` green
   including the lane. First green lane run on `main`: CI run `52227710399` (push, head `edfed53`) —
@@ -181,7 +181,7 @@
 - [x] `RT163` — runner registration + first green lane run: pre-merge `workflow_dispatch` run
       `52222684623` on branch head `c9bb2b9` green including the lane; first green lane run on
       `main` is CI run `52227710399` (push, head `edfed53`): `lint`, `test`, `swift`, `ui-registry`,
-      `Gate success` and TCC integration all success (steps T0–T7). Closeout in `PR #<closeout PR>`
+      `Gate success` and TCC integration all success (steps T0–T7). Closeout in `PR #41`
       (`topic/re12-rt163-closeout`).
 - [x] `O-13`/`OPEN-7` — RESOLVED/CLOSED (lane live on `anton-tcc-arm64`, green on `main` run
       `52227710399`).

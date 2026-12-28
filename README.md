@@ -124,7 +124,7 @@ ARM64, anton-tcc-arm64`) and green on `main` (CI run `52227710399`, push, head `
 squash `edfed53`); it is a non-gate lane on push/`workflow_dispatch` alongside `ci.yml` jobs
 `lint`, `test`, `swift`, `ui-registry` and `gate`; `OPEN-7`/`O-13` closed. **RE12 — Conformance
 closure is IN PROGRESS**: `RT148`–`RT159` DONE (PR #37 squash `90be0fc`; PR #38 squash `9c2bc79`),
-`RT163` DONE in `PR #<closeout PR>` (`topic/re12-rt163-closeout`); remaining RE12 tasks
+`RT163` DONE in `PR #41` (`topic/re12-rt163-closeout`); remaining RE12 tasks
 `RT160`–`RT171` PENDING; RE13 — 0.9.0 → 1.0.0 releases PENDING.
 
 **RE10 — Parity closure and 1.0 hardening is DONE** (merged to `main` via PR #33, squash

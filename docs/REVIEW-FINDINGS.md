@@ -814,6 +814,6 @@ the earlier main-push run `52226139521` exited with `error: Exited with unexpect
 next main run (`52227710399`, head `edfed53`) is green. Not reproduced in 60 consecutive local
 ShellKit full-suite runs after the merge; recorded as an observation, no fix claimed.
 
-**Closeout.** `RT163` (runner registration + first green lane run) is DONE in `PR #<closeout PR>`
+**Closeout.** `RT163` (runner registration + first green lane run) is DONE in `PR #41`
 (branch `topic/re12-rt163-closeout`). Remaining RE12 tasks `RT160`–`RT171` are PENDING; RE13 —
 0.9.0 → 1.0.0 releases (`RT172`–`RT176`) is PENDING.

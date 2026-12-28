@@ -30,7 +30,7 @@ the authority for scope and this prompt for execution order.
 post-merge `main` CI run `52124309141` was queued at the time of writing (record its conclusion when
 it completes; do not claim it is green); PR #35 merged as `240b4ab` with its own run `52054322360`.
 
-**Status (2026-12-28): `RT155` and `RT163` DONE — closeout PR `PR #<closeout PR>`.** `RT155` (the
+**Status (2026-12-28): `RT155` and `RT163` DONE — closeout PR `PR #41`.** `RT155` (the
 `tcc-integration` job in `ci.yml`, `RD-34`) landed via PR #39 (squash `edfed53`); `RT163` runner
 registration is complete (`markmacmini-2` registered and online since 2026-12-27, `anton-tcc-arm64`
 label). The first green lane run on `main` is CI run `52227710399` (push, head `edfed53`, 2026-12-28,
@@ -407,7 +407,7 @@ All commands in this section must exit 0.
   `topic/re12-shellkit-fake-server-race` deleted) supersedes the red run `52055812800` once the
   post-merge `main` run `52124309141` (queued at the time of writing) is recorded green; `RT148` and
   `RT150`–`RT154` (DONE — merged with PR #37); `RT155` (DONE — PR #39, squash `edfed53`) and `RT163`
-  (DONE — closeout PR `PR #<closeout PR>`; first green lane run on `main` CI run `52227710399`, head
+  (DONE — closeout PR `PR #41`; first green lane run on `main` CI run `52227710399`, head
   `edfed53`, pre-merge validation run `52222684623`, head `c9bb2b9`) / `RT149` status lines reflect
   the sheet; `RT160`–`RT171` remain PENDING.
 - `preview.get` serves a live decodable frame (functional test green); `screenshots_for` propagates
@@ -416,7 +416,7 @@ All commands in this section must exit 0.
   RD-frozen (`RD-38`–`RD-40`); Rust ≥ 90% line AND ≥ 90% branch, default and feature-on green.
 - `tcc-integration` **DONE (2026-12-28):** green lane run on `main` recorded — CI run `52227710399`
   (push, head `edfed53`, TCC integration success), with pre-merge validation run `52222684623` (head
-  `c9bb2b9`) green including the lane; closeout PR `PR #<closeout PR>`; all six live proofs passing
+  `c9bb2b9`) green including the lane; closeout PR `PR #41`; all six live proofs passing
   (capture, input, TCC re-identity, real AX, masked auth dialog, signed peer); `O-13`/`OPEN-7`
   RESOLVED/CLOSED, `PR-16`, `OPEN-1` closed in every doc; RT06 closed or precisely frozen.
 - `node scripts/gen-ui-registry.mjs --check` reports 121 controls with `panel-dashboard.quit`;

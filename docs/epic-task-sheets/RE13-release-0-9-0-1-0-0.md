@@ -94,7 +94,7 @@ Homebrew smoke result is recorded, `O-18` is marked resolved and the register is
 DONE — merged via PR #36, squash `86cb91e`, branch deleted; `RT148` registration in PR #37;
 `RT150`–`RT171` pending) and `RE13` has not started. **Superseded 2026-12-28:** `RT148` and
 `RT150`–`RT154` are DONE (PR #37, squash `90be0fc`); `RT156`–`RT159` are DONE (PR #38, squash
-`9c2bc79`); `RT155` is DONE (PR #39, squash `edfed53`); `RT163` is DONE (PR #<closeout PR>, branch
+`9c2bc79`); `RT155` is DONE (PR #39, squash `edfed53`); `RT163` is DONE (PR #41, branch
 `topic/re12-rt163-closeout`; first green `main` lane run **`52227710399`** on `edfed53`, 2026-12-28;
 `O-13`/`OPEN-7` closed; pre-merge validation `workflow_dispatch` run `52222684623` on branch head
 `c9bb2b9` green including the lane); PR #40 (squash `142493e`) deflakes
@@ -151,7 +151,7 @@ task was added and no existing id was renumbered.
    the `anton-tcc-arm64` runner (`markmacmini-2`, labels `self-hosted, macOS, ARM64,
    anton-tcc-arm64`, v2.339.1 at `~/actions-runner`, LaunchAgent
    `actions.runner.mbuckaway.anton-cu.markmacmini-2`) is registered and online since 2026-12-27;
-   `O-13`/`OPEN-7` are closed (`RT163` DONE — merged with PR #<closeout PR>, branch
+   `O-13`/`OPEN-7` are closed (`RT163` DONE — merged with PR #41, branch
    `topic/re12-rt163-closeout`); `RT160`–`RT162` (`RT06` closeout, `PR-16`, `OPEN-1`) and
    `RT164`–`RT171` remain pending, so `RE12` has not exited yet. The release checklist still
    requires a green lane run on the tagged commit.
@@ -281,7 +281,7 @@ smoke on 1.0.0 and merging `chore/cask-1.0.0`.
 **`RT176` — Closeout [DOC] — PENDING.**
 `main session`, direct edit: tick every `docs/CI-AND-RELEASE.md` §8 item with its evidence; mark
 `O-18` resolved (tag path exercised by v0.9.0 and v1.0.0); `O-13`/`OPEN-7` closed (already closed
-by `RE12` `RT163`: PR #<closeout PR>, branch `topic/re12-rt163-closeout`; first green `main` lane
+by `RE12` `RT163`: PR #41, branch `topic/re12-rt163-closeout`; first green `main` lane
 run **`52227710399`** on `edfed53`, 2026-12-28; closeout confirms); final dated
 entry in `docs/PROJECTPLAN.md` §7.4, `STATUS.md`, `TODO.md`, `README.md`, both `00-README.md`
 boards (`RE12`/`RE13` DONE, register exhausted); delete/prune topic branches; final epic status
@@ -609,7 +609,7 @@ tasks write the same file in parallel; no version bump overlaps another PR.
    upload code.
 5. `docs/CI-AND-RELEASE.md` §8 is fully ticked with evidence; `O-18` is resolved; `O-13`/`OPEN-7`
    are closed (closed 2026-12-28 by `RE12` `RT163`: first green `main` lane run **`52227710399`**
-   on `edfed53`, PR #<closeout PR>, branch `topic/re12-rt163-closeout`; `RT176` confirms); both
+   on `edfed53`, PR #41, branch `topic/re12-rt163-closeout`; `RT176` confirms); both
    `00-README.md` boards show `RE1`–`RE13` DONE (register exhausted); no stale `topic/*` branches
    or remote-tracking refs remain; no docs CI gate was added; no CJK in docs or code.
 6. `RE12`'s exit remains true at the tagged commit (`Gate success` + `tcc-integration` green on
@@ -627,7 +627,7 @@ not a present result.
 **Status at 2026-12-28: PENDING.** `RE12` is still IN PROGRESS (`RT160`–`RT162` and `RT164`–`RT171`
 pending); `RT148` and `RT150`–`RT154` are DONE (PR #37, squash `90be0fc`), `RT156`–`RT159` are DONE
 (PR #38, squash `9c2bc79`), `RT155` is DONE (PR #39, squash `edfed53`) and `RT163` is DONE
-(PR #<closeout PR>, branch `topic/re12-rt163-closeout`). The `tcc-integration` lane landed in PR #39
+(PR #41, branch `topic/re12-rt163-closeout`). The `tcc-integration` lane landed in PR #39
 (squash `edfed53`) and its first green `main` run is **`52227710399`** on `edfed53` (2026-12-28),
 with jobs `lint`/`test`/`swift`/`ui-registry`/`Gate success`/`TCC integration` all success (lane
 steps T0–T7); the pre-merge validation `workflow_dispatch` run `52222684623` on branch head
