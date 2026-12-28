@@ -2,9 +2,15 @@
 
 ## Delivery
 - Current work (2026-12-28, release): **RE13 — 0.9.0 → 1.0.0 releases is IN PROGRESS**. PR #42
-  (squash `fe22af9`; `RT160`, `RT164`–`RT171`) merged to `main`; the `0.9.0` version bump (`RT172`)
-  is its own PR `PR #43` on branch `topic/re13-rt172-version-0-9-0`; **next: tag `v0.9.0`**
-  (`RT173`) once `main` CI (`Gate success` + `tcc-integration`) is green on the bump merge commit.
+  (squash `fe22af9`; `RT160`, `RT164`–`RT171`) merged to `main`; PR #43 (squash `5eec573`) bumped
+  the workspace to `0.9.0`; tag `v0.9.0` on `5eec573` triggered `Release` run `52403917163`:
+  `guard` and `build-sign` green, the four assets uploaded (`anton-cu-0.9.0-arm64.dmg`,
+  `anton-cu-0.9.0-arm64.pkg`, `SHA256SUMS`, `SHA256SUMS.minisig`), then `publish` failed on the
+  asset-set assertion's `gh release view ... --jq -r` invocation (`round-trip` skipped); the
+  release `v0.9.0` is marked pre-release per `CI-AND-RELEASE.md` §10. The pipeline fix landed in PR
+  #44 (squash `76b0823`); the `0.9.1` patch bump is its own PR `PR #<0.9.1 bump PR>` on branch
+  `topic/re13-rt172b-version-0-9-1`; **next: tag `v0.9.1`** once `main` CI (`Gate success` +
+  `tcc-integration`) is green on the bump merge commit.
 - Prior (2026-12-28): **RE12 Conformance closure is IN PROGRESS** — the `tcc-integration`
   lane is live on the self-hosted `anton-tcc-arm64` runner `markmacmini-2` (registered and online
   since 2026-12-27; labels `self-hosted, macOS, ARM64, anton-tcc-arm64`; v2.339.1 at
