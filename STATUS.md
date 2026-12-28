@@ -15,7 +15,7 @@ tagged on `5eec573` (PR #43 squash `5eec573`, bump RT172) and its `Release` run 
 passed `guard` and `build-sign` and uploaded the four assets, then failed in `publish` on a
 pipeline `--jq` invocation bug (round-trip skipped; the release is marked pre-release per
 `CI-AND-RELEASE.md` §10); the pipeline fix landed in PR #44 (squash `76b0823`); the `0.9.1` patch
-bump is its own PR `PR #<0.9.1 bump PR>` on branch `topic/re13-rt172b-version-0-9-1`; **next:
+bump is its own PR `PR #45` on branch `topic/re13-rt172b-version-0-9-1`; **next:
 tag `v0.9.1`**. The `tcc-integration` lane is live on the
 self-hosted `anton-tcc-arm64` runner `markmacmini-2` (online since 2026-12-27) and green on `main`
 (CI run `52227710399`, push, head `edfed53`; PR #39 squash `edfed53`); `RT163` merged in `PR #41`

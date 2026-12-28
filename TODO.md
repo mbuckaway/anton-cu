@@ -8,7 +8,7 @@
   `anton-cu-0.9.0-arm64.pkg`, `SHA256SUMS`, `SHA256SUMS.minisig`), then `publish` failed on the
   asset-set assertion's `gh release view ... --jq -r` invocation (`round-trip` skipped); the
   release `v0.9.0` is marked pre-release per `CI-AND-RELEASE.md` §10. The pipeline fix landed in PR
-  #44 (squash `76b0823`); the `0.9.1` patch bump is its own PR `PR #<0.9.1 bump PR>` on branch
+  #44 (squash `76b0823`); the `0.9.1` patch bump is its own PR `PR #45` on branch
   `topic/re13-rt172b-version-0-9-1`; **next: tag `v0.9.1`** once `main` CI (`Gate success` +
   `tcc-integration`) is green on the bump merge commit.
 - Prior (2026-12-28): **RE12 Conformance closure is IN PROGRESS** — the `tcc-integration`
