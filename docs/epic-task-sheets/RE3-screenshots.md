@@ -453,6 +453,11 @@ floor and the `--ignore-filename-regex` are untouched (`PROJECTPLAN.md` §5.2: "
 job"; `CI-AND-RELEASE.md` §4.4). RE3 lands its tests in the existing jobs, and the required context
 stays exactly one: **`Gate success`**. The `tcc-integration` job does not exist in
 `.github/workflows/ci.yml`; the lane filter is fixed at RE4 (`CI-AND-RELEASE.md` §2.1, O-13).
+**Superseded (RT163, 2026-12-28):** the `tcc-integration` job now exists in
+`.github/workflows/ci.yml` (PR #39, squash `edfed53`) on the self-hosted runner `markmacmini-2`
+(registered and online since 2026-12-27; labels `self-hosted, macOS, ARM64, anton-tcc-arm64`);
+first green `main` run CI `52227710399` (head `edfed53`); `O-13` and `OPEN-7` are closed. The lane
+remains non-PR and never a required context.
 
 | Lane | Runner | RE3 rows that land there |
 |---|---|---|
@@ -463,7 +468,10 @@ end-to-end case) runs on the golden host with the signed harness `ca.buckaway.an
 launched via LaunchServices; the command and output are recorded in
 `docs/spikes/05-screencapturekit.md` and `17-observation-plane.md` and linked in the PR body. The
 PR body records that the `tcc-integration` GitHub job is planned/not present (O-13) and supplies
-the golden-host evidence instead. A red golden-host conformance record blocks Phase 3 Exit even
+the golden-host evidence instead. **Superseded (RT163, 2026-12-28):** the `tcc-integration` job
+exists in `.github/workflows/ci.yml` (PR #39, squash `edfed53`) on the self-hosted runner
+`markmacmini-2` (registered and online since 2026-12-27); first green `main` run CI `52227710399`
+(head `edfed53`); `O-13` and `OPEN-7` are closed. A red golden-host conformance record blocks Phase 3 Exit even
 though it does not block the merge (`CI-AND-RELEASE.md` §8). No `.config/nextest.toml` change is
 made: the default profile runs every test target.
 
@@ -646,7 +654,10 @@ across disjoint compile units, and none exist here.
   flipped `PARITY.md` §6 rows with their fixtures; the SHA-256 and manifest entry of each of the three
   RE3 fixtures; the recorded resolution of every §12 OPEN with its evidence; the golden-host
   conformance evidence (signed harness `ca.buckaway.anton-cu.harness`, LaunchServices) and the
-  statement that the `tcc-integration` GitHub job is planned/not present (O-13); the statement that
+  statement that the `tcc-integration` GitHub job is planned/not present (O-13; superseded RT163
+  2026-12-28: the job now exists in `.github/workflows/ci.yml`, PR #39, squash `edfed53`, on the
+  self-hosted runner `markmacmini-2`; first green `main` run CI `52227710399`, head `edfed53`;
+  `O-13`/`OPEN-7` closed); the statement that
   the five source attachment keys and the `screenshot:<window_id>` format are unchanged; and the
   `sha256` decision under `D-19`/RD-12.
 - **Green policy:** the required context is exactly `Gate success` on the PR head, with the branch up
@@ -702,13 +713,19 @@ Phase 3 Exit (`PROJECTPLAN.md` §3), restated as checkable conditions:
    `rt34_preview_frame_store` green; `ax19_capture_cap_and_extras` unchanged and green.
 7. The canonical gate (§7) exits 0 on the merge commit, and the golden-host conformance record from
    the signed harness `ca.buckaway.anton-cu.harness` is green in `docs/spikes/` and the PR body; the
-   `tcc-integration` GitHub job is planned/not present (O-13) and recorded as such. **Status:
+   `tcc-integration` GitHub job is planned/not present (O-13; superseded RT163 2026-12-28: the job
+   now exists in `.github/workflows/ci.yml`, PR #39, squash `edfed53`, on the self-hosted runner
+   `markmacmini-2`; first green `main` run CI `52227710399`, head `edfed53`; `O-13`/`OPEN-7` closed)
+   and recorded as such. **Status:
    SATISFIED** — golden-host real-SCK conformance executed
    2026-12-17 and is GREEN (evidence in `docs/spikes/05-screencapturekit.md`: display 2048x857,
    subregion 320x200, window 2023 989x646, all `status: ok`; signed bundle
    `ca.buckaway.anton-cu.harness` with hardened runtime `flags=0x10000(runtime)`; auth-dialog
    masking remains the `shot06` TCC-free seam/fixture proof, no live auth dialog used; the
-   `tcc-integration` GitHub job is planned/not present, O-13). The canonical gate is green on the
+   `tcc-integration` GitHub job is planned/not present, O-13; superseded RT163 2026-12-28: the job
+   exists in `.github/workflows/ci.yml`, PR #39, squash `edfed53`, on self-hosted runner
+   `markmacmini-2`; first green `main` run CI `52227710399`, head `edfed53`; `O-13`/`OPEN-7`
+   closed). The canonical gate is green on the
    merged branch (1082 tests passed, 0 skipped; coverage 92.73% lines (7184/7747) / 92.12%
    branches (958/1040); 34 fixtures verified). PR #18 squash-merged to `main` as `1be4b58` with CI
    green on all 8 checks including `Gate success`, so the gate exit on the merge commit is green.
@@ -732,7 +749,9 @@ Golden-host real-SCK conformance executed 2026-12-17 and GREEN with the signed t
 green (all 8 checks passed including `Gate success`). Honest scope: auth-dialog masking remains
 proven by the TCC-free seam/fixture test `shot06` (no live auth dialog used); the
 `tcc-integration` GitHub job
-remains planned/not present (O-13); the leased-window path tracks the pool lease around the
+remains planned/not present (O-13; superseded RT163 2026-12-28: the job exists in
+`.github/workflows/ci.yml`, PR #39, squash `edfed53`, on the self-hosted runner `markmacmini-2`;
+first green `main` run CI `52227710399`, head `edfed53`; `O-13`/`OPEN-7` closed); the leased-window path tracks the pool lease around the
 single-shot `SCScreenshotManager` (not a full leased `SCStream`); `PreviewStore` is shared across
 connections but the RT34 fake-session seam remains until RE8; the admin gate seam landed at the
 dispatcher boundary in PR #23 (`peer_tier == Admin`; refusal `error_code:"unauthorized"`), and
@@ -804,6 +823,10 @@ body).**
 
 - **Live masked-auth-dialog proof.** Owned by RE7 `tcc-integration` (`RT71`); live auth-dialog and
   TCC proof cannot run in CI, and `shot06_auth_dialog_masking` remains the TCC-free seam proof.
+  **Superseded (RT163, 2026-12-28):** the `tcc-integration` lane now runs in
+  `.github/workflows/ci.yml` (PR #39, squash `edfed53`) on the self-hosted runner `markmacmini-2`
+  (registered and online since 2026-12-27); first green `main` run CI `52227710399` (head
+  `edfed53`); `O-13` and `OPEN-7` are closed.
 - **Preview frame producer — CLOSED by RE12 RT150 (2026-12-27).** The RT34 fake-session seam is
   now fed by the real `RecordingCoordinator` producer (start capture, 1 Hz while live, bounded
   JPEG cap, clear on every stop path); `rec19_preview_frame_producer` covers the coordinator to

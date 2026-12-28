@@ -23,6 +23,14 @@ the authority for scope and this prompt for execution order.
 no release exists; `Cargo.toml:13` is `0.1.0`; `Casks/anton-cu.rb:5-6` is the `0.0.0` / zero-sha
 placeholder.
 
+Dated supersession note (2026-12-28): `RE12` `RT155`/`RT163` are DONE — the `tcc-integration` job
+landed via PR #39 (squash `edfed53`), the runner `markmacmini-2` is registered and online since
+2026-12-27 (`anton-tcc-arm64`), the first green lane run on `main` is CI run `52227710399` (push,
+head `edfed53`, 2026-12-28, TCC integration success), and pre-merge `workflow_dispatch` validation
+run `52222684623` (head `c9bb2b9`) was green including the lane; `O-13` and `OPEN-7` are
+RESOLVED/CLOSED. The `tcc-integration` green-on-`main` part of the block above is satisfied; `RE13`
+remains PENDING on the rest of `RE12` exit (`RT160`–`RT171` PENDING).
+
 **Writer and coverage mandates.** `config-writer` for the version-bump manifests; docs through
 direct edit/direct edit; the release workflow's `publish` job is the only writer of
 `Casks/anton-cu.rb` — never hand-edit the cask. No source test is invented for a manifest bump:

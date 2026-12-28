@@ -132,7 +132,11 @@ review that every epic cites its relevant UI docs; there is no automated docs ga
    `AXIsProcessTrusted() == true`) is recorded in `docs/spikes/17-observation-plane.md`, real-AX
    conformance remains ENTRY for the `tcc-integration` lane and is not a GitHub CI job;
    `tcc-integration` is a planned self-hosted lane on `anton-tcc-arm64`, release-blocking and never
-   a merge gate (`docs/CI-AND-RELEASE.md` §2.1).
+   a merge gate (`docs/CI-AND-RELEASE.md` §2.1). **Superseded (RT163, 2026-12-28):** the
+   `tcc-integration` lane now exists in `.github/workflows/ci.yml` (PR #39, squash `edfed53`) on the
+   self-hosted runner `markmacmini-2` (registered and online since 2026-12-27; labels `self-hosted,
+   macOS, ARM64, anton-tcc-arm64`); first green `main` run CI `52227710399` (head `edfed53`);
+   `O-13` and `OPEN-7` are closed; the lane remains non-PR and never a merge gate.
 8. Every `fixed` row recorded through Phase 9 cites an RD and a `D-nn` entry
    (`docs/PARITY.md` §Divergences); a fixed row without one is a defect fixed by RT98 before any
    audit reads it.
@@ -696,14 +700,19 @@ renumbered or reused, and RT97–RT106 keep their names and scope.
   macOS 27.3/26C60 to macOS 27.4/26D5036g on the same arm64 host), citing the evidence in
   `docs/spikes/25-golden-host-drift.md`; register **RD-28** (single-lease mutual exclusion);
   disposition the tag-driven round-trip/four-asset path (unexercised until the 1.0 tag) and the
-  `OPEN-7` `tcc-integration` lane (release-blocking, not a merge gate) in
+  `OPEN-7` `tcc-integration` lane (release-blocking, not a merge gate; superseded RT163 2026-12-28:
+  the lane landed in `.github/workflows/ci.yml` via PR #39, squash `edfed53`, on self-hosted runner
+  `markmacmini-2`, first green `main` run CI `52227710399`, head `edfed53`; `O-13`/`OPEN-7` closed) in
   `docs/CI-AND-RELEASE.md` §11 + the cutover checklist.
 - **Dev-steps.**
   - **Red:** review finds the drift and the RE9 exit boxes are not yet dispositioned.
   - **Green:** append RD-27/RD-28 and record the dispositions.
   - **Validate:** doc review; no id renumbered.
 - **Acceptance.** RD-27/RD-28 append in ascending order; the tag-driven path and `OPEN-7` are
-  dispositioned; evidence is cited; no fixture re-capture.
+  dispositioned; evidence is cited; no fixture re-capture. **Superseded (RT163, 2026-12-28):**
+  `OPEN-7`/`O-13` are closed — the `tcc-integration` lane landed in `.github/workflows/ci.yml` via
+  PR #39 (squash `edfed53`) on the self-hosted runner `markmacmini-2`; first green `main` run CI
+  `52227710399` (head `edfed53`).
 - **RFR-trace.** `RFR-12`.
 - **Agent.** `docs-writer` (+ `shell-code-writer`).
 
@@ -800,7 +809,7 @@ Appended-task trace (`RT134`–`RT147`):
 | `RT140` | Release docs reconciliation | DOC | `RFR-12` | ancestry/immutability, dispatch wording, `${GH_TOKEN}` argv | `docs-writer` |
 | `RT141` | Settings read path + admin comments + scan | PORT | `RFR-10`, `RFR-12` | accessor path; comments; widened `assert_no_stale_identifiers` | `tdd-rust-writer` |
 | `RT142` | README Install + mockups runbook | DOC | `RFR-12` | `anton-cu-<version>-arm64.pkg`, four assets, checksum files, Xcode pin | `docs-writer` |
-| `RT143` | Golden-host drift + RE9 exit-box disposition | DOC | `RFR-12` | RD-27/RD-28; `25-golden-host-drift.md`; tag path and `OPEN-7` disposition | `docs-writer` + `shell-code-writer` |
+| `RT143` | Golden-host drift + RE9 exit-box disposition | DOC | `RFR-12` | RD-27/RD-28; `25-golden-host-drift.md`; tag path and `OPEN-7` disposition (closed by RT163, 2026-12-28) | `docs-writer` + `shell-code-writer` |
 | `RT144` | PARITY `up10` rationale + D-entries | DOC | `RFR-12` | rationale matches support tests; D-26–D-29 minted/rejected | `docs-writer` |
 | `RT145` | Carry-over sweep | DOC | `RFR-12` | paired artifacts; 110 count; jq alignment; OPEN dispositions | `docs-writer` |
 | `RT146` | Four match-row limitation closures | PORT | `RFR-7`, `RFR-8` | `list_apps`, `ERROR_ENCODE`, `ShareableContentCache`, `BoundedScreenshot` | `tdd-rust-writer` |
@@ -856,7 +865,7 @@ list it ran; the report is written from that run, not from memory.
 | `.github/workflows/ci.yml` | `swift` | step 9 is the Swift build/test/format/lint only (the ~3,000-line budget is a design goal tracked in review, not a CI gate); the unsigned-override `strings`/`nm` assert runs in release.yml build-sign (RE9), not here; no job added | inside `Gate success` |
 | `.github/workflows/ci.yml` | `ui-registry` | unchanged; RT103 reads it | inside `Gate success` |
 | `.github/workflows/release.yml` | all | no change; RT105 exercises it and its `round-trip` proof | not a required context |
-| `.github/workflows/ci.yml` | `tcc-integration` | unchanged: not a required context, release-blocking through the checklist | none |
+| `.github/workflows/ci.yml` | `tcc-integration` | unchanged: not a required context, release-blocking through the checklist. **Superseded (RT163, 2026-12-28):** the lane now exists in `ci.yml` via PR #39 (squash `edfed53`) on the self-hosted runner `markmacmini-2` (registered and online since 2026-12-27); first green `main` run CI `52227710399` (head `edfed53`); `O-13`/`OPEN-7` closed | none |
 
 The feature-on steps stay inside the existing `lint` and `test` jobs: no new job, no new required
 context (the required-context set stays exactly **`Gate success`**), no trigger-level `paths:`, and no
@@ -1121,7 +1130,10 @@ cu-service/debug-tap`); coverage 92.11% lines (30357/32958) / 90.58% branches (4
 `51523835574` `Gate success` green. All exit boxes above are verified. Residuals remain: the
 tag-driven GitHub release round-trip is unexercised until the 1.0 tag; `OPEN-7`
 (`anton-tcc-arm64` `tcc-integration` lane planned/absent, release-blocking per
-`docs/CI-AND-RELEASE.md` §8, not a merge gate); the 1.0 version bump remains its own PR
+`docs/CI-AND-RELEASE.md` §8, not a merge gate; superseded RT163 2026-12-28: the lane landed in
+`.github/workflows/ci.yml` via PR #39, squash `edfed53`, on the self-hosted runner `markmacmini-2`;
+first green `main` run CI `52227710399`, head `edfed53`; `O-13`/`OPEN-7` closed); the 1.0 version
+bump remains its own PR
 (`docs/CI-AND-RELEASE.md` §4.4).
 
 **Status at 2026-12-11: Not started.** RE10 is a plan-stage epic; no task in it has run, and every
@@ -1252,6 +1264,9 @@ input seams, D-32…D-36); RT98 minted D-26…D-29 (update matrix), RT137 minted
   re-capture on OS change; the default `macos-15` gate uses the platform seam, `test-platform` fake
   and committed fixtures; the golden-host ENTRY/bootstrap record (signing identity, signed harness,
   `AXIsProcessTrusted() == true`) is recorded in `docs/spikes/17-observation-plane.md`, while real-AX
-  conformance remains ENTRY for the `tcc-integration` lane and is not a GitHub CI job.
+  conformance remains ENTRY for the `tcc-integration` lane and is not a GitHub CI job. **Superseded
+  (RT163, 2026-12-28):** the lane landed in `.github/workflows/ci.yml` (PR #39, squash `edfed53`) on
+  the self-hosted runner `markmacmini-2` (registered and online since 2026-12-27); first green
+  `main` run CI `52227710399` (head `edfed53`); `O-13` and `OPEN-7` are closed.
 - **PR-15 — a task spans four modules.** Mitigation: RT97–RT106 and appended RT134–RT147 stay one boundary each; a discovered
   split is a letter-suffixed addendum with no renumbering, reported in the PR.

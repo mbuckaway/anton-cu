@@ -456,7 +456,7 @@ logged.
 capture/mask golden-host conformance had not been executed: the unsigned test process reported
 `CGPreflightScreenCaptureAccess() == false`, and the signed harness `ca.buckaway.anton-cu.harness`
 had no capture runner; the SCK FFI was compiled/linked and the ImageIO/CoreGraphics paths were
-unit-tested TCC-free, and the `tcc-integration` GitHub job was planned and not present (O-13). No
+unit-tested TCC-free, and the `tcc-integration` GitHub job was planned and not present (O-13) — superseded 2026-12-28: the lane landed in PR #39 (squash `edfed53`) on the self-hosted `anton-tcc-arm64` runner `markmacmini-2` and is green on `main` in CI run `52227710399`; `O-13`/`OPEN-7` RESOLVED/CLOSED. No
 golden-host pass was claimed at that snapshot. The executed/green record is below.
 
 ## Round — 2026-12-17 RE3 golden-host conformance and merge-main reconciliation
@@ -483,7 +483,9 @@ golden-host pass was claimed at that snapshot. The executed/green record is belo
   `docs/spikes/05-screencapturekit.md`.
 - **Honest scope:** real SCK/ImageIO capture is exercised for display, subregion and window;
   auth-dialog masking remains proven by the TCC-free seam/fixture test `shot06_auth_dialog_masking`
-  (no live auth dialog used). The `tcc-integration` GitHub job remains planned/not present (O-13);
+  (no live auth dialog used). The `tcc-integration` GitHub job remains planned/not present (O-13;
+  superseded 2026-12-28: the lane landed in PR #39, squash `edfed53`, on runner `markmacmini-2`
+  and is green on `main` in CI run `52227710399`; `O-13`/`OPEN-7` closed);
   this is a recorded golden-host run. The leased-window path tracks the pool lease around
   single-shot `SCScreenshotManager` (not full leased `SCStream`); `PreviewStore` is shared across
   connections but the RT34 fake-session seam remains until RE8; the admin gate seam then remained
@@ -515,7 +517,9 @@ recovery, burst context, `OkResult` (RT35A), and the minimal `activate_window::R
   adds `RT35A`/`RT47A` (RE4 count 13 → 15), the legacy docs-integrity script's `ALLOWED_IDS` gained
   them (script removed 2026-12-21), `docs/CI-AND-RELEASE.md` records the fixed `tcc-integration`
   selector `-E 'test(/in(01|0[4-9]|1[0-7]|19|21)_/)'` (17 grant-dependent rows; `in18` excluded) with
-  no `ci.yml` edit or job (O-13), and the RE4 sheet/prompt corrections are applied.
+  no `ci.yml` edit or job (O-13; superseded 2026-12-28: the `tcc-integration` lane landed in
+  PR #39, squash `edfed53`, and is green on `main` in CI run `52227710399`; `O-13`/`OPEN-7`
+  closed), and the RE4 sheet/prompt corrections are applied.
 - **Verification (measured 2026-12-17 on the branch, HEAD after the review fix batch B):**
   `cargo nextest run --locked` → **1871 passed, 0 skipped** in the default nextest profile; 17
   present `in::` rows in the epic's selector (23 owned, 6 fixture-gated absent); 3 `res::` tests
@@ -654,7 +658,8 @@ admin-gate/preview/admin error contract have landed in PR #23; the other RE5 tas
   limitation.
 - **Carried deltas (RE3).** Preview frame producer → RE8; `maintain_window_capture`/leased
   `SCStream` → RE8; admin-tier seam → RE5 `RT53`; `preview.get` frame shape → RE6 `RT67`;
-  `tcc-integration` job O-13 → RE7/RE9.
+  `tcc-integration` job O-13 → RE7/RE9 (closed 2026-12-28: lane landed in PR #39, squash
+  `edfed53`, green on `main` in CI run `52227710399`; `O-13`/`OPEN-7` RESOLVED/CLOSED).
 
 ### RE4 audit (15 missed, 2 carried deltas)
 
@@ -717,7 +722,7 @@ merges.
 
 **Pre-execution audit (delivery-auditor swarm over RE1–RE6).** Folded into RE7: `permissions.ensure`/`guide`, `desktop_access.set` and `settings.*` were registered but `not_implemented` (admin.rs:499-509) — RT71/RT72 wired them (`settings.get/set` stay RE9); `status.get` reported `desktop_access: unknown` — RT72 now reports `{"state":"available","enabled":<bool>}` (absent → default true) or `{"state":"unknown"}` only for an unreadable file; the `cu-macos/README.md` module/RT51 `codesign`/uds21-24 gap was closed; missing `ui12`/`ui13`/`ui14` Rust selectors, `up08`/`up09` and the `up::*` suite were landed; the RE6 shell defects (dead `open-*` controls, no FDA/screen-recording pane URLs, no `absent` `PermissionValue` mapping) were fixed under the sheet/prompt §1/§8/OPEN-5 scope amendment (change control, recorded in the RE7 sheet/prompt). Carried out of RE7 with owners recorded in the plan: RE1 stale sheet counts (RE10/RE11), RE3 live masked-auth-dialog proof (RE8/RE10), RE4 stubbed input seams + `click_state` regression (RE4 follow-up/RE10).
 
-**Decisions recorded during execution.** `status.get.permissions` is the four-field object (UI-DATA-MAP:145 / `ControlSpec.swift:91-97`); FDA wire tokens are `granted`/`denied`/`absent` (DESIGN §6.4) with Swift mapping `denied`→`.missing`, `absent`→`.needsAction`; `needs_fda` is never a waiter condition and never prompted (UI-DATA-MAP keeps `needs_fda:true`); the launch-agent plist adds `KeepAlive = {SuccessfulExit: false}` so the service restarts after an abnormal exit (R-101/RT74 proved a `RunAtLoad`-only job is not relaunched after `SIGKILL`); Q15 was verified on the golden host (macOS 27.4, 26D5036g) with the `privacy_and_security_root` fallback and no invented URL (no override-pane deep link exists in the system preference extension); the `anton-tcc-arm64` `tcc-integration` lane stays `OPEN-7` (no runner/job, no workflow change) and `up09_tcc_reidentity` runs in the default integration profile with an ad-hoc-signed probe bundle.
+**Decisions recorded during execution.** `status.get.permissions` is the four-field object (UI-DATA-MAP:145 / `ControlSpec.swift:91-97`); FDA wire tokens are `granted`/`denied`/`absent` (DESIGN §6.4) with Swift mapping `denied`→`.missing`, `absent`→`.needsAction`; `needs_fda` is never a waiter condition and never prompted (UI-DATA-MAP keeps `needs_fda:true`); the launch-agent plist adds `KeepAlive = {SuccessfulExit: false}` so the service restarts after an abnormal exit (R-101/RT74 proved a `RunAtLoad`-only job is not relaunched after `SIGKILL`); Q15 was verified on the golden host (macOS 27.4, 26D5036g) with the `privacy_and_security_root` fallback and no invented URL (no override-pane deep link exists in the system preference extension); the `anton-tcc-arm64` `tcc-integration` lane stays `OPEN-7` (no runner/job, no workflow change) and `up09_tcc_reidentity` runs in the default integration profile with an ad-hoc-signed probe bundle (superseded 2026-12-28: the self-hosted runner `markmacmini-2` is online since 2026-12-27, the `tcc-integration` lane landed in PR #39, squash `edfed53`, and is green on `main` in CI run `52227710399`; `RT155`/`RT163` DONE, `O-13`/`OPEN-7` RESOLVED/CLOSED).
 
 **Phase 5 review (rust-review + swift-review flocks) — fixed, none deferred.** Rust: pipelined frame drain before socket poll and reusable scratch buffer (`cu-core/src/uds/conn.rs`); dead-pid stale-lock reclaim, temp nonce retry, best-effort parent fsync and `Versioned` single-parse reads (`cu-core/src/access.rs`); typed `SignalError` with handler-disposition restore on drop (`cu-macos/src/signals.rs`, `ffi.rs`, `ServerError::Signals`); permission waiter stop seam + cached OS version (`cu-macos/src/permissions.rs`); redundant `SystemBackend` seam removed (`launchd.rs`); seam-only `status.get.permissions` reports `full_disk_access:"unknown"`; doctest=false on `cu-service`; per-run launchd test label (`up.rs`). Swift: shared `GuideReply.parse`; `hasMissingRequiredPermission` treats any non-`granted` required state as missing; `ComputerAppsModel.openError` separated from `statusError`; `GuidePane.systemSettingsURL` non-optional; `Presenter` falls back to the Privacy & Security root when the guide fails; new `ComputerAppsGuideTests` + expanded permission-probe tests. Known accepted refusals: `full_disk_access_probe` keeps `EACCES`→`Platform(EACCES)` (frozen sheet contract), `desktop_access_set` write failures keep `invalid_request` (frozen error catalogue has no storage code), and `up09_tcc_reidentity` stays in the default integration profile per `OPEN-7` (documented in `CI-AND-RELEASE.md` §2.1).
 
@@ -754,7 +759,10 @@ control display is `is_blank: false`. The host run exited 0 with
 no image bytes were printed or stored, no TCC prompt / `TCC.db` edit / `sudo` was used; the
 trigger `osascript` child was killed and the dialog dismissed. Recorded in
 `docs/spikes/05-screencapturekit.md` and `docs/PARITY.md` (`Shot/mask`, `Shot/**Total**`). The
-`tcc-integration` lane job remains pending (`RT155`/`RT163`).
+`tcc-integration` lane job remains pending (`RT155`/`RT163`) — superseded 2026-12-28: the lane
+landed in PR #39 (squash `edfed53`) on the self-hosted `anton-tcc-arm64` runner `markmacmini-2`
+(online since 2026-12-27) and is green on `main` in CI run `52227710399` (push, head `edfed53`);
+`RT155`/`RT163` DONE and `O-13`/`OPEN-7` RESOLVED/CLOSED; see the 2026-12-28 round below.
 
 **RT159 — real signed-peer positive proof (PASS, golden host 2026-12-27).** Landed
 `scripts/signed-peer-conformance.sh` and the companion client
@@ -778,4 +786,34 @@ runtime token or key material and cleaned up the temp service process, bundles a
 directory. Recorded in `docs/PROJECTPLAN.md` (§3 Phase 5 Entry/Exit, RT51 state, §7.3
 peer-policy entry, 2026-12-27 live-proofs bullet), `docs/PARITY.md` (`UDS/peer` rows,
 `UDS/**Total**`) and `docs/runbooks/permissions-and-tcc.md` §1c. The `tcc-integration` lane job
-remains pending (`RT155`/`RT163`).
+remains pending (`RT155`/`RT163`) — superseded 2026-12-28: the lane landed in PR #39 (squash
+`edfed53`) on the self-hosted `anton-tcc-arm64` runner `markmacmini-2` (online since 2026-12-27)
+and is green on `main` in CI run `52227710399` (push, head `edfed53`); `RT155`/`RT163` DONE and
+`O-13`/`OPEN-7` RESOLVED/CLOSED; see the 2026-12-28 round below.
+
+## Round — 2026-12-28 RE12 TCC lane green on main and RT163 closeout (topic/re12-rt163-closeout)
+
+**Runner and lane.** The self-hosted runner `markmacmini-2` is registered and online since
+2026-12-27 with labels `self-hosted, macOS, ARM64, anton-tcc-arm64` (v2.339.1 at
+`~/actions-runner`; user LaunchAgent `actions.runner.mbuckaway.anton-cu.markmacmini-2`). PR #39
+(`RE12 RT155: tcc-integration CI lane on anton-tcc-arm64`) squash-merged to `main` as `edfed53`.
+Pre-merge validation: `workflow_dispatch` run `52222684623` on branch head `c9bb2b9` was green
+including the lane. First green lane run on `main`: CI run `52227710399` (push, head `edfed53`) —
+`lint`, `test`, `swift`, `ui-registry`, `Gate success` and TCC integration all success (steps
+T0–T7). `O-13` and `OPEN-7` are RESOLVED/CLOSED.
+
+**Prior PRs in the chain (2026-12-27/28).** PR #37 (squash `90be0fc`) landed `RT148` plan
+registration, the RD-41 CI trim and `RT150`–`RT154` gap closures; PR #38 (squash `9c2bc79`) landed
+`RT156`–`RT159` golden-host live conformance proofs. **PR #40 (squash `142493e`)** deflaked
+`DashboardRestartTests.hideDuringAwaitStopsSecondRequest` — a `DashboardRestartTests` timing race
+fixed in the `FakeRuntimeServer` `adminReplyGate`.
+
+**One-off ShellKit SIGPIPE on main run `52226139521` (head `142493e`).** The `Swift shell` job of
+the earlier main-push run `52226139521` exited with `error: Exited with unexpected signal code 13`
+(SIGPIPE) in the ShellKit test process; the same commit passed on PR #40 (`52224254218`) and the
+next main run (`52227710399`, head `edfed53`) is green. Not reproduced in 60 consecutive local
+ShellKit full-suite runs after the merge; recorded as an observation, no fix claimed.
+
+**Closeout.** `RT163` (runner registration + first green lane run) is DONE in `PR #41`
+(branch `topic/re12-rt163-closeout`). Remaining RE12 tasks `RT160`–`RT171` are PENDING; RE13 —
+0.9.0 → 1.0.0 releases (`RT172`–`RT176`) is PENDING.

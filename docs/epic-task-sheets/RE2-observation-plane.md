@@ -113,7 +113,11 @@ as `BLOCKING:` (§12), never worked around.
    record (signing identity,
    signed harness, `AXIsProcessTrusted() == true`) is recorded in
    `docs/spikes/17-observation-plane.md`, and real-AX conformance remains ENTRY for the
-   `tcc-integration` lane and is not a GitHub CI job (no secrets).
+   `tcc-integration` lane and is not a GitHub CI job (no secrets). **Superseded (RT163, 2026-12-28):**
+   the `tcc-integration` lane is now a GitHub CI job in `.github/workflows/ci.yml` (PR #39, squash
+   `edfed53`) on the self-hosted runner `markmacmini-2` (registered and online since 2026-12-27;
+   labels `self-hosted, macOS, ARM64, anton-tcc-arm64`); first green `main` run CI `52227710399`
+   (head `edfed53`); `O-13` and `OPEN-7` are closed.
 5. **The toolchain pins are available** (`CI-AND-RELEASE.md` §2.2): Rust `1.100.0`, edition 2024,
    MSRV from `[workspace.package] rust-version`, and a dated coverage nightly ≥ `nightly-2026-12-01`
    with `llvm-tools-preview`.
@@ -553,7 +557,7 @@ this epic must prove:
 | Change | Where | What it proves |
 |---|---|---|
 | Unit and functional observation tests (`ax01`–`ax19`, `schema` rows incl. `sch26`–`sch28`, `uds34`–`uds36`, `res04`, `res05`) | `test` job, `macos-15`, default `cargo nextest run` | bounds, depth boundary, renderer bytes, store, lease, alias/catalog, envelopes, subscriptions — TCC-independent, run against the `cu-core` seam, `test-platform` fake, injected clock and committed fixtures |
-| Real-AX golden-host conformance (`ax01`, `ax12`, `ax19` real-AX checks) and the 4,000-node scaling case on real AX | ENTRY: run on the granted golden host (adopted macOS 27.3 arm64; signed harness under System & App Protection Override; `AXIsProcessTrusted() == true`); the golden-host ENTRY/bootstrap record (signing identity, signed harness, `AXIsProcessTrusted() == true`) is recorded in `docs/spikes/17-observation-plane.md`, real-AX conformance remains ENTRY for the `tcc-integration` lane and is **not** a GitHub CI job. `tcc-integration` remains a planned lane, not in `ci.yml` (`CI-AND-RELEASE.md` §2.1, `O-13`; filter fixed at RE4) | real AX traversal, real capture cap, real payload layout |
+| Real-AX golden-host conformance (`ax01`, `ax12`, `ax19` real-AX checks) and the 4,000-node scaling case on real AX | ENTRY: run on the granted golden host (adopted macOS 27.3 arm64; signed harness under System & App Protection Override; `AXIsProcessTrusted() == true`); the golden-host ENTRY/bootstrap record (signing identity, signed harness, `AXIsProcessTrusted() == true`) is recorded in `docs/spikes/17-observation-plane.md`, real-AX conformance remains ENTRY for the `tcc-integration` lane and is **not** a GitHub CI job. `tcc-integration` remains a planned lane, not in `ci.yml` (`CI-AND-RELEASE.md` §2.1, `O-13`; filter fixed at RE4). **Superseded (RT163, 2026-12-28):** the lane now exists in `ci.yml` (PR #39, squash `edfed53`) on the self-hosted runner `markmacmini-2` (registered and online since 2026-12-27); first green `main` run CI `52227710399` (head `edfed53`); `O-13` closed | real AX traversal, real capture cap, real payload layout |
 | Fixture integrity | `scripts/fixtures-verify.sh`, run locally and in the epic-exit assertions (§7.2); not called by CI | every fixture hashes to the manifest and the pin |
 | No-skip invariant | the existing gate; asserted again in §7.2 | no `#[ignore]`, no default-profile filter (`CI-AND-RELEASE.md` §1 invariant 6) |
 
@@ -562,7 +566,10 @@ Rules that bind:
 - No trigger-level `paths:`/`paths-ignore:` may be added (`CI-AND-RELEASE.md` §1 invariant 3).
 - No step-level `if:` on a gate step; a skipped heavy job is red (§4.3).
 - A TCC-dependent test is never `#[ignore]`d and never silently excluded; the exact `tcc-integration`
-  filter is fixed at `RE4` with the suite (`O-13`), and that lane is not in `ci.yml` today. The RE2
+  filter is fixed at `RE4` with the suite (`O-13`), and that lane is not in `ci.yml` today.
+  **Superseded (RT163, 2026-12-28):** the lane now exists in `.github/workflows/ci.yml` (PR #39,
+  squash `edfed53`) on the self-hosted runner `markmacmini-2` (registered and online since
+  2026-12-27); first green `main` run CI `52227710399` (head `edfed53`); `O-13` closed. The RE2
   default-gate tests are TCC-independent (seam/fake/fixtures); the golden-host ENTRY/bootstrap record
   (signing identity, signed harness, `AXIsProcessTrusted() == true`) is recorded in
   `docs/spikes/17-observation-plane.md`, and real-AX conformance remains ENTRY for the
@@ -868,7 +875,10 @@ The phase exits only when all of these are checkable and true (`PROJECTPLAN.md` 
   golden-host ENTRY/bootstrap record (signing identity, signed harness, `AXIsProcessTrusted() ==
   true`) is recorded in `docs/spikes/17-observation-plane.md`, real-AX conformance remains ENTRY for
   the `tcc-integration` lane and is not a GitHub CI job; `tcc-integration` remains a planned lane, not
-  in `ci.yml` (`O-13`).
+  in `ci.yml` (`O-13`). **Superseded (RT163, 2026-12-28):** the lane now exists in
+  `.github/workflows/ci.yml` (PR #39, squash `edfed53`) on the self-hosted runner `markmacmini-2`
+  (registered and online since 2026-12-27); first green `main` run CI `52227710399` (head `edfed53`);
+  `O-13` and `OPEN-7` are closed.
 
 ### Risks
 

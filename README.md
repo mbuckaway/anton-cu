@@ -118,8 +118,14 @@ distribution is GitHub-only: four release assets
 (`anton-cu-<version>-arm64.dmg`, `anton-cu-<version>-arm64.pkg`, `SHA256SUMS`,
 `SHA256SUMS.minisig`; no `.zip`), the Homebrew cask [`Casks/anton-cu.rb`](Casks/anton-cu.rb), and
 the `## Install` section above. The tag-driven release round-trip is unexercised until the 1.0 tag
-(`docs/CI-AND-RELEASE.md` §11 O-18); the `tcc-integration` lane on `anton-tcc-arm64` is planned and
-release-blocking, not a merge gate (`OPEN-7`).
+(`docs/CI-AND-RELEASE.md` §11 O-18). The `tcc-integration` lane is live on the self-hosted
+`anton-tcc-arm64` runner (`markmacmini-2`, online since 2026-12-27; labels `self-hosted, macOS,
+ARM64, anton-tcc-arm64`) and green on `main` (CI run `52227710399`, push, head `edfed53`; PR #39
+squash `edfed53`); it is a non-gate lane on push/`workflow_dispatch` alongside `ci.yml` jobs
+`lint`, `test`, `swift`, `ui-registry` and `gate`; `OPEN-7`/`O-13` closed. **RE12 — Conformance
+closure is IN PROGRESS**: `RT148`–`RT159` DONE (PR #37 squash `90be0fc`; PR #38 squash `9c2bc79`),
+`RT163` DONE in `PR #41` (`topic/re12-rt163-closeout`); remaining RE12 tasks
+`RT160`–`RT171` PENDING; RE13 — 0.9.0 → 1.0.0 releases PENDING.
 
 **RE10 — Parity closure and 1.0 hardening is DONE** (merged to `main` via PR #33, squash
 `e6e56aa`, 2026-12-24; PR head commit `41398ce` with PR-head CI run 51523835574 `Gate success`
@@ -137,12 +143,15 @@ RD-1…RD-33. The post-merge `main` CI run
 running at the time of writing, and `Core on Linux arm64` failing by design (optional/informational
 job, never a merge gate). Honest residuals: the tag-driven GitHub release round-trip is unexercised
 until the 1.0 tag; `OPEN-7` (`anton-tcc-arm64` `tcc-integration` lane) is planned/absent and
-release-blocking per `docs/CI-AND-RELEASE.md` §8, not a merge gate; the 1.0 version bump remains
+release-blocking per `docs/CI-AND-RELEASE.md` §8, not a merge gate (superseded 2026-12-28: the lane
+landed in PR #39, squash `edfed53`, and is green on `main` run `52227710399`; `O-13`/`OPEN-7`
+closed); the 1.0 version bump remains
 its own PR (`docs/CI-AND-RELEASE.md` §4.4). The product-level cutover record is
 [`STATUS.md`](STATUS.md) `## Cutover record (1.0)`. **RE11 — UI contract conformance is DONE**
 (merged via PR #35, squash; branch `topic/re11-ui-contract-conformance` deleted); working branch
-`main`; the epic register is exhausted (all RE1..RE11 DONE). Next: the separate 1.0 version-bump PR
-and the `v1.0.0` tag. See
+`main`; the epic register was exhausted through RE1..RE11 before RE12/RE13 were registered
+(2026-12-27); next is the rest of RE12 (`RT160`–`RT171`) and RE13 — the `v0.9.0` rehearsal release,
+then the `v1.0.0` bump PR and tag (superseding the earlier single 1.0 version-bump next step). See
 [`STATUS.md`](STATUS.md) and [`TODO.md`](TODO.md) for the current state.
 
 ## Documents

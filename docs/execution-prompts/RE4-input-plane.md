@@ -35,6 +35,12 @@ observed; no fixture invented); U-15/U-36/U-50 closed; 1900 tests passed (PR #21
 `mismatch` · 0 `unverified`); the 2026-12-18 status and residual-limitation text below is the
 historical merge snapshot.
 
+**Supersession note (2026-12-28):** `O-13` is RESOLVED and `OPEN-7` is CLOSED: the `tcc-integration`
+job landed in `.github/workflows/ci.yml` via PR #39 (squash `edfed53`); the first green lane run on
+`main` is CI run `52227710399` (push, head `edfed53`, 2026-12-28, TCC integration success), with
+pre-merge `workflow_dispatch` validation run `52222684623` (head `c9bb2b9`) green including the lane.
+The "not a `ci.yml` job (`O-13`)" statements below are the historical RE4 record.
+
 **Writer mandate.** One `tdd-rust-writer` per task, PR fixes by `pr-fix-rust-writer`. Strict TDD,
 tests first. **Coverage mandate.** ≥90% line and ≥90% branch for Rust, non-zero raw counts, never
 excluded, lowered, skipped or vacuous; the only exclusion is `src/main.rs`. **Runtime mandate.** The

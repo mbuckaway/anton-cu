@@ -329,7 +329,10 @@ builds.
     SwiftFormat 0.64.7) and `O-7` (0 required approvals, verified 2026-12-14) are closed in
     `CI-AND-RELEASE.md` §2.2, §4.5 and §11. `RE1-ASM` is settled, not open: app assembly/signing runs
     only in release.yml build-sign (RE9; `RT87` creates the script), so this gate has no assembly step.
-    `tcc-integration` is **not** added in RE1 (its filter is fixed at RE4).
+    `tcc-integration` is **not** added in RE1 (its filter is fixed at RE4). Superseded
+    2026-12-28: the `tcc-integration` job is now added by RE12 `RT155` (PR #39, squash `edfed53`);
+    the first green lane run on `main` is CI run `52227710399` (push, head `edfed53`), with pre-merge
+    validation run `52222684623` (head `c9bb2b9`) green including the lane; `O-13`/`OPEN-7` closed.
 16. **`RT16` — walking-skeleton gate test** (`PROJECTPLAN.md` §3 Phase 1 Exit; the epic gate test,
     no `PARITY.md` row). Author
     `-P integration: ws01::ws01_hello_invoke_list_apps` on the real socket and wire it into the default

@@ -1,7 +1,25 @@
 # TODO — Anton-CU
 
 ## Delivery
-- Current work (2026-12-27): **RE12 Conformance closure is IN PROGRESS** — `RT149` (ShellKit
+- Current work (2026-12-28): **RE12 Conformance closure is IN PROGRESS** — the `tcc-integration`
+  lane is live on the self-hosted `anton-tcc-arm64` runner `markmacmini-2` (registered and online
+  since 2026-12-27; labels `self-hosted, macOS, ARM64, anton-tcc-arm64`; v2.339.1 at
+  `~/actions-runner`; user LaunchAgent `actions.runner.mbuckaway.anton-cu.markmacmini-2`) and
+  green on `main`. Landed: PR #37 (squash `90be0fc`; `RT148` plan registration, RD-41 CI trim,
+  `RT150`–`RT154` gap closures), PR #38 (squash `9c2bc79`; `RT156`–`RT159` golden-host live
+  conformance proofs), PR #39 (squash `edfed53`; `RT155` `tcc-integration` lane on
+  `anton-tcc-arm64`), PR #40 (squash `142493e`;
+  `DashboardRestartTests.hideDuringAwaitStopsSecondRequest` deflaked, `FakeRuntimeServer`
+  `adminReplyGate` timing race), and this closeout PR `PR #41`
+  (`topic/re12-rt163-closeout`; `RT163` runner registration + first green lane run DONE).
+  Pre-merge validation: `workflow_dispatch` run `52222684623` on branch head `c9bb2b9` green
+  including the lane. First green lane run on `main`: CI run `52227710399` (push, head `edfed53`) —
+  `lint`, `test`, `swift`, `ui-registry`, `Gate success` and TCC integration all success (steps
+  T0–T7). `O-13` and `OPEN-7` are RESOLVED/CLOSED. `ci.yml` jobs remain `lint`, `test`, `swift`,
+  `ui-registry`, `gate`, plus the non-gate `tcc-integration` lane on push/`workflow_dispatch`.
+  RE12 is IN PROGRESS (remaining `RT160`–`RT171` PENDING); RE13 0.9.0 → 1.0.0 releases is PENDING
+  (`docs/PROJECTPLAN.md` §7.4).
+- Prior (2026-12-27): **RE12 Conformance closure is IN PROGRESS** — `RT149` (ShellKit
   fake-server fd-reuse race and HUD timer flake) is DONE, merged via PR #36 (squash `86cb91e`,
   2026-12-27, branch `topic/re12-shellkit-fake-server-race` deleted); post-merge `main` CI run
   `52124309141` green. `RT148` (plan registration) is on `topic/re12-plan-registration` (PR #37
@@ -10,8 +28,9 @@
   `swift`, `ui-registry`, `gate` only (no docs/rustdoc step, no `core-linux` job) and the required
   check remains exactly `Gate success`. Host readiness probe passed: `capture-conformance`
   `status: ok`; `input-conformance` `overall: ok`, `accessibility` + `screen_recording` true;
-  signing keychain unlocked. RE12 is IN PROGRESS (`RT150`–`RT171` pending); RE13 0.9.0 → 1.0.0
-  releases is PENDING (`docs/PROJECTPLAN.md` §7.4).
+  signing keychain unlocked. RE12 is IN PROGRESS (`RT150`–`RT171` pending) — superseded 2026-12-28:
+  PR #37 merged as `90be0fc`; `RT148`–`RT159` and `RT163` are DONE (see the 2026-12-28 current-work
+  entry above); RE13 0.9.0 → 1.0.0 releases is PENDING (`docs/PROJECTPLAN.md` §7.4).
 - Branch: `main` (RE11 — UI contract conformance merged via PR #35, squash; branch
   `topic/re11-ui-contract-conformance` deleted; RE10 — Parity closure and 1.0 hardening merged via
   PR #33, squash `e6e56aa`,
@@ -24,8 +43,10 @@
   remediation merged via PR #17; RE1 merged via PR #14; branches deleted). Working branch: `main` —
   **RE11 — UI contract conformance is DONE** (merged via PR #35, squash; branch
   `topic/re11-ui-contract-conformance` deleted); the epic register is exhausted (all RE1..RE11
-  DONE); the next step is the separate 1.0 version-bump PR and the `v1.0.0` tag.
-- Current work: **RE11 — UI contract conformance is DONE** (merged via PR #35, squash; branch
+  DONE); the next step is the separate 1.0 version-bump PR and the `v1.0.0` tag (superseded
+  2026-12-27: RE12/RE13 registered; the release path is the v0.9.0 rehearsal release then v1.0.0 —
+  see the 2026-12-28 current-work entry above).
+- Prior (2026-12-27): **RE11 — UI contract conformance is DONE** (merged via PR #35, squash; branch
   `topic/re11-ui-contract-conformance` deleted); the epic register is exhausted (all RE1..RE11
   DONE); the next step is the separate 1.0 version-bump PR and the `v1.0.0` tag. Prior: **RE10 —
   Parity closure and 1.0 hardening is DONE** (merged to `main` via PR #33
@@ -46,8 +67,9 @@
   docs/rustdoc step).
   Honest residuals: the tag-driven GitHub release round-trip is unexercised until the 1.0 tag;
   `OPEN-7` (`anton-tcc-arm64` `tcc-integration` lane) is planned/absent and release-blocking per
-  `docs/CI-AND-RELEASE.md` §8, not a merge gate; the 1.0 version bump remains its own PR
-  (`docs/CI-AND-RELEASE.md` §4.4).
+  `docs/CI-AND-RELEASE.md` §8, not a merge gate (superseded 2026-12-28: the lane landed in PR #39,
+  squash `edfed53`, and is green on `main` in run `52227710399`; `O-13`/`OPEN-7` closed); the 1.0
+  version bump remains its own PR (`docs/CI-AND-RELEASE.md` §4.4).
 - Prior: RE9 — Distribution & update is DONE (merged to `main` via PR #31, squash `68391f9`;
   branch `topic/re9-distribution-update` deleted; 4,622 Rust tests, 92.20% lines / 90.75% branches,
   49 fixtures; Swift 23 app / 227 ShellKit; CI run `51187486466` green on `c21283c` including
@@ -78,7 +100,8 @@
       `0b778055e5be56df7657976b05db8d7945a7d0be95099ab73a20b7b9af7fca7b`); `up04` is `match`.
 - [x] `U-54` is closed by `up10_update_ui_states` (present and green in `cu-service::functional`);
       RT128's named Rec/MCP tests are verified green; `OPEN-7` (`anton-tcc-arm64` `tcc-integration` lane) is release-blocking, not a merge
-      gate; there is no docs gate (`ci.yml` has no docs job; `ui-registry`/`gate` on `macos-15`;
+      gate (superseded 2026-12-28: the lane landed in PR #39, squash `edfed53`, and is green on
+      `main` in run `52227710399`; `O-13`/`OPEN-7` closed); there is no docs gate (`ci.yml` has no docs job; `ui-registry`/`gate` on `macos-15`;
       `core-linux` optional/informational); distribution is GitHub-only. Superseded 2026-12-27
       (RD-41): the `cargo doc` step in `lint` and the optional `core-linux` job are removed;
       `ci.yml` jobs are `lint`, `test`, `swift`, `ui-registry`, `gate` only (no docs/rustdoc step).
@@ -104,7 +127,9 @@
       `gate` only (no docs/rustdoc step).
 - [x] Honest residuals: the tag-driven GitHub release round-trip is unexercised until the 1.0 tag;
       `OPEN-7` (`anton-tcc-arm64` `tcc-integration` lane) is planned/absent and release-blocking per
-      `docs/CI-AND-RELEASE.md` §8, not a merge gate; the 1.0 version bump remains its own PR
+      `docs/CI-AND-RELEASE.md` §8, not a merge gate (superseded 2026-12-28: the lane landed in
+      PR #39, squash `edfed53`, and is green on `main` in run `52227710399`; `O-13`/`OPEN-7`
+      closed); the 1.0 version bump remains its own PR
       (`docs/CI-AND-RELEASE.md` §4.4). Next: RE11 — UI contract conformance
       (`topic/re11-ui-contract-conformance`, not started) — superseded 2026-12-26: **RE11 — UI
       contract conformance is DONE** (merged via PR #35, squash; branch
@@ -147,6 +172,26 @@
       `ShareableContentCache`, `BoundedScreenshot`).
 - [x] RT147 — release shell-script hardening (Developer ID type asserts; `--verify-app` plist reads).
 
+## RE12 conformance closure — lane and runner (2026-12-28)
+- [x] `RT155` — `tcc-integration` lane on `anton-tcc-arm64` landed via PR #39 (squash `edfed53`);
+      non-gate lane on push/`workflow_dispatch`, `Gate success` unchanged.
+- [x] Runner registration — self-hosted runner `markmacmini-2` online since 2026-12-27 (labels
+      `self-hosted, macOS, ARM64, anton-tcc-arm64`; v2.339.1 at `~/actions-runner`; user
+      LaunchAgent `actions.runner.mbuckaway.anton-cu.markmacmini-2`).
+- [x] `RT163` — runner registration + first green lane run: pre-merge `workflow_dispatch` run
+      `52222684623` on branch head `c9bb2b9` green including the lane; first green lane run on
+      `main` is CI run `52227710399` (push, head `edfed53`): `lint`, `test`, `swift`, `ui-registry`,
+      `Gate success` and TCC integration all success (steps T0–T7). Closeout in `PR #41`
+      (`topic/re12-rt163-closeout`).
+- [x] `O-13`/`OPEN-7` — RESOLVED/CLOSED (lane live on `anton-tcc-arm64`, green on `main` run
+      `52227710399`).
+- [x] `RT148` plan registration, RD-41 CI trim, `RT150`–`RT154` gap closures — PR #37 (squash
+      `90be0fc`); `RT156`–`RT159` golden-host live conformance proofs — PR #38 (squash `9c2bc79`);
+      `DashboardRestartTests.hideDuringAwaitStopsSecondRequest` deflaked — PR #40 (squash
+      `142493e`, `FakeRuntimeServer` `adminReplyGate` timing race).
+- [ ] Remaining RE12 tasks: `RT160`–`RT171` PENDING (`RT163` closed in this closeout PR); RE13 —
+      0.9.0 → 1.0.0 releases (`RT172`–`RT176`) PENDING.
+
 ## Next
 - [x] Open PR #33 for `topic/re10-parity-hardening`, wait for `Gate success`, merge, then mark RE10
       DONE (mark-done PR after merge): PR #33 opened
@@ -164,13 +209,15 @@
       match · 33 fixed · 0 mismatch · 0 unverified; 57 fixtures; RT105 rehearsal PASS; 4,769 default
       + 4,816 feature-on Rust tests, 92.11% lines / 90.58% branches; Swift 28 app / 236 ShellKit;
       D-01…D-37; RD-1…RD-33; honest residuals: tag-driven release round-trip unexercised until the
-      1.0 tag, `OPEN-7` release-blocking per `CI-AND-RELEASE.md` §8, 1.0 version bump its own PR per
-      §4.4).
+      1.0 tag, `OPEN-7` release-blocking per `CI-AND-RELEASE.md` §8 (superseded 2026-12-28: lane
+      landed in PR #39, squash `edfed53`, green on `main` run `52227710399`; `O-13`/`OPEN-7`
+      closed), 1.0 version bump its own PR per §4.4).
 - [x] RE11 — UI contract conformance: DONE — merged via PR #35 (squash; branch
       `topic/re11-ui-contract-conformance` deleted); the epic register is exhausted (all
       RE1..RE11 DONE).
-- [ ] Next: the separate 1.0 version-bump PR and the `v1.0.0` tag (`docs/CI-AND-RELEASE.md`
-      §4.4, §5.1).
+- [ ] Next: RE13 — the `v0.9.0` rehearsal release, then the `v1.0.0` bump PR and `v1.0.0` tag
+      (`docs/PROJECTPLAN.md` §7.4; `docs/CI-AND-RELEASE.md` §4.4, §5.1) — supersedes the earlier
+      single 1.0 version-bump PR and `v1.0.0` tag next step.
 
 ## Non-goals — do not implement
 
@@ -275,8 +322,9 @@
       verified at merge; 945 tests and 34 fixtures verified on `main` after PR #17 and the RE3
       Phase 0 fixtures; coverage at merge 96.58% lines / 95.31% branches (4560/618); the golden-host
       ENTRY/bootstrap record is in `docs/spikes/17-observation-plane.md`, and real-AX conformance
-      remains ENTRY for the `tcc-integration` lane and is not a GitHub CI job); `Gate success` green
-      on the PR head.
+      remains ENTRY for the `tcc-integration` lane and is not a GitHub CI job; superseded
+      2026-12-27/28: `RT157` real-AX conformance PASS, the lane landed in PR #39 (squash
+      `edfed53`) and is green on `main` in run `52227710399`); `Gate success` green on the PR head.
 - [x] RE3 Phase 0 fixtures/evidence landed on `topic/re3-screenshots`: three static 0.7.10
       screenshot fixtures captured and hashed (`screenshots/jpeg-encode.json`, `pixel-payload.json`,
       `lease-pool.json`); grant transition recorded in `docs/spikes/05-screencapturekit.md`; PARITY §6
@@ -299,7 +347,9 @@
       989x646, `byte_length` 82242, `is_blank=false`, `fnv1a64=111a1ee2ac7f60a2`; all `status: ok`;
       evidence in `docs/spikes/05-screencapturekit.md`. Auth-dialog masking remains proven by the
       TCC-free seam/fixture test `shot06` (no live auth dialog used); the `tcc-integration` GitHub
-      job remains planned/not present (O-13); the leased-window path still tracks the pool lease
+      job remains planned/not present (O-13; superseded 2026-12-28: the lane landed in PR #39,
+      squash `edfed53`, and is green on `main` in run `52227710399`; `O-13`/`OPEN-7` closed); the
+      leased-window path still tracks the pool lease
       around single-shot `SCScreenshotManager` (not full leased `SCStream`); `PreviewStore` is
       shared across connections but the RT34 fake-session seam remains until RE8; the admin gate
       seam remains RE5 `RT53`. CI on PR #18 was green (all 8 checks passed including `Gate success`);
@@ -347,7 +397,9 @@
       ee31659a00637be255009ebfe056a3cd99d7fce08bc4e48dfdabf7e89c95aea6`). **PKG is now a required
       release asset per owner direction 2026-12-17**: the four assets are `.dmg`, `.pkg`,
       `SHA256SUMS` (two lines) and `SHA256SUMS.minisig`. `OPEN-7` (`anton-tcc-arm64`
-      `tcc-integration` lane) remains release-blocking per `CI-AND-RELEASE.md` §8, not a merge gate.
+      `tcc-integration` lane) remains release-blocking per `CI-AND-RELEASE.md` §8, not a merge gate
+      — superseded 2026-12-28: the lane landed in PR #39 (squash `edfed53`) and is green on
+      `main` in run `52227710399`; `O-13`/`OPEN-7` closed.
 - [x] RE9: merged to `main` via PR #31 (squash `68391f9`; branch `topic/re9-distribution-update`
       deleted). RT124 release-rehearsal evidence recorded: run 51185494085 green; RT131 closed
       `U-48` via `fixtures/kimicu-0.7.10/update/state-schemas.json` (SHA-256
@@ -374,7 +426,9 @@
       `core-linux` job are removed; `ci.yml` jobs are `lint`, `test`, `swift`, `ui-registry`,
       `gate` only (no docs/rustdoc step). Honest residuals: `OPEN-7` (`anton-tcc-arm64`
       `tcc-integration` lane) is planned/absent and release-blocking per
-      `docs/CI-AND-RELEASE.md` §8, not a merge gate; the tag-driven
+      `docs/CI-AND-RELEASE.md` §8, not a merge gate (superseded 2026-12-28: the lane landed in
+      PR #39, squash `edfed53`, and is green on `main` in run `52227710399`; `O-13`/`OPEN-7`
+      closed); the tag-driven
       release round-trip is unexercised until the 1.0 tag (`O-18`); the 1.0 version bump remains its
       own PR (`docs/CI-AND-RELEASE.md` §4.4). Next: RE11 — UI contract conformance
       (`topic/re11-ui-contract-conformance`, not started) — superseded 2026-12-26: **RE11 — UI

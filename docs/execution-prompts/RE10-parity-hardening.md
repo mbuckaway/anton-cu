@@ -261,6 +261,14 @@ conformance remains ENTRY for the `tcc-integration` lane and is not a GitHub CI 
 self-hosted `tcc-integration` lane on `anton-tcc-arm64` is reachable. If any entry condition is false, stop with a
 `BLOCKING:` line — do not fabricate a pass.
 
+**Supersession note (2026-12-28):** the `tcc-integration` lane is no longer "planned": the job
+landed in `.github/workflows/ci.yml` via PR #39 (squash `edfed53`), the runner `markmacmini-2` is
+registered and online since 2026-12-27 (`anton-tcc-arm64`), the first green lane run on `main` is CI
+run `52227710399` (push, head `edfed53`, 2026-12-28, TCC integration success), and pre-merge
+`workflow_dispatch` validation run `52222684623` (head `c9bb2b9`) was green including the lane
+(`O-13` RESOLVED, `OPEN-7` CLOSED). The planned-lane wording above is the historical RE10 record;
+RE10's own `OPEN-7` (B-1 resolution shape) is unrelated and unchanged.
+
 ## Rules of engagement
 
 **Plan mode first.** Before editing, produce a plan that contains: (a) the read set above, confirmed

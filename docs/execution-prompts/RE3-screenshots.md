@@ -24,6 +24,12 @@ seam remains RE5 `RT53`. CI on PR #18 was green (all 8 checks passed including `
 PR #18 merged to `main` via squash `1be4b58` and branch `topic/re3-screenshots` was deleted. No
 RE3 work remains. See `docs/epic-task-sheets/RE3-screenshots.md` §11.
 
+**Supersession note (2026-12-28):** `O-13` is RESOLVED and `OPEN-7` is CLOSED: the `tcc-integration`
+job landed in `.github/workflows/ci.yml` via PR #39 (squash `edfed53`); the first green lane run on
+`main` is CI run `52227710399` (push, head `edfed53`, 2026-12-28, TCC integration success), with
+pre-merge `workflow_dispatch` validation run `52222684623` (head `c9bb2b9`) green including the lane.
+The planned/not-present `tcc-integration` statements below are the historical RE3 record.
+
 You are the executing agent for **`RE3` — Screenshots and attachments**, Phase 3 of the Anton-CU
 port. You own six tasks: **RT29, RT30, RT31, RT32, RT33, RT34**, and nothing else. This prompt is the
 1:1 pair of `docs/epic-task-sheets/RE3-screenshots.md`; if the two disagree, the sheet and

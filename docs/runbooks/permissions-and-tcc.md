@@ -8,10 +8,11 @@ panel guides (`apps/AntonCU/Packages/ShellKit`), and the bundled per-user launch
 `crates/cu-macos/src/launchd.rs`, `apps/AntonCU/Packages/ShellKit/Sources/ShellKit/AgentRegistrar.swift`)
 are landed (RE6/RE7 merged to `main`). §1a records the macOS 27.3 app-control grant split (Privacy &
 Security → System & App Protection Override), the RD-21/RD-22 grant-path decisions and the resolved
-fine-grained permission review. §1b records `OPEN-7`: the self-hosted `tcc-integration` lane on
+fine-grained permission review. §1b records `OPEN-7` (closed 2026-12-28): the self-hosted `tcc-integration` lane on
 `anton-tcc-arm64` is release-blocking and not a merge gate (the `tcc-integration` job landed in
-`.github/workflows/ci.yml` and the `markmacmini-2` runner was registered and verified online,
-2026-12-27). §1c records the golden-host lane setup and the RT156 real-TCC re-identity, RT158 live
+`.github/workflows/ci.yml` since PR #39 (squash `edfed53`) and the `markmacmini-2` runner was
+registered and verified online, 2026-12-27; the first green lane run on `main` is CI run
+`52227710399` on `edfed53`, 2026-12-28). §1c records the golden-host lane setup and the RT156 real-TCC re-identity, RT158 live
 masked-auth-dialog and RT159 real signed-peer records. §1d records the lane host setup: runner
 registration, host prerequisites and verify commands. Apple's TCC behaviour described here is
 stable platform behaviour, not a project fact.
@@ -207,14 +208,21 @@ and later that legacy pane is assistive-technology-only; it is no longer where g
   `.github/workflows/ci.yml` (`tcc-integration`, name `TCC integration`; RE12 `RT155` / RD-34):
   `runs-on: anton-tcc-arm64`, non-PR only (`if: github.event_name != 'pull_request'`), job env
   `DEVELOPER_ID_APPLICATION_IDENTITY: "Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)"`, and
-  steps T1–T7 (T1 frozen 17-row input selector with count assert == 17 then `cargo nextest run`;
-  T2 capture; T3 input with `--timeout-ms 2000`; T4 tcc-reidentity; T5 ax; T6 auth-mask; T7
-  signed-peer conformance scripts). The self-hosted runner `markmacmini-2` (labels `self-hosted,
-  macOS, ARM64, anton-tcc-arm64`) was registered on the arm64 macOS 27.4 host and is online,
-  verified with `gh api repos/mbuckaway/anton-cu/actions/runners` (2026-12-27; §1d). Historical
-  (superseded 2026-12-27): before the job and runner landed, no `anton-tcc-arm64` runner was
-  registered and no `tcc-integration` job existed in `.github/workflows/ci.yml`, which was recorded
-  as `OPEN-7`. The lane is **release-blocking** (`CI-AND-RELEASE.md` §8) and **not a merge gate**:
+  steps T0–T7 (T0 wakes the display (`caffeinate`) and unlocks the signing keychain in the runner
+  session from the 0600 file `~/traillens-signing/.work/kc.pw`; T1 frozen 17-row input selector
+  with count assert == 17 then `cargo nextest run`; T2 capture; T3 input with `--timeout-ms 2000`;
+  T4 tcc-reidentity; T5 ax; T6 auth-mask; T7 signed-peer conformance scripts). The self-hosted
+  runner `markmacmini-2` (labels `self-hosted, macOS, ARM64, anton-tcc-arm64`) was registered on
+  the arm64 macOS 27.4 host and is online, verified with
+  `gh api repos/mbuckaway/anton-cu/actions/runners` (2026-12-27; §1d). The job lives in
+  `.github/workflows/ci.yml` since PR #39 (squash `edfed53`). Historical (superseded 2026-12-27):
+  before the job and runner landed, no `anton-tcc-arm64` runner was registered and no
+  `tcc-integration` job existed in `.github/workflows/ci.yml`, which was recorded as `OPEN-7`.
+  Superseded 2026-12-28: `OPEN-7` is closed — CI run `52227710399` (push, head `edfed53`) passed
+  `lint`, `test`, `swift`, `ui-registry`, `Gate success` and `TCC integration` (steps T0–T7), and
+  pre-merge validation run `52222684623` (`workflow_dispatch`, branch head `c9bb2b9`) was green
+  including the lane; `O-13` is resolved. The lane is **release-blocking** (`CI-AND-RELEASE.md`
+  §8) and **not a merge gate**:
   it is not a required PR context and is never a `needs:` input to `Gate success`.
 - **Fixed filter.** The lane selector is
   `-E 'test(/in(01|0[4-9]|1[0-7]|19|21)_/)'`, selecting exactly 17 `in::` rows
@@ -308,7 +316,8 @@ and later that legacy pane is assistive-technology-only; it is no longer where g
   The run used no TCC prompt, no `TCC.db` edit and no `sudo`. The result is a host-run record, not
   a CI run id: the `tcc-integration` lane job was still pending (`RT155`/`RT163`) at the time of
   this record (superseded 2026-12-27: the job and the `anton-tcc-arm64` runner now exist — §1b,
-  §1d).
+  §1d; superseded 2026-12-28: first green lane run on `main` is CI run `52227710399` on `edfed53`,
+  pre-merge validation run `52222684623` on branch head `c9bb2b9`; `OPEN-7` closed — §1b, §1d).
 - **RT158 live masked-auth-dialog record (2026-12-27).** `scripts/auth-mask-conformance.sh`
   builds and signs the temporary `ca.buckaway.anton-cu.harness` bundle and runs
   `crates/cu-macos/examples/auth_mask_conformance.rs` over `cu_macos::capture::conformance`
@@ -339,7 +348,9 @@ and later that legacy pane is assistive-technology-only; it is no longer where g
   token or key material and removed its temp process, bundles and data directory. The result is
   a host-run record, not a CI run id: the `tcc-integration` lane job was still pending
   (`RT155`/`RT163`) at the time of this record (superseded 2026-12-27: the job and the
-  `anton-tcc-arm64` runner now exist — §1b, §1d).
+  `anton-tcc-arm64` runner now exist — §1b, §1d; superseded 2026-12-28: first green lane run on
+  `main` is CI run `52227710399` on `edfed53`, pre-merge validation run `52222684623` on branch
+  head `c9bb2b9`; `OPEN-7` closed — §1b, §1d).
 
 ### 1d. Lane host setup (`anton-tcc-arm64`)
 
@@ -403,7 +414,11 @@ and later that legacy pane is assistive-technology-only; it is no longer where g
   online with label `anton-tcc-arm64`), `security find-identity -v -p codesigning` (the Developer ID
   identity is present), and the six conformance scripts from §1c: `scripts/capture-conformance.sh`,
   `scripts/input-conformance.sh`, `scripts/tcc-reidentity-conformance.sh`, `scripts/ax-conformance.sh`,
-  `scripts/auth-mask-conformance.sh` and `scripts/signed-peer-conformance.sh`.
+  `scripts/auth-mask-conformance.sh` and `scripts/signed-peer-conformance.sh`. Recorded green lane run
+  (2026-12-28): CI run `52227710399` on `main` head `edfed53` (push, PR #39 squash `edfed53`) —
+  `lint`, `test`, `swift`, `ui-registry`, `Gate success` and `TCC integration` (steps T0–T7) all
+  success; pre-merge validation run `52222684623` (`workflow_dispatch`, branch head `c9bb2b9`) was
+  green including the lane.
 - **Workflow.** Job `tcc-integration` ("TCC integration") in `.github/workflows/ci.yml`:
   `runs-on: anton-tcc-arm64`, `if: github.event_name != 'pull_request'`, job env
   `DEVELOPER_ID_APPLICATION_IDENTITY: "Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)"`, and
@@ -415,7 +430,11 @@ and later that legacy pane is assistive-technology-only; it is no longer where g
   `scripts/auth-mask-conformance.sh`; T7 `scripts/signed-peer-conformance.sh`. It is
   release-blocking and not a merge gate (§1b). The RT156 and RT159 records in §1c note the lane job
   was still pending (`RT155`/`RT163`); that absence is superseded by the landed job and the
-  registered, online runner above. No lane CI run id is recorded here yet.
+  registered, online runner above. Superseded 2026-12-28: the lane is green on `main` — CI run
+  `52227710399` (push, head `edfed53`, PR #39 squash `edfed53`) passed `lint`, `test`, `swift`,
+  `ui-registry`, `Gate success` and `TCC integration` (steps T0–T7); pre-merge validation run
+  `52222684623` (`workflow_dispatch`, branch head `c9bb2b9`) was green including the lane; `OPEN-7`
+  is closed and `O-13` is resolved.
 
 ## 2. The permission flow (what the code implements)
 
