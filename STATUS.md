@@ -10,9 +10,13 @@ Updated: 2026-12-28
 ## Phase
 **RE12 — Conformance closure is IN PROGRESS** (registered 2026-12-27; `RT148`–`RT160` and
 `RT163`–`RT171` DONE — `RT160` and `RT164`–`RT171` merged in PR #42, squash `fe22af9`; `RT161` and
-`RT162` PENDING owner-run); **RE13 — 0.9.0 → 1.0.0 releases is IN PROGRESS** — the `0.9.0` version
-bump (`RT172`) is its own PR `PR #43` on branch `topic/re13-rt172-version-0-9-0`; **next:
-tag `v0.9.0`** (`RT173`). The `tcc-integration` lane is live on the
+`RT162` PENDING owner-run); **RE13 — 0.9.0 → 1.0.0 releases is IN PROGRESS** — tag `v0.9.0` was
+tagged on `5eec573` (PR #43 squash `5eec573`, bump RT172) and its `Release` run `52403917163`
+passed `guard` and `build-sign` and uploaded the four assets, then failed in `publish` on a
+pipeline `--jq` invocation bug (round-trip skipped; the release is marked pre-release per
+`CI-AND-RELEASE.md` §10); the pipeline fix landed in PR #44 (squash `76b0823`); the `0.9.1` patch
+bump is its own PR `PR #45` on branch `topic/re13-rt172b-version-0-9-1`; **next:
+tag `v0.9.1`**. The `tcc-integration` lane is live on the
 self-hosted `anton-tcc-arm64` runner `markmacmini-2` (online since 2026-12-27) and green on `main`
 (CI run `52227710399`, push, head `edfed53`; PR #39 squash `edfed53`); `RT163` merged in `PR #41`
 (squash `6ae4d01`; green `main` run `52232432635`); `O-13` and `OPEN-7` are
