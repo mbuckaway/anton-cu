@@ -152,3 +152,55 @@ jobs:
           check swift        "${{ needs.swift.result }}"
           check ui-registry  "${{ needs['ui-registry'].result }}"
           exit "$status"
+
+  # TCC integration lane (RE12 RT155 / RD-34; CI-AND-RELEASE.md §2.1, §3.1).
+  # Self-hosted arm64 host with the pre-seeded TCC grants for the signed harness
+  # bundle ca.buckaway.anton-cu.harness. Deliberately NOT a merge gate: it is not
+  # a `needs:` of `gate`, not a required context, has no `continue-on-error` and
+  # no `paths:` filter. It runs only on non-PR events, so an offline lane host
+  # can never block a merge. The signing keychain must be unlocked on the lane
+  # host before a run (docs/runbooks/permissions-and-tcc.md, lane-host setup).
+  tcc-integration:
+    name: TCC integration
+    runs-on: anton-tcc-arm64
+    if: github.event_name != 'pull_request'
+    timeout-minutes: 60
+    env:
+      DEVELOPER_ID_APPLICATION_IDENTITY: "Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-nextest@0.9.152
+      - name: T1. Frozen input selector (17 rows), with a non-zero count assert
+        run: |
+          count="$(cargo nextest list --locked -E 'test(/in(01|0[4-9]|1[0-7]|19|21)_/)' | grep -c 'in::in' || true)"
+          echo "selected rows: $count"
+          test "$count" -eq 17
+          cargo nextest run --locked -E 'test(/in(01|0[4-9]|1[0-7]|19|21)_/)'
+      - name: T2. Live ScreenCaptureKit conformance
+        run: |
+          scripts/capture-conformance.sh --output "$RUNNER_TEMP/capture-conformance.json"
+          jq -e '.status == "ok"' "$RUNNER_TEMP/capture-conformance.json"
+      - name: T3. Live input conformance
+        run: |
+          bash scripts/input-conformance.sh --timeout-ms 2000 --output "$RUNNER_TEMP/input-conformance.json"
+          jq -e '.overall == "ok" and .accessibility == true and .screen_recording == true' \
+            "$RUNNER_TEMP/input-conformance.json"
+      - name: T4. Real-TCC re-identity proof
+        run: |
+          scripts/tcc-reidentity-conformance.sh --output "$RUNNER_TEMP/tcc-reidentity-conformance.json"
+          jq -e '.verdict == "PASS" and .grantedHarness.accessibility == true and .grantedHarness.screen_recording == true and .resignedCopy.accessibility == false and .resignedCopy.screen_recording == false' \
+            "$RUNNER_TEMP/tcc-reidentity-conformance.json"
+      - name: T5. Real-AX conformance
+        run: |
+          scripts/ax-conformance.sh --output "$RUNNER_TEMP/ax-conformance.json"
+          jq -e '.status == "ok"' "$RUNNER_TEMP/ax-conformance.json"
+      - name: T6. Live masked-auth-dialog proof
+        run: |
+          scripts/auth-mask-conformance.sh --output "$RUNNER_TEMP/auth-mask-conformance.json"
+          jq -e '.auth_dialog_masked == true' "$RUNNER_TEMP/auth-mask-conformance.json"
+      - name: T7. Real signed-peer positive proof
+        run: |
+          scripts/signed-peer-conformance.sh --output "$RUNNER_TEMP/signed-peer-conformance.json"
+          jq -e '.signedPeer == "accepted" and .unsignedPeer == "rejected"' "$RUNNER_TEMP/signed-peer-conformance.json"
