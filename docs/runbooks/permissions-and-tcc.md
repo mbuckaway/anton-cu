@@ -8,10 +8,13 @@ panel guides (`apps/AntonCU/Packages/ShellKit`), and the bundled per-user launch
 `crates/cu-macos/src/launchd.rs`, `apps/AntonCU/Packages/ShellKit/Sources/ShellKit/AgentRegistrar.swift`)
 are landed (RE6/RE7 merged to `main`). §1a records the macOS 27.3 app-control grant split (Privacy &
 Security → System & App Protection Override), the RD-21/RD-22 grant-path decisions and the resolved
-fine-grained permission review. §1b records `OPEN-7`: the planned self-hosted `tcc-integration` lane
-on `anton-tcc-arm64` is release-blocking and not a merge gate. §1c records the golden-host lane
-setup and the RT156 real-TCC re-identity, RT158 live masked-auth-dialog and RT159 real signed-peer
-records. Apple's TCC behaviour described here is stable platform behaviour, not a project fact.
+fine-grained permission review. §1b records `OPEN-7`: the self-hosted `tcc-integration` lane on
+`anton-tcc-arm64` is release-blocking and not a merge gate (the `tcc-integration` job landed in
+`.github/workflows/ci.yml` and the `markmacmini-2` runner was registered and verified online,
+2026-12-27). §1c records the golden-host lane setup and the RT156 real-TCC re-identity, RT158 live
+masked-auth-dialog and RT159 real signed-peer records. §1d records the lane host setup: runner
+registration, host prerequisites and verify commands. Apple's TCC behaviour described here is
+stable platform behaviour, not a project fact.
 
 **Decides:** `docs/ANTON-CU-DESIGN-AND-FLOW.md` §4.5 (permissions and desktop access), RD-6
 (background input; no global event post), RD-7 (local only), RD-11 (bundle identifier, launch-agent
@@ -52,9 +55,11 @@ TCC probes: `accessibility_trusted_with_options_no_prompt` (`AXIsProcessTrustedW
 `denied`, `ENOENT` → `absent`) in `crates/cu-macos/src/permissions.rs`; poll interval 0.5 s, maximum
 timeout 240 s (`POLL_INTERVAL`, `MAX_TIMEOUT_MS`); wire tokens `granted`/`denied`/`absent` and
 `input_monitoring: "not_required"` (`crates/cu-service/src/admin.rs`). The `tcc-integration` lane
-target runner is `anton-tcc-arm64` and its fixed filter is
-`-E 'test(/in(01|0[4-9]|1[0-7]|19|21)_/)'` (17 grant-dependent `in::` rows; excludes
-`up09_tcc_reidentity`, owned by `OPEN-7`/RE7). Reset commands: `tccutil reset <Service>
+runner label is `anton-tcc-arm64` (self-hosted runner `markmacmini-2`, labels `self-hosted, macOS,
+ARM64, anton-tcc-arm64`) and its fixed input filter is
+`-E 'test(/in(01|0[4-9]|1[0-7]|19|21)_/)'` (17 TCC-free `in::` rows that already run in the default
+`test` job on `macos-15`; excludes `up09_tcc_reidentity`, owned by `OPEN-7`/RE7; the lane's live
+proofs are the six conformance scripts). Reset commands: `tccutil reset <Service>
 io.github.mbuckaway.anton-cu`; verify a build with `codesign -dvvv dist/AntonCU.app` and
 `codesign -d --entitlements :- dist/AntonCU.app`.
 
@@ -116,6 +121,7 @@ io.github.mbuckaway.anton-cu`; verify a build with `codesign -dvvv dist/AntonCU.
 | Install/start the launch agent | §5 |
 | Ship a build and keep grants stable | §6, and `release-signing.md` |
 | Set up the golden host and run the live lane proofs | §1c |
+| Register/verify the self-hosted lane host and its prerequisites | §1d |
 
 ## 1. The permissions
 
@@ -196,22 +202,35 @@ and later that legacy pane is assistive-technology-only; it is no longer where g
 
 ### 1b. The `tcc-integration` lane and `OPEN-7` (CD-2)
 
-- **Lane definition.** `tcc-integration` is the planned self-hosted lane on the runner target
-  `anton-tcc-arm64` (`docs/CI-AND-RELEASE.md` §2.1, §3.1). No `anton-tcc-arm64` runner is registered
-  and no `tcc-integration` job exists in `.github/workflows/ci.yml` — `OPEN-7` is recorded. The lane
-  is **release-blocking** (`CI-AND-RELEASE.md` §8) and **not a merge gate**: it is not a required PR
-  context and is never a `needs:` input to `Gate success`.
+- **Lane definition.** `tcc-integration` is the self-hosted lane on the runner label
+  `anton-tcc-arm64` (`docs/CI-AND-RELEASE.md` §2.1, §3.1). The job now exists in
+  `.github/workflows/ci.yml` (`tcc-integration`, name `TCC integration`; RE12 `RT155` / RD-34):
+  `runs-on: anton-tcc-arm64`, non-PR only (`if: github.event_name != 'pull_request'`), job env
+  `DEVELOPER_ID_APPLICATION_IDENTITY: "Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)"`, and
+  steps T1–T7 (T1 frozen 17-row input selector with count assert == 17 then `cargo nextest run`;
+  T2 capture; T3 input with `--timeout-ms 2000`; T4 tcc-reidentity; T5 ax; T6 auth-mask; T7
+  signed-peer conformance scripts). The self-hosted runner `markmacmini-2` (labels `self-hosted,
+  macOS, ARM64, anton-tcc-arm64`) was registered on the arm64 macOS 27.4 host and is online,
+  verified with `gh api repos/mbuckaway/anton-cu/actions/runners` (2026-12-27; §1d). Historical
+  (superseded 2026-12-27): before the job and runner landed, no `anton-tcc-arm64` runner was
+  registered and no `tcc-integration` job existed in `.github/workflows/ci.yml`, which was recorded
+  as `OPEN-7`. The lane is **release-blocking** (`CI-AND-RELEASE.md` §8) and **not a merge gate**:
+  it is not a required PR context and is never a `needs:` input to `Gate success`.
 - **Fixed filter.** The lane selector is
-  `-E 'test(/in(01|0[4-9]|1[0-7]|19|21)_/)'`, selecting exactly 17 grant-dependent input rows
-  (`in01`, `in04`–`in17`, `in19`, `in21`). `in18` is excluded: it is RT08's availability-gate test at
-  `crates/cu-core/tests/integration/in.rs:67`. On the lane, run:
-  `cargo nextest run --locked -P integration -E 'test(/in(01|0[4-9]|1[0-7]|19|21)_/)'`.
+  `-E 'test(/in(01|0[4-9]|1[0-7]|19|21)_/)'`, selecting exactly 17 `in::` rows
+  (`in01`, `in04`–`in17`, `in19`, `in21`). These 17 rows are TCC-free and already run in the default
+  `test` job on `macos-15`; the lane runs them as T1 with a count assert of exactly 17. The lane's
+  live proofs are the conformance scripts/examples: capture, input, tcc-reidentity, ax, auth-mask
+  and signed-peer (T2–T7; §1c verify commands). `in18` is excluded: it is RT08's availability-gate
+  test at `crates/cu-core/tests/integration/in.rs:67`. On the lane, T1 runs:
+  `cargo nextest run --locked -E 'test(/in(01|0[4-9]|1[0-7]|19|21)_/)'`.
 - **CD-2 — the lane filter excludes `up09_tcc_reidentity`.** `up09_tcc_reidentity`
   (`crates/cu-service/tests/integration/up.rs`) is owned by `OPEN-7`/RE7, is not one of the 17 `in::`
   rows, and is not selected by the lane filter. It runs in the default integration profile on
   `macos-15` as a grant-free LaunchServices/CDHash probe
   (`cargo nextest run --locked -P integration -E 'test(up09_tcc_reidentity)'`); its real-TCC
-  re-prompt half is the `OPEN-7` host requirement. Never `#[ignore]` it, never filter it out of the
+  re-prompt half is the `OPEN-7` host requirement, while the lane's T4 re-identity proof covers
+  real-TCC re-identity separately. Never `#[ignore]` it, never filter it out of the
   default run, and never mark the lane green without a run.
 - **Failure handling.** A red or absent `tcc-integration` run on the tagged commit is release-blocking
   (`CI-AND-RELEASE.md` §7, §8). Restore the grants and re-run on `anton-tcc-arm64`, or record `OPEN-7`
@@ -287,7 +306,9 @@ and later that legacy pane is assistive-technology-only; it is no longer where g
   }
   ```
   The run used no TCC prompt, no `TCC.db` edit and no `sudo`. The result is a host-run record, not
-  a CI run id: the `tcc-integration` lane job is still pending (`RT155`/`RT163`).
+  a CI run id: the `tcc-integration` lane job was still pending (`RT155`/`RT163`) at the time of
+  this record (superseded 2026-12-27: the job and the `anton-tcc-arm64` runner now exist — §1b,
+  §1d).
 - **RT158 live masked-auth-dialog record (2026-12-27).** `scripts/auth-mask-conformance.sh`
   builds and signs the temporary `ca.buckaway.anton-cu.harness` bundle and runs
   `crates/cu-macos/examples/auth_mask_conformance.rs` over `cu_macos::capture::conformance`
@@ -316,8 +337,85 @@ and later that legacy pane is assistive-technology-only; it is no longer where g
   `signedPeerTier: "admin"`, `signedPeerBundleId: "io.github.mbuckaway.anton-cu"`,
   `signedPeerCdhash: 28e8866bd4e9c6661ea37f65ad01036f1db4d53c`; the script never printed the
   token or key material and removed its temp process, bundles and data directory. The result is
-  a host-run record, not a CI run id: the `tcc-integration` lane job is still pending
-  (`RT155`/`RT163`).
+  a host-run record, not a CI run id: the `tcc-integration` lane job was still pending
+  (`RT155`/`RT163`) at the time of this record (superseded 2026-12-27: the job and the
+  `anton-tcc-arm64` runner now exist — §1b, §1d).
+
+### 1d. Lane host setup (`anton-tcc-arm64`)
+
+- **Runner.** The lane's self-hosted GitHub runner is `markmacmini-2` on the arm64 macOS 27.4
+  host: labels `self-hosted, macOS, ARM64, anton-tcc-arm64`, runner version v2.339.1 at
+  `/Users/mark/actions-runner`. It is installed as the per-user LaunchAgent
+  `actions.runner.mbuckaway.anton-cu.markmacmini-2`
+  (`~/Library/LaunchAgents/actions.runner.mbuckaway.anton-cu.markmacmini-2.plist`), installed with
+  `./svc.sh install` and started with `./svc.sh start`. The LaunchAgent runs in the user's GUI
+  session: the lane needs that GUI session logged in (for the RT158 `com.apple.SecurityAgent`
+  dialog) and the signing keychain unlocked in it.
+- **Registration (2026-12-27).** The registration token is fetched inline and never recorded; the
+  runner name is the host's `LocalHostName`:
+  ```console
+  $ gh api repos/actions/runner/releases/latest --jq .tag_name
+  # Download actions-runner-osx-arm64-<version>.tar.gz from
+  # https://github.com/actions/runner/releases/download/v<version>/actions-runner-osx-arm64-<version>.tar.gz
+  # and verify its sha256 against the release asset's digest (sha256:...) from the releases API.
+  $ shasum -a 256 actions-runner-osx-arm64-<version>.tar.gz
+  # Extract the tarball in ~/actions-runner, then:
+  $ ./config.sh --url https://github.com/mbuckaway/anton-cu \
+      --token "$(gh api -X POST repos/mbuckaway/anton-cu/actions/runners/registration-token --jq .token)" \
+      --name "$(scutil --get LocalHostName)" --labels anton-tcc-arm64 --unattended --work _work
+  $ ./svc.sh install && ./svc.sh start
+  $ gh api repos/mbuckaway/anton-cu/actions/runners
+  ```
+  The runner's `.path` file includes `/Users/mark/.cargo/bin`, `/usr/bin` (`jq`, `python3`) and
+  `/opt/homebrew/bin`; the lane steps require those tools on the runner PATH.
+- **Host prerequisites before a lane run.**
+  - **T0 host readiness (display awake + signing keychain).** The lane's T0 step first wakes the
+    display and holds it awake for the run (`caffeinate -u -t 2`, `caffeinate -d -t 3600`):
+    ScreenCaptureKit reports `no display` on a sleeping display, and the masked-auth-dialog proof
+    needs the GUI session logged in and unlocked. T0 then unlocks the signing keychain: the runner
+    LaunchAgent runs in its own security session, so a keychain unlocked in the GUI login session
+    is not visible to the lane. The job sets `DEVELOPER_ID_APPLICATION_IDENTITY` to
+    `Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)`; T0 unlocks
+    `~/traillens-signing/.work/build.keychain-db` with the passphrase from the 0600 file
+    `~/traillens-signing/.work/kc.pw` (read inline with `$(cat …)`, never printed or recorded),
+    adds the keychain to the user search list and asserts the Developer ID identity is visible
+    (`security find-identity -v -p codesigning`, count >= 1). The host's display must be able to
+    wake without a lock screen blocking the GUI proofs (keep the session unlocked). For
+    interactive host runs, wake the display and unlock and add the keychain in the GUI session the
+    same way (identity name only; never record key material or passphrases):
+    ```console
+    $ security unlock-keychain "$HOME/traillens-signing/.work/build.keychain-db"
+    $ security list-keychains -d user -s "$HOME/traillens-signing/.work/build.keychain-db" $(security list-keychains -d user | tr -d '"')
+    $ security find-identity -v -p codesigning
+    ```
+  - **Signed harness and grants.** The conformance scripts sign the temporary harness bundle
+    `ca.buckaway.anton-cu.harness` with the Developer ID identity and launch it via LaunchServices
+    (`open -n -W <bundle>`; a shell child is attributed to its responsible terminal/parent process,
+    §1a). On macOS 27.3 and later grant it under System Settings -> Privacy & Security -> System &
+    App Protection Override -> `+` -> **Choose App** -> enable; below macOS 27.3 use the
+    Accessibility and Screen Recording panes. Full Disk Access grants under its own pane. The grant
+    follows the signed code identity.
+  - **Relaunch.** After a grant (especially Screen Recording), quit and relaunch the bundle before
+    probing; the running process keeps its old denied state.
+  - **Boundaries.** The lane never edits `TCC.db` and never uses `sudo`; never use **Bypass System
+    Protections** — Choose App per-app scoping is the supported path (RD-21/RD-22, §1a).
+- **Verify commands.** `gh api repos/mbuckaway/anton-cu/actions/runners` (runner `markmacmini-2`
+  online with label `anton-tcc-arm64`), `security find-identity -v -p codesigning` (the Developer ID
+  identity is present), and the six conformance scripts from §1c: `scripts/capture-conformance.sh`,
+  `scripts/input-conformance.sh`, `scripts/tcc-reidentity-conformance.sh`, `scripts/ax-conformance.sh`,
+  `scripts/auth-mask-conformance.sh` and `scripts/signed-peer-conformance.sh`.
+- **Workflow.** Job `tcc-integration` ("TCC integration") in `.github/workflows/ci.yml`:
+  `runs-on: anton-tcc-arm64`, `if: github.event_name != 'pull_request'`, job env
+  `DEVELOPER_ID_APPLICATION_IDENTITY: "Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)"`, and
+  steps T0–T7: T0 wakes the display and unlocks the signing keychain in the runner session (see
+  above); T1 frozen 17-row
+  selector with count assert == 17 then `cargo nextest run`; T2
+  `scripts/capture-conformance.sh`; T3 `bash scripts/input-conformance.sh --timeout-ms 2000`; T4
+  `scripts/tcc-reidentity-conformance.sh`; T5 `scripts/ax-conformance.sh`; T6
+  `scripts/auth-mask-conformance.sh`; T7 `scripts/signed-peer-conformance.sh`. It is
+  release-blocking and not a merge gate (§1b). The RT156 and RT159 records in §1c note the lane job
+  was still pending (`RT155`/`RT163`); that absence is superseded by the landed job and the
+  registered, online runner above. No lane CI run id is recorded here yet.
 
 ## 2. The permission flow (what the code implements)
 
@@ -454,10 +552,12 @@ re-runs the action; there is no retry loop and no escalation.
   `BundleProgram = Contents/MacOS/anton-cu`, `ProgramArguments = [anton-cu, service]` (exactly two
   entries) and no `MachServices`; run `scripts/release-macos.sh --verify-app <app>`.
 - **G-13 — the `tcc-integration` lane never runs `up09_tcc_reidentity`.** Expected (CD-2): the fixed
-  `in::` filter selects only the 17 grant-dependent input rows; `up09_tcc_reidentity` is owned by
-  `OPEN-7`/RE7 and runs in the default integration profile on `macos-15` as a grant-free probe. Fix:
-  run `cargo nextest run --locked -P integration -E 'test(up09_tcc_reidentity)'` for the probe and
-  record the real-TCC half as `OPEN-7` with the host requirement (§1b).
+  `in::` filter selects only the 17 TCC-free input rows (they already run in the default `test` job
+  on `macos-15`); `up09_tcc_reidentity` is owned by `OPEN-7`/RE7 and runs in the default integration
+  profile on `macos-15` as a grant-free probe. Fix: run
+  `cargo nextest run --locked -P integration -E 'test(up09_tcc_reidentity)'` for the probe and
+  record the real-TCC half as `OPEN-7` with the host requirement (§1b); the lane's T4 re-identity
+  proof covers real-TCC re-identity separately.
 
 ## 5. The launch agent (the service's lifecycle)
 
@@ -587,6 +687,7 @@ launchctl bootout  "gui/$(id -u)/io.github.mbuckaway.anton-cu.service"
 | The desktop-access toggle or its file | Rules 7, §4 G-5, and `DESIGN.md` §3.1 |
 | The launch-agent path, `BundleProgram`/`ProgramArguments` contract, or registration | header machine-backed pins, §5, `apps/AntonCU/project.yml`, `crates/cu-macos/src/launchd.rs`, and `release-signing.md` §2.2 |
 | The `tcc-integration` lane, its filter, `OPEN-7`, or CD-2 | header machine-backed pins, §1b, §7, §8, and `CI-AND-RELEASE.md` §2.1 / §3.1 / §8 |
+| The lane host, runner registration, or lane host prerequisites | §1d, §1b, and `.github/workflows/ci.yml` `tcc-integration` |
 | An entitlement decision | Rules 5 and 11, §6, and `release-signing.md` (the entitlements file) |
 | The bundle identifier | §6 and `DESIGN.md` §3.1 |
 | macOS behaviour (a new re-consent rule, a changed API) | §1, §4, and the minimum-OS statement in `CI-AND-RELEASE.md` §5.2 |
