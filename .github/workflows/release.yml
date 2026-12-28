@@ -376,7 +376,7 @@ jobs:
             "dist/anton-cu-$VERSION-arm64.pkg" dist/SHA256SUMS dist/SHA256SUMS.minisig --clobber
 
           # A green publish with missing assets is a failure: assert the exact set.
-          gh release view "$TAG" --json assets --jq -r '.assets[].name' | sort > "$RUNNER_TEMP/assets.txt"
+          gh release view "$TAG" --json assets --jq '.assets[].name' | sort > "$RUNNER_TEMP/assets.txt"
           printf '%s\n' "anton-cu-$VERSION-arm64.dmg" "anton-cu-$VERSION-arm64.pkg" SHA256SUMS SHA256SUMS.minisig \
             | sort | diff -u - "$RUNNER_TEMP/assets.txt"
       - name: Update the Homebrew cask
