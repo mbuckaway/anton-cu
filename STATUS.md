@@ -11,7 +11,7 @@ Updated: 2026-12-28
 **RE12 — Conformance closure is IN PROGRESS** (registered 2026-12-27; `RT148`–`RT160` and
 `RT163`–`RT171` DONE — `RT160` and `RT164`–`RT171` merged in PR #42, squash `fe22af9`; `RT161` and
 `RT162` PENDING owner-run); **RE13 — 0.9.0 → 1.0.0 releases is IN PROGRESS** — the `0.9.0` version
-bump (`RT172`) is its own PR `PR #<bump PR>` on branch `topic/re13-rt172-version-0-9-0`; **next:
+bump (`RT172`) is its own PR `PR #43` on branch `topic/re13-rt172-version-0-9-0`; **next:
 tag `v0.9.0`** (`RT173`). The `tcc-integration` lane is live on the
 self-hosted `anton-tcc-arm64` runner `markmacmini-2` (online since 2026-12-27) and green on `main`
 (CI run `52227710399`, push, head `edfed53`; PR #39 squash `edfed53`); `RT163` merged in `PR #41`
