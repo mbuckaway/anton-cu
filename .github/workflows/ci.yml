@@ -198,7 +198,7 @@ jobs:
       - name: T3. Live input conformance
         run: |
           bash scripts/input-conformance.sh --timeout-ms 2000 --output "$RUNNER_TEMP/input-conformance.json"
-          jq -e '.overall == "ok" and .accessibility == true and .screen_recording == true' \
+          jq -e '.overall == "ok" and .permissions.accessibility == true and .permissions.screen_recording == true' \
             "$RUNNER_TEMP/input-conformance.json"
       - name: T4. Real-TCC re-identity proof
         run: |
