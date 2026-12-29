@@ -888,3 +888,49 @@ ShellKit full-suite runs after the merge; recorded as an observation, no fix cla
 `fixtures/conformance/` vectors; `cu-core` functional count 24; 121 UI controls (`CopyKeys` 313);
 `cargo fmt --check` and `cargo check -p cu-core -p cu-service --locked` pass after the
 comment-only edits. `RE13 — 0.9.0 → 1.0.0 releases` (`RT172`–`RT176`) remains PENDING.
+
+## Round — 2026-12-29 RE13 release rehearsal incident chain and v0.9.2 release (topic/re13-rt173-records)
+
+**Outcome.** RE13 `RT172` (version bumps) and `RT173` (tag, release run, cask PR, verification) are
+DONE via a fix-forward to `v0.9.2` (never a re-tag). `v0.9.2` is released; the owner
+install/Homebrew smoke is pending.
+
+**Incident chain and pipeline fixes.** PR #43 (squash `5eec573`) bumped the workspace to `0.9.0`.
+Tag `v0.9.0` on `5eec573` triggered `Release` run `52403917163`: `guard` and `build-sign` were green
+and the four assets uploaded, then `publish` failed on the asset-set assertion's
+`gh release view ... --jq -r` invocation (`round-trip` skipped); `v0.9.0` was marked pre-release
+per `CI-AND-RELEASE.md` §10. Fix PR #44 (squash `76b0823`) corrected the `--jq -r` invocation.
+PR #45 (squash `ed7fcd0`) bumped the workspace to `0.9.1`; tag `v0.9.1` triggered `Release` run
+`52412061483`: `guard`/`build-sign` green, `publish` failed at cask PR creation with
+`GitHub Actions is not permitted to create or approve pull requests`; the repository setting
+`can_approve_pull_request_reviews: true` was enabled (default workflow permissions stay read),
+attempt 2 `publish` went green (cask PR #46) but `round-trip` failed on `gh release download`
+without `--repo` after `cd`; `v0.9.1` was marked pre-release, PR #46 was closed and its branch
+deleted. Fix PR #47 (squash `3d5a6ba`) added `--repo` to `gh release download`.
+
+**Green release run `v0.9.2`.** PR #48 (squash `151e749`) bumped the workspace to `0.9.2`; `main`
+CI run `52418503537` was green (`Gate` + `tcc-integration`). Tag `v0.9.2` on `151e749` triggered
+`Release` run `52420555404`, fully green through `guard` → `build-sign` → `publish` →
+`round-trip` → `Release success`. Release `v0.9.2` is non-prerelease with exactly four assets:
+`anton-cu-0.9.2-arm64.dmg` (2,773,305 B, sha256
+`f5f006ea9f925aa79ee53f749f1978d56ea90b61af5bb44ef9fe0a5046ec7088`),
+`anton-cu-0.9.2-arm64.pkg` (2,235,629 B, sha256
+`2d34f0078f7b790795f93446ebc479b1dacdfeb45dc6813d4b8901b8480d7bb3`), `SHA256SUMS`, and
+`SHA256SUMS.minisig`. Local verification passed: `minisign -Vm` verified; `shasum` OK for both
+assets; `spctl` accepted the DMG as Notarized Developer ID / Developer ID Application; `pkgutil`
+reported notarization trusted / Developer ID Installer; `spctl` accepted the PKG; the mounted DMG
+app reported `CFBundleShortVersionString` `0.9.2` and binary `--version` `0.9.2` with hardened
+runtime. Pre-tag checks passed (6 secrets, 2 vars; signing keychain certs G2 not affected; `asc`
+account check still lists 2 legacy affected certs not used by signing).
+
+**Cask and bot-PR CI approval.** Cask PR #49 (`chore/cask-0.9.2`, head `12ce5426`) opened by the
+release workflow; its CI run `52421926405` was `action_required` (bot-opened PR) and was approved,
+with `Gate success` green; the PR squash-merged as `e683af1`. Post-merge `main` CI run
+`52424170106` on `e683af1` is green — all jobs success (`UI registry`, `Lint and static checks`,
+`Swift shell`, `Tests and coverage`, `TCC integration`, `Gate success`). `main` `Casks/anton-cu.rb`
+reads version `0.9.2` with sha256 `2d34f007...` matching `SHA256SUMS`.
+
+**Pending.** The owner install/Homebrew smoke for `0.9.2` is not yet run (the owner installs and
+tests next; cask/PKG install needs admin). `RT161`/`RT162` are on hold until the app is installed
+and verified by the owner; `RT174`–`RT176` (`1.0.0`) remain PENDING owner tag go-ahead. Records in
+the records PR (branch `topic/re13-rt173-records`).

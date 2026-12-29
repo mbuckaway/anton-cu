@@ -17,7 +17,7 @@ Single-writer artifact. One sheet per epic; each sheet is paired 1:1 with its ex
 | 10 | [RE10-parity-hardening.md](RE10-parity-hardening.md) | RE10 Parity closure & 1.0 | 10 | M10 | DONE — merged via PR #33 (squash e6e56aa; branch deleted) (144 match · 33 fixed · 0 mismatch · 0 unverified; 57 fixtures; 4,769 Rust tests; 92.11% lines / 90.58% branches; Swift 28 app / 236 ShellKit) | `main` (branch deleted) |
 | 11 | [RE11-ui-contract-conformance.md](RE11-ui-contract-conformance.md) | RE11 UI contract conformance | 6–10 (continuous) | M10 | DONE — PR #35 (squash `240b4ab`, 2026-12-26; PR-head run `52054322360`; branch deleted) | `main` (branch deleted) |
 | 12 | [RE12-conformance-closure.md](RE12-conformance-closure.md) | RE12 Conformance closure | 0–10 (completion plan Phases 0–5) | M10 | IN PROGRESS — `RT148` and `RT150`–`RT154` DONE — merged with PR #37 (squash `90be0fc`, `topic/re12-plan-registration`); `RT149` DONE — merged via PR #36 (squash `86cb91e`, 2026-12-27, branch `topic/re12-shellkit-fake-server-race` deleted); `RT156`–`RT159` DONE — merged with PR #38 (squash `9c2bc79`, branch `topic/re12-tcc-lane`); `RT155` DONE — merged with PR #39 (squash `edfed53`, branch `topic/re12-tcc-integration`); PR #40 (squash `142493e`) deflakes `DashboardRestartTests.hideDuringAwaitStopsSecondRequest`; `RT163` DONE — merged with PR #41 (squash `6ae4d01`, branch `topic/re12-rt163-closeout`; first green `main` lane run `52227710399` on `edfed53`, 2026-12-28; run `52232432635` on `6ae4d01`; `O-13`/`OPEN-7` closed); `RT160` and `RT164`–`RT171` DONE in the closeout PR (`PR #42`, branch `topic/re12-rt160-rt171-closeout`); `RT161`/`RT162` PENDING owner-run | `topic/re12-plan-registration` (PR #37, `RT148` and `RT150`–`RT154`); `topic/re12-shellkit-fake-server-race` (merged via PR #36, branch deleted); `topic/re12-tcc-lane` (PR #38, merged); `topic/re12-tcc-integration` (PR #39, merged); `topic/re12-rt163-closeout` (PR #41, merged); `topic/re12-rt160-rt171-closeout` (`PR #42`, `RT160`, `RT164`–`RT171`) |
-| 13 | [RE13-release-0-9-0-1-0-0.md](RE13-release-0-9-0-1-0-0.md) | RE13 0.9.0 → 1.0.0 releases | 9–10 (completion plan Phases 6–7) | M10 | PENDING — after RE12 | — |
+| 13 | [RE13-release-0-9-0-1-0-0.md](RE13-release-0-9-0-1-0-0.md) | RE13 0.9.0 → 1.0.0 releases | 9–10 (completion plan Phases 6–7) | M10 | IN PROGRESS — `RT172` DONE — merged with PR #43 (squash `5eec573`); `RT173` DONE — release `v0.9.2` (tag on `151e749`, `Release` run `52420555404` fully green, four assets, cask PR #49 merged `e683af1`; records in the `topic/re13-rt173-records` records PR; owner Homebrew/install smoke pending owner acceptance; `v0.9.0`/`v0.9.1` marked pre-release by the fix-forward chain); `RT174`–`RT176` PENDING on the owner's tag go-ahead | `topic/re13-rt172-version-0-9-0` (PR #43, merged); `topic/re13-rt173-version-0-9-2` (PR #48, merged); `topic/re13-rt173-records` (records PR); `chore/cask-0.9.2` (PR #49, merged `e683af1`); `chore/cask-0.9.1` (PR #46, closed) |
 
 ## ID namespace (frozen)
 
@@ -49,7 +49,7 @@ Dependencies are defined once in `docs/PROJECTPLAN.md` §2.2.
 | RE10 | `RE1`–`RE9` | DONE — merged via PR #33 (squash e6e56aa; branch deleted) (144 match · 33 fixed · 0 mismatch · 0 unverified; 57 fixtures; 4,769 Rust tests; 92.11% lines / 90.58% branches; Swift 28 app / 236 ShellKit) | `main` (branch deleted) |
 | RE11 | `RE6`, `RE10` | DONE — PR #35 (squash `240b4ab`, 2026-12-26; PR-head run `52054322360`; branch deleted) | `main` (branch deleted) |
 | RE12 | `RE1`–`RE11` | IN PROGRESS — `RT148` and `RT150`–`RT154` DONE — merged with PR #37 (squash `90be0fc`, `topic/re12-plan-registration`); `RT149` DONE — merged via PR #36 (squash `86cb91e`, 2026-12-27, branch `topic/re12-shellkit-fake-server-race` deleted) ([PR #36](https://github.com/mbuckaway/anton-cu/pull/36)); `RT156`–`RT159` DONE — merged with PR #38 (squash `9c2bc79`, branch `topic/re12-tcc-lane`); `RT155` DONE — merged with PR #39 (squash `edfed53`, branch `topic/re12-tcc-integration`); PR #40 (squash `142493e`) deflakes `DashboardRestartTests.hideDuringAwaitStopsSecondRequest`; `RT163` DONE — merged with PR #41 (squash `6ae4d01`, branch `topic/re12-rt163-closeout`; first green `main` lane run `52227710399` on `edfed53`, 2026-12-28; run `52232432635` on `6ae4d01`; `O-13`/`OPEN-7` closed); `RT160` and `RT164`–`RT171` DONE in the closeout PR (`PR #42`, branch `topic/re12-rt160-rt171-closeout`); `RT161`/`RT162` PENDING owner-run | `topic/re12-plan-registration` (PR #37, `RT148` and `RT150`–`RT154`); `topic/re12-shellkit-fake-server-race` merged via PR #36 (branch deleted); `topic/re12-tcc-lane` (PR #38, merged); `topic/re12-tcc-integration` (PR #39, merged); `topic/re12-rt163-closeout` (PR #41, merged); `topic/re12-rt160-rt171-closeout` (`PR #42`, `RT160`, `RT164`–`RT171`) |
-| RE13 | `RE12` | PENDING — after RE12 | — |
+| RE13 | `RE12` | IN PROGRESS — `RT172` DONE (PR #43, squash `5eec573`); `RT173` DONE — release `v0.9.2` (tag on `151e749`, `Release` run `52420555404` fully green, four assets, cask PR #49 merged `e683af1`; records in the `topic/re13-rt173-records` records PR; owner Homebrew/install smoke pending owner acceptance; `v0.9.0`/`v0.9.1` marked pre-release by the fix-forward chain); `RT174`–`RT176` PENDING on the owner's tag go-ahead | `topic/re13-rt172-version-0-9-0` (PR #43, merged); `topic/re13-rt173-version-0-9-2` (PR #48, merged); `topic/re13-rt173-records` (records PR); `chore/cask-0.9.2` (PR #49, merged `e683af1`); `chore/cask-0.9.1` (PR #46, closed) |
 
 Remediation 2026-12-18: [PR #23](https://github.com/mbuckaway/anton-cu/pull/23) merged (`8d8780e`, squash)
 lands the RE1–RE4 audit remediation (RT51 peer gate landed, binding enforcement, delivery seams,
@@ -306,3 +306,31 @@ rows in `docs/ui/UI-GAP-REGISTER.md` §4). This supersedes the
 (RE9) and 2026-12-24 (RE10) entries; those dated records remain as history. `RE13` remains
 **PENDING** (needs `RE12` exit); the release
 checklist still requires a green `tcc-integration` lane run on the tagged commit.
+
+Status 2026-12-29: **RE13 Phase 6 (`RT172`/`RT173`) is DONE via fix-forward to `v0.9.2`; Phase 7
+(`RT174`–`RT176`) is PENDING on the owner's tag go-ahead; `RE13` remains IN PROGRESS.** `RT172`
+(0.9.0 version bump) merged via PR #43 (squash `5eec573`, branch `topic/re13-rt172-version-0-9-0`).
+`RT173` is DONE — release `v0.9.2`: the `0.9.2` patch bump merged via PR #48 (squash `151e749`,
+branch `topic/re13-rt173-version-0-9-2`; `main` CI run `52418503537` green: `Gate success` +
+`tcc-integration`); tag `v0.9.2` on `151e749` ran `Release` run **`52420555404`** fully green
+(`guard`, `build-sign`, `publish`, `round-trip`, `Release success`); release `v0.9.2` is
+non-prerelease with exactly four assets (`anton-cu-0.9.2-arm64.dmg` sha256
+`f5f006ea9f925aa79ee53f749f1978d56ea90b61af5bb44ef9fe0a5046ec7088`, `anton-cu-0.9.2-arm64.pkg`
+sha256 `2d34f0078f7b790795f93446ebc479b1dacdfeb45dc6813d4b8901b8480d7bb3`, `SHA256SUMS`,
+`SHA256SUMS.minisig`); local verification of the v0.9.2 assets passed (`minisign`, `shasum`, `spctl`
+DMG/PKG, `pkgutil` notarization trusted, mounted-DMG binary `--version` = `0.9.2`); cask PR #49
+(`chore/cask-0.9.2`, head `12ce5426`, CI run `52421926405` `action_required` on the bot-opened PR,
+approved, `Gate success` green) was squash-merged `e683af1` and `main:Casks/anton-cu.rb` reads
+`version "0.9.2"` sha256 `2d34f007…` matching `SHA256SUMS`; records are in the
+`topic/re13-rt173-records` records PR. Pre-release fix-forward history (never re-tagged): tag
+`v0.9.0` on `5eec573` ran `Release` run `52403917163` (`guard`/`build-sign` green, `publish`
+failed on a `gh release view --jq -r` invocation bug, `round-trip` skipped; `v0.9.0` marked
+pre-release; fix PR #44, squash `76b0823`); `0.9.1` bump PR #45 (squash `ed7fcd0`), tag `v0.9.1`
+ran `Release` run `52412061483` (`publish` failed at cask PR creation until the repo setting
+`can_approve_pull_request_reviews: true` was enabled with default workflow permissions left at
+read; attempt 2 `publish` green, cask PR #46 closed and branch deleted; `round-trip` then failed on
+`gh release download` without `--repo` after `cd`; `v0.9.1` marked pre-release; fix PR #47, squash
+`3d5a6ba`). The owner Homebrew/install smoke is NOT yet run — pending owner acceptance (the owner
+installs and tests 0.9.2 next; pkg/cask install needs admin). `RT161`/`RT162` remain PENDING
+owner-run (on hold until the app is installed/verified by the owner); `RT174`–`RT176` (1.0.0)
+remain PENDING. The 2026-12-27 and 2026-12-28 entries above are preserved as history.

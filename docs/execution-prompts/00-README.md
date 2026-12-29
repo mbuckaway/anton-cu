@@ -61,3 +61,29 @@ and `OPEN-7` are RESOLVED/CLOSED; `RT155`–`RT159` and `RT163` are DONE (PR #38
 PR #39 squash `edfed53`; PR #40 squash `142493e` deflaked `DashboardRestartTests`), the remaining
 `RT160`–`RT171` are PENDING, and `RE13` remains PENDING. The 2026-12-27 note and the earlier pending
 wording are the historical record.
+
+Dated supersession note (2026-12-29): `RE13` `RT172` and `RT173` are DONE via fix-forward to
+**`v0.9.2`**, and release `v0.9.2` is published. `RT172` is DONE — 0.9.0 version bump merged with
+PR #43 (squash `5eec573`, branch `topic/re13-rt172-version-0-9-0`). `RT173` is DONE — tag
+`v0.9.2` on `151e749` ran `Release` run `52420555404` fully green (`guard` → `build-sign` →
+`publish` → `round-trip` → `Release success`) with exactly four assets
+(`anton-cu-0.9.2-arm64.dmg`, `anton-cu-0.9.2-arm64.pkg`, `SHA256SUMS`, `SHA256SUMS.minisig`;
+`.pkg` sha256 `2d34f0078f7b790795f93446ebc479b1dacdfeb45dc6813d4b8901b8480d7bb3`, `.dmg` sha256
+`f5f006ea9f925aa79ee53f749f1978d56ea90b61af5bb44ef9fe0a5046ec7088`); the `0.9.2` bump PR #48
+(squash `151e749`) had green `main` CI run `52418503537` (`Gate success` + `tcc-integration`);
+cask PR #49 (`chore/cask-0.9.2`, head `12ce5426`, CI run `52421926405` `action_required` approved)
+was squash-merged `e683af1` with `main:Casks/anton-cu.rb` = `version "0.9.2"` sha256 `2d34f007…`
+matching `SHA256SUMS`; records are in the `topic/re13-rt173-records` records PR. History preserved:
+tag `v0.9.0` on `5eec573` ran `Release` run `52403917163` (`guard`/`build-sign` green, `publish`
+failed on a `gh release view --jq -r` invocation bug, `round-trip` skipped; `v0.9.0` marked
+pre-release; fix PR #44, squash `76b0823`); `0.9.1` bump PR #45 (squash `ed7fcd0`), tag `v0.9.1`
+ran `Release` run `52412061483` (`publish` failed at cask PR creation until the repo setting
+`can_approve_pull_request_reviews: true` was enabled with default workflow permissions left at
+read; attempt 2 `publish` green, cask PR #46 closed and branch deleted; `round-trip` then failed on
+`gh release download` without `--repo` after `cd`; `v0.9.1` marked pre-release; fix PR #47, squash
+`3d5a6ba`). Local verification of the v0.9.2 assets passed (`minisign`, `shasum`, `spctl` on
+DMG/PKG, `pkgutil` notarization trusted, mounted-DMG binary `--version` = `0.9.2`). The owner
+Homebrew/install smoke is NOT yet run — pending owner acceptance (the owner installs and tests
+0.9.2 next; pkg/cask install needs admin). `RE12` `RT161`/`RT162` remain PENDING owner-run (on hold
+until the app is installed/verified by the owner); `RE13` `RT174`–`RT176` (1.0.0) remain PENDING on
+the owner's tag go-ahead. The 2026-12-27 and 2026-12-28 notes above are the historical record.
