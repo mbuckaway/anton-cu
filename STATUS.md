@@ -10,13 +10,15 @@ Updated: 2026-12-28
 ## Phase
 **RE12 — Conformance closure is IN PROGRESS** (registered 2026-12-27; `RT148`–`RT160` and
 `RT163`–`RT171` DONE — `RT160` and `RT164`–`RT171` merged in PR #42, squash `fe22af9`; `RT161` and
-`RT162` PENDING owner-run); **RE13 — 0.9.0 → 1.0.0 releases is IN PROGRESS** — tag `v0.9.0` was
-tagged on `5eec573` (PR #43 squash `5eec573`, bump RT172) and its `Release` run `52403917163`
-passed `guard` and `build-sign` and uploaded the four assets, then failed in `publish` on a
-pipeline `--jq` invocation bug (round-trip skipped; the release is marked pre-release per
-`CI-AND-RELEASE.md` §10); the pipeline fix landed in PR #44 (squash `76b0823`); the `0.9.1` patch
-bump is its own PR `PR #45` on branch `topic/re13-rt172b-version-0-9-1`; **next:
-tag `v0.9.1`**. The `tcc-integration` lane is live on the
+`RT162` PENDING owner-run); **RE13 — 0.9.0 → 1.0.0 releases is IN PROGRESS** — tag `v0.9.0` on `5eec573` (PR #43, bump RT172) ran `Release` run `52403917163`:
+`guard` and `build-sign` green, four assets uploaded, then `publish` failed on a pipeline `--jq`
+invocation bug (round-trip skipped; `v0.9.0` marked pre-release per `CI-AND-RELEASE.md` §10); fix
+PR #44 (squash `76b0823`). Tag `v0.9.1` on `ed7fcd0` (PR #45) ran `Release` run `52412061483`:
+`guard`/`build-sign` green, `publish` green on attempt 2 after enabling GitHub Actions PR creation
+(cask PR #46, closed) but `round-trip` failed on a missing `--repo` in `gh release download`
+(`v0.9.1` marked pre-release); fix PR #47 (squash `3d5a6ba`). The `0.9.2` patch bump is its own PR
+`PR #48` on branch `topic/re13-rt173-version-0-9-2`; **next: tag `v0.9.2`**.
+The `tcc-integration` lane is live on the
 self-hosted `anton-tcc-arm64` runner `markmacmini-2` (online since 2026-12-27) and green on `main`
 (CI run `52227710399`, push, head `edfed53`; PR #39 squash `edfed53`); `RT163` merged in `PR #41`
 (squash `6ae4d01`; green `main` run `52232432635`); `O-13` and `OPEN-7` are

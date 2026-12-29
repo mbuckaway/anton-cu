@@ -1,15 +1,18 @@
 # TODO — Anton-CU
 
 ## Delivery
-- Current work (2026-12-28, release): **RE13 — 0.9.0 → 1.0.0 releases is IN PROGRESS**. PR #42
+- Current work (2026-12-28/29, release): **RE13 — 0.9.0 → 1.0.0 releases is IN PROGRESS**. PR #42
   (squash `fe22af9`; `RT160`, `RT164`–`RT171`) merged to `main`; PR #43 (squash `5eec573`) bumped
   the workspace to `0.9.0`; tag `v0.9.0` on `5eec573` triggered `Release` run `52403917163`:
-  `guard` and `build-sign` green, the four assets uploaded (`anton-cu-0.9.0-arm64.dmg`,
-  `anton-cu-0.9.0-arm64.pkg`, `SHA256SUMS`, `SHA256SUMS.minisig`), then `publish` failed on the
-  asset-set assertion's `gh release view ... --jq -r` invocation (`round-trip` skipped); the
-  release `v0.9.0` is marked pre-release per `CI-AND-RELEASE.md` §10. The pipeline fix landed in PR
-  #44 (squash `76b0823`); the `0.9.1` patch bump is its own PR `PR #45` on branch
-  `topic/re13-rt172b-version-0-9-1`; **next: tag `v0.9.1`** once `main` CI (`Gate success` +
+  `guard` and `build-sign` green, the four assets uploaded, then `publish` failed on the asset-set
+  assertion's `gh release view ... --jq -r` invocation (`round-trip` skipped); `v0.9.0` marked
+  pre-release per `CI-AND-RELEASE.md` §10; pipeline fix PR #44 (squash `76b0823`). PR #45
+  (squash `ed7fcd0`) bumped to `0.9.1`; tag `v0.9.1` triggered `Release` run `52412061483`:
+  `guard`/`build-sign` green, `publish` green on attempt 2 after enabling GitHub Actions PR
+  creation on the repo (cask PR #46, closed as superseded), then `round-trip` failed on a missing
+  `--repo` in `gh release download`; `v0.9.1` marked pre-release; pipeline fix PR #47 (squash
+  `3d5a6ba`). The `0.9.2` patch bump is its own PR `PR #48` on branch
+  `topic/re13-rt173-version-0-9-2`; **next: tag `v0.9.2`** once `main` CI (`Gate success` +
   `tcc-integration`) is green on the bump merge commit.
 - Prior (2026-12-28): **RE12 Conformance closure is IN PROGRESS** — the `tcc-integration`
   lane is live on the self-hosted `anton-tcc-arm64` runner `markmacmini-2` (registered and online
