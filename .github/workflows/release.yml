@@ -481,7 +481,8 @@ jobs:
           VERSION="${{ needs.guard.outputs.version }}"
           BUNDLE_VERSION="${{ needs.guard.outputs.bundle_version }}"
           RT="$RUNNER_TEMP/round-trip"; mkdir -p "$RT/mnt"; cd "$RT"
-          gh release download "$TAG" --dir "$RT"
+          # --repo is required: $RT is outside the checkout, so gh cannot infer the repository from git.
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$RT"
 
           # Signature first, then digests. Never trust the order.
           # -p is the public-key FILE; -P takes the bare base64 key string, not the file with its comment line.
