@@ -54,6 +54,15 @@ public final class PanelHostController: NSObject, NSWindowDelegate {
         presenter.show(.dashboard)
     }
 
+    public func open(routeSlug: String) {
+        guard let route = Route(rawValue: routeSlug), route.isPanelRoute else { return }
+        presenter.show(route)
+    }
+
+    public func openOnboarding() {
+        presenter.raiseOnboarding(from: presenter.currentRoute)
+    }
+
     private func openSettings() {
         if presenter.isPanelVisible {
             presenter.push(.settingsUpdates)

@@ -68,5 +68,56 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.panelHost?.openDashboard()
             }
         }
+        if let route = ProcessInfo.processInfo.environment["ANTON_CU_UI_ROUTE"] {
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(1))
+                self?.panelHost?.open(routeSlug: route)
+            }
+        }
+        if ProcessInfo.processInfo.environment["ANTON_CU_UI_ONBOARDING"] == "1" {
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(1))
+                self?.panelHost?.openOnboarding()
+            }
+        }
+        if ProcessInfo.processInfo.environment["ANTON_CU_UI_HUD"] == "1" {
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(1))
+                self?.hudWindow?.updateVisibility(isLive: true)
+            }
+        }
+        if ProcessInfo.processInfo.environment["ANTON_CU_UI_FLASH_PREVIEW"] == "1" {
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(1))
+                self?.previewController?.show()
+            }
+        }
+        if let out = ProcessInfo.processInfo.environment["ANTON_CU_CAPTURE_WINDOW"], !out.isEmpty {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(3))
+                captureVisibleWindows(to: out)
+            }
+        }
+    }
+
+    private func captureVisibleWindows(to path: String) {
+        let windows = NSApp.windows.filter { $0.isVisible && $0.windowNumber > 0 && $0.frame.width > 0 }
+        guard !windows.isEmpty else {
+            logger.error("capture: no visible windows")
+            return
+        }
+        for (index, window) in windows.enumerated() {
+            let target = windows.count == 1 ? path : "\(path)-\(index).png"
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+            process.arguments = ["-x", "-l", "\(window.windowNumber)", target]
+            do {
+                try process.run()
+                process.waitUntilExit()
+                logger.error("capture: exit \(process.terminationStatus) window \(window.windowNumber) bounds \(String(describing: window.frame)) target \(target, privacy: .public)")
+            } catch {
+                logger.error("capture failed: \(error.localizedDescription, privacy: .public)")
+            }
+        }
     }
 }
