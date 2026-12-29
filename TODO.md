@@ -1,19 +1,30 @@
 # TODO — Anton-CU
 
 ## Delivery
-- Current work (2026-12-28/29, release): **RE13 — 0.9.0 → 1.0.0 releases is IN PROGRESS**. PR #42
-  (squash `fe22af9`; `RT160`, `RT164`–`RT171`) merged to `main`; PR #43 (squash `5eec573`) bumped
-  the workspace to `0.9.0`; tag `v0.9.0` on `5eec573` triggered `Release` run `52403917163`:
-  `guard` and `build-sign` green, the four assets uploaded, then `publish` failed on the asset-set
-  assertion's `gh release view ... --jq -r` invocation (`round-trip` skipped); `v0.9.0` marked
-  pre-release per `CI-AND-RELEASE.md` §10; pipeline fix PR #44 (squash `76b0823`). PR #45
-  (squash `ed7fcd0`) bumped to `0.9.1`; tag `v0.9.1` triggered `Release` run `52412061483`:
-  `guard`/`build-sign` green, `publish` green on attempt 2 after enabling GitHub Actions PR
-  creation on the repo (cask PR #46, closed as superseded), then `round-trip` failed on a missing
-  `--repo` in `gh release download`; `v0.9.1` marked pre-release; pipeline fix PR #47 (squash
-  `3d5a6ba`). The `0.9.2` patch bump is its own PR `PR #48` on branch
-  `topic/re13-rt173-version-0-9-2`; **next: tag `v0.9.2`** once `main` CI (`Gate success` +
-  `tcc-integration`) is green on the bump merge commit.
+- Current work (2026-12-29, release): **RE13 — 0.9.0 → 1.0.0 releases is IN PROGRESS**.
+  `RT172`/`RT173` are DONE via fix-forward to `v0.9.2`: PR #42 (squash `fe22af9`; `RT160`,
+  `RT164`–`RT171`) merged to `main`; PR #43 (squash `5eec573`) bumped the workspace to `0.9.0`;
+  tag `v0.9.0` on `5eec573` triggered `Release` run `52403917163`: `guard` and `build-sign` green,
+  the four assets uploaded, then `publish` failed on the asset-set assertion's
+  `gh release view ... --jq -r` invocation (`round-trip` skipped); `v0.9.0` marked pre-release per
+  `CI-AND-RELEASE.md` §10; pipeline fix PR #44 (squash `76b0823`). PR #45 (squash `ed7fcd0`)
+  bumped to `0.9.1`; tag `v0.9.1` triggered `Release` run `52412061483`: `guard`/`build-sign`
+  green, `publish` failed at cask PR creation (`GitHub Actions is not permitted to create or
+  approve pull requests`) until repo setting `can_approve_pull_request_reviews: true` was enabled
+  (default workflow permissions stay read); attempt 2 `publish` green (cask PR #46, closed as
+  superseded) then `round-trip` failed on a missing `--repo` in `gh release download`; `v0.9.1`
+  marked pre-release; pipeline fix PR #47 (squash `3d5a6ba`). PR #48 (squash `151e749`) bumped
+  `0.9.2`; `main` CI run `52418503537` green (`Gate` + `tcc-integration`); tag `v0.9.2` on
+  `151e749` triggered `Release` run `52420555404` fully green (`guard` → `build-sign` → `publish`
+  → `round-trip` → `Release success`); release `v0.9.2` is non-prerelease with exactly four assets
+  (`anton-cu-0.9.2-arm64.dmg`, `anton-cu-0.9.2-arm64.pkg`, `SHA256SUMS`, `SHA256SUMS.minisig`);
+  cask PR #49 (`chore/cask-0.9.2`, head `12ce5426`; bot-PR CI run `52421926405` approved, `Gate
+  success` green) squash-merged as `e683af1`, `Casks/anton-cu.rb` at `0.9.2`; post-merge `main` CI
+  run `52424170106` on `e683af1` green (`Gate success` + `TCC integration`). Local verification
+  passed (`minisign -Vm` verified; `shasum` both OK; `spctl`/`pkgutil` notarization trusted;
+  mounted DMG app/binary `0.9.2`, hardened runtime). **Next: owner installs and tests `0.9.2`**
+  (cask/PKG install needs admin); `RT161`/`RT162` on hold until the owner has installed and
+  verified the app; `RT174`–`RT176` (`1.0.0`) PENDING owner tag go-ahead.
 - Prior (2026-12-28): **RE12 Conformance closure is IN PROGRESS** — the `tcc-integration`
   lane is live on the self-hosted `anton-tcc-arm64` runner `markmacmini-2` (registered and online
   since 2026-12-27; labels `self-hosted, macOS, ARM64, anton-tcc-arm64`; v2.339.1 at
@@ -236,7 +247,38 @@
       added; stale remote-tracking refs pruned.
 - [ ] Remaining RE12 tasks: `RT161` (`PR-16`) and `RT162` (`OPEN-1`) PENDING owner-run (the agent
       session lacks Full Disk Access; procedures in `docs/runbooks/safari-automation.md`; rows in
-      `docs/ui/UI-GAP-REGISTER.md` §4); RE13 — 0.9.0 → 1.0.0 releases (`RT172`–`RT176`) PENDING.
+      `docs/ui/UI-GAP-REGISTER.md` §4); `RT161`/`RT162` are on hold until the owner has installed
+      and verified `0.9.2`; RE13 — 0.9.0 → 1.0.0 releases: `RT172`/`RT173` DONE via `v0.9.2`;
+      `RT174`–`RT176` PENDING.
+
+## RE13 releases — 0.9.2 fix-forward (2026-12-29)
+- [x] `RT172` — version bumps: PR #43 (squash `5eec573`) bumped `0.9.0`; PR #45 (squash `ed7fcd0`)
+      bumped `0.9.1`; PR #48 (squash `151e749`) bumped `0.9.2`; `main` CI run `52418503537` green
+      (`Gate` + `tcc-integration`).
+- [x] `RT173` — tag `v0.9.2` on `151e749` ran `Release` run `52420555404` fully green (`guard` →
+      `build-sign` → `publish` → `round-trip` → `Release success`); release `v0.9.2` is
+      non-prerelease with exactly four assets — `anton-cu-0.9.2-arm64.dmg` (2,773,305 B, sha256
+      `f5f006ea9f925aa79ee53f749f1978d56ea90b61af5bb44ef9fe0a5046ec7088`), `anton-cu-0.9.2-arm64.pkg`
+      (2,235,629 B, sha256 `2d34f0078f7b790795f93446ebc479b1dacdfeb45dc6813d4b8901b8480d7bb3`),
+      `SHA256SUMS`, `SHA256SUMS.minisig`.
+- [x] Cask PR #49 (`chore/cask-0.9.2`, head `12ce5426`; bot-PR CI run `52421926405` was
+      `action_required` and approved, `Gate success` green) squash-merged as `e683af1`;
+      `Casks/anton-cu.rb` on `main` reads `version "0.9.2"` with sha256 `2d34f007...` matching
+      `SHA256SUMS`; post-merge `main` CI run `52424170106` on `e683af1` green (`Gate success` +
+      `TCC integration`).
+- [x] Verification — `minisign -Vm` verified; `shasum` both OK; `spctl` DMG accepted Notarized
+      Developer ID / Developer ID Application; `pkgutil` notarization trusted / Developer ID
+      Installer; `spctl` PKG accepted; mounted DMG app `CFBundleShortVersionString` `0.9.2` and
+      binary `--version` `0.9.2`, hardened runtime; pre-tag checks passed (6 secrets, 2 vars;
+      signing keychain certs G2 not affected; `asc` account check still lists 2 legacy affected
+      certs not used by signing).
+- [x] Records — status/plan/TODO/README/review-findings updated in the records PR (branch
+      `topic/re13-rt173-records`).
+- [ ] Owner install/Homebrew smoke — PENDING: owner installs and tests `0.9.2` next (cask/PKG
+      install needs admin; clean host or fresh user for the explicit-URL Homebrew smoke).
+- [ ] `RT161`/`RT162` — ON HOLD until the app is installed and verified by the owner.
+- [ ] `RT174`–`RT176` (`1.0.0` bump PR, `v1.0.0` tag and release, closeout) — PENDING owner tag
+      go-ahead.
 
 ## Next
 - [x] Open PR #33 for `topic/re10-parity-hardening`, wait for `Gate success`, merge, then mark RE10
@@ -262,9 +304,10 @@
       `main` run `52055812800` red on the ShellKit `FakeRuntimeServer` fd-reuse race, fixed by
       `RT149`, PR #36 squash `86cb91e`, green run `52124309141`); the epic register is exhausted
       (all RE1..RE11 DONE).
-- [ ] Next: RE13 — the `v0.9.0` rehearsal release, then the `v1.0.0` bump PR and `v1.0.0` tag
-      (`docs/PROJECTPLAN.md` §7.4; `docs/CI-AND-RELEASE.md` §4.4, §5.1) — supersedes the earlier
-      single 1.0 version-bump PR and `v1.0.0` tag next step.
+- [ ] Next: owner installs and tests `0.9.2` (cask/PKG install needs admin); then RE13 — the
+      `v1.0.0` bump PR, `v1.0.0` tag and closeout (`RT174`–`RT176`; `docs/PROJECTPLAN.md` §7.4;
+      `docs/CI-AND-RELEASE.md` §4.4, §5.1) — pending owner tag go-ahead; `RT161`/`RT162` on hold
+      until the owner has installed and verified `0.9.2`.
 
 ## Non-goals — do not implement
 
@@ -520,4 +563,5 @@
       RE12 `RT164` (Quit control, 121 controls), `RC-06` closed by `RT165` (HUD origin persisted),
       `RE6-O4` closed by `RT166` (fallback (a)); `OPEN-1` (`RT162`) and `PR-16` (`RT161`) remain
       owner-blocked PENDING owner-run (the agent session lacks Full Disk Access; procedures in
-      `docs/runbooks/safari-automation.md`); no product-code decision remains open.
+      `docs/runbooks/safari-automation.md`), on hold until the owner has installed and verified
+      `0.9.2`; no product-code decision remains open.

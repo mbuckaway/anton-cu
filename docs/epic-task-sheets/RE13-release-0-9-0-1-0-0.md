@@ -4,7 +4,7 @@
 
 | Epic | Phase(s) | Milestone | Size | Owner role(s) | Status | Topic branch | Plan refs |
 |---|---|---|---|---|---|---|---|
-| `RE13` — 0.9.0 and 1.0.0 releases | `6–7` (completion-plan Phases 6–7; `docs/PROJECTPLAN.md` §3, registered by `RT148`) | No milestone of its own; closes `M10` with a proven release path (`O-18`) and the `v1.0.0` tag | S (5 tasks: `RT172`–`RT176`) | `config-writer` (version-bump manifests); `main session` + `owner` (tag, release run, cask PR merge, clean-host smoke, records, closeout) | **PENDING** — blocked on `RE12` exit (`RT160`–`RT162` and `RT164`–`RT171` still pending; `RT148`–`RT159` and `RT163` DONE) and the owner's go-ahead before each `v*` tag push; the `tcc-integration` lane landed via PR #39 (squash `edfed53`) and its first green `main` run is **`52227710399`** on `edfed53` (2026-12-28), so `O-13`/`OPEN-7` are resolved/closed, but the release checklist still requires a green lane run on the tagged commit; **RT172 DONE — 0.9.0 version bump in `PR #43` (squash `5eec573`, branch `topic/re13-rt172-version-0-9-0`)**; `RT173` IN PROGRESS — tag `v0.9.0` on `5eec573` ran `Release` run `52403917163`: `guard`/`build-sign` green, four assets uploaded, `publish` failed on a workflow `--jq` invocation bug (`round-trip` skipped; `v0.9.0` marked pre-release per §10); pipeline fix PR #44 (squash `76b0823`). `0.9.1` bump PR #45 (squash `ed7fcd0`); tag `v0.9.1` ran `Release` run `52412061483`: `guard`/`build-sign` green, `publish` green on attempt 2 after enabling GitHub Actions PR creation on the repo (cask PR #46, closed as superseded), `round-trip` failed on a missing `--repo` in `gh release download` (`v0.9.1` marked pre-release); pipeline fix PR #47 (squash `3d5a6ba`); `0.9.2` patch bump in `PR #48` (branch `topic/re13-rt173-version-0-9-2`); next: tag `v0.9.2` | Per-task `topic/re13-*` branches cut from `main`; release workflow's cask branches `chore/cask-0.9.0`, `chore/cask-1.0.0` | Approved completion plan dated 2026-12-27 (single source of truth); `docs/PROJECTPLAN.md` §2.1–§2.2, §3 Phases 6–7, §4 RE13 (`RT172`–`RT176`), §7.1, §7.3–§7.4 (registered by `RT148`); `docs/CI-AND-RELEASE.md` §1, §2.1–§2.3, §3.2–§3.3, §4.4, §5.1, §5.7, §5.7.1, §5.8, §8, §9, §10, §11 (`O-13`, `O-18`, `SIGN-1`); `Casks/anton-cu.rb`; `docs/runbooks/release-signing.md`; `docs/epic-task-sheets/00-README.md`; `docs/execution-prompts/00-README.md` |
+| `RE13` — 0.9.0 and 1.0.0 releases | `6–7` (completion-plan Phases 6–7; `docs/PROJECTPLAN.md` §3, registered by `RT148`) | No milestone of its own; closes `M10` with a proven release path (`O-18`) and the `v1.0.0` tag | S (5 tasks: `RT172`–`RT176`) | `config-writer` (version-bump manifests); `main session` + `owner` (tag, release run, cask PR merge, clean-host smoke, records, closeout) | **IN PROGRESS** — Phase 6 `RT172`/`RT173` DONE via fix-forward to `v0.9.2`; Phase 7 `RT174`–`RT176` (1.0.0) PENDING on the owner's tag go-ahead; `RE12` `RT161`/`RT162` remain PENDING owner-run. **RT172 DONE — 0.9.0 version bump in `PR #43` (squash `5eec573`, branch `topic/re13-rt172-version-0-9-0`)**; the `tcc-integration` lane landed via PR #39 (squash `edfed53`) and its first green `main` run is **`52227710399`** on `edfed53` (2026-12-28), so `O-13`/`OPEN-7` are resolved/closed, and `main` CI run **`52418503537`** on `151e749` was green (`Gate success` + `tcc-integration`). **RT173 DONE — release `v0.9.2` (2026-12-29):** `0.9.2` patch bump in `PR #48` (squash `151e749`, branch `topic/re13-rt173-version-0-9-2`); tag `v0.9.2` on `151e749` ran `Release` run **`52420555404`** fully green (`guard` → `build-sign` → `publish` → `round-trip` → `Release success`); release `v0.9.2` non-prerelease with exactly four assets (`anton-cu-0.9.2-arm64.dmg` sha256 `f5f006ea9f925aa79ee53f749f1978d56ea90b61af5bb44ef9fe0a5046ec7088`; `anton-cu-0.9.2-arm64.pkg` sha256 `2d34f0078f7b790795f93446ebc479b1dacdfeb45dc6813d4b8901b8480d7bb3`; `SHA256SUMS`; `SHA256SUMS.minisig`); local verification of the v0.9.2 assets passed (`minisign`, `shasum -a 256 -c`, `spctl` DMG/PKG, `pkgutil` notarization trusted, mounted-DMG binary `--version` = `0.9.2`); cask PR #49 (`chore/cask-0.9.2`, head `12ce5426`, CI run `52421926405` `action_required` on the bot-opened PR, approved, `Gate success` green) squash-merged `e683af1`, `main:Casks/anton-cu.rb` reads `version "0.9.2"` sha256 `2d34f007…` matching `SHA256SUMS`; records in the `topic/re13-rt173-records` records PR. History (pre-release fix-forward, never re-tagged): tag `v0.9.0` on `5eec573` ran `Release` run `52403917163`: `guard`/`build-sign` green, four assets uploaded, `publish` failed on a `gh release view --jq -r` invocation bug (`round-trip` skipped; `v0.9.0` marked pre-release per §10); pipeline fix PR #44 (squash `76b0823`); `0.9.1` bump PR #45 (squash `ed7fcd0`); tag `v0.9.1` ran `Release` run `52412061483`: `guard`/`build-sign` green, `publish` failed at cask PR creation (`GitHub Actions is not permitted to create or approve pull requests`), repo setting `can_approve_pull_request_reviews: true` enabled (default workflow permissions stay read), attempt 2 `publish` green (cask PR #46, closed, branch deleted) then `round-trip` failed on `gh release download` without `--repo` after `cd` (`v0.9.1` marked pre-release); pipeline fix PR #47 (squash `3d5a6ba`). Owner Homebrew/install smoke NOT yet run — pending owner acceptance (owner installs and tests 0.9.2 next; pkg/cask install needs admin). Next: `RT174`–`RT176` (1.0.0) pending the owner's tag go-ahead | Per-task `topic/re13-*` branches cut from `main` (`topic/re13-rt172-version-0-9-0`, `topic/re13-rt173-version-0-9-2`, `topic/re13-rt173-records`); release workflow's cask branches `chore/cask-0.9.2` (PR #49, merged `e683af1`), `chore/cask-0.9.1` (PR #46, closed), `chore/cask-0.9.0`, `chore/cask-1.0.0` | Approved completion plan dated 2026-12-27 (single source of truth); `docs/PROJECTPLAN.md` §2.1–§2.2, §3 Phases 6–7, §4 RE13 (`RT172`–`RT176`), §7.1, §7.3–§7.4 (registered by `RT148`); `docs/CI-AND-RELEASE.md` §1, §2.1–§2.3, §3.2–§3.3, §4.4, §5.1, §5.7, §5.7.1, §5.8, §8, §9, §10, §11 (`O-13`, `O-18`, `SIGN-1`); `Casks/anton-cu.rb`; `docs/runbooks/release-signing.md`; `docs/epic-task-sheets/00-README.md`; `docs/execution-prompts/00-README.md` |
 
 **Shared defaults (restated in full; the executing agent applies these without reading the plan).**
 
@@ -211,18 +211,18 @@ completed by `RT148`).
 
 | RT | Phase | Title | Kind | Owner writer | Proof / test name | Files |
 |---|---|---|---|---|---|---|
-| `RT172` | 6 | 0.9.0 version bump (own PR) | INFRA | `config-writer` | `cargo metadata --no-deps --format-version 1 --locked` reports a unique version `0.9.0`; full local gate; PR `Gate success`; post-merge `main` `Gate success` + `tcc-integration` green on the merge commit | `Cargo.toml:13`, `crates/cu-macos/Cargo.toml:23,37`, `crates/cu-service/Cargo.toml:26,27,35`, `Cargo.lock:100,113,131`, `apps/AntonCU/project.yml:38`, current-state docs ("Next: v0.9.0 tag") |
-| `RT173` | 6 | Tag `v0.9.0`, release run, cask PR, smoke, records | INFRA | `main session` + `owner` | Pre-tag checks; `git tag -a v0.9.0 -m "Anton-CU 0.9.0" origin/main && git push origin v0.9.0`; `Release` `guard -> build-sign -> publish -> round-trip -> success`; exactly four assets; local `minisign`/`shasum`/`spctl`/`pkgutil`; `chore/cask-0.9.0` merged; clean-host Homebrew smoke; records | tag/release `v0.9.0`, `Casks/anton-cu.rb` (via `chore/cask-0.9.0`), `docs/CI-AND-RELEASE.md` §8/§11, `STATUS.md`, `TODO.md` |
-| `RT174` | 7 | 1.0.0 version bump (own PR) | INFRA | `config-writer` | `cargo metadata --no-deps --format-version 1 --locked` reports a unique version `1.0.0`; full local gate; PR `Gate success`; post-merge `main` `Gate success` + `tcc-integration` green on the merge commit | `Cargo.toml:13`, `crates/cu-macos/Cargo.toml:23,37`, `crates/cu-service/Cargo.toml:26,27,35`, `Cargo.lock:100,113,131`, `apps/AntonCU/project.yml:38`, current-state docs ("Next: the v1.0.0 tag") |
-| `RT175` | 7 | Tag `v1.0.0`, release run, cask PR, clean-host smoke | INFRA | `main session` + `owner` | Same pre-tag checks and verification as `RT173` for `v1.0.0`; `chore/cask-1.0.0` merged with `version "1.0.0"` and the published `.pkg` sha256; clean-host Homebrew smoke on 1.0.0 recorded | tag/release `v1.0.0`, `Casks/anton-cu.rb` (via `chore/cask-1.0.0`), `docs/CI-AND-RELEASE.md` §8/§11, `STATUS.md`, `TODO.md` |
-| `RT176` | 7 | Closeout | DOC | `main session` (direct edit) | Every `CI-AND-RELEASE.md` §8 item ticked with its evidence; `O-18` resolved; `O-13`/`OPEN-7` closed; final dated entry; both boards RE12/RE13 DONE; no stale `topic/*` refs; final epic status report | `docs/CI-AND-RELEASE.md` §8/§11, `docs/PROJECTPLAN.md` §7.4, `STATUS.md`, `TODO.md`, `README.md`, `docs/epic-task-sheets/00-README.md`, `docs/execution-prompts/00-README.md` |
+| `RT172` | 6 | 0.9.0 version bump (own PR) (**DONE — merged with PR #43, squash `5eec573`**, branch `topic/re13-rt172-version-0-9-0`) | INFRA | `config-writer` | `cargo metadata --no-deps --format-version 1 --locked` reports a unique version `0.9.0`; full local gate; PR `Gate success`; post-merge `main` `Gate success` + `tcc-integration` green on the merge commit | `Cargo.toml:13`, `crates/cu-macos/Cargo.toml:23,37`, `crates/cu-service/Cargo.toml:26,27,35`, `Cargo.lock:100,113,131`, `apps/AntonCU/project.yml:38`, current-state docs ("Next: v0.9.0 tag") |
+| `RT173` | 6 | Tag `v0.9.0`, release run, cask PR, smoke, records (**DONE — fix-forward to `v0.9.2`: tag on `151e749`, `Release` run `52420555404` fully green, four assets, cask PR #49 merged `e683af1`; records in the `topic/re13-rt173-records` records PR; owner Homebrew/install smoke pending owner acceptance; `v0.9.0`/`v0.9.1` pre-release) | INFRA | `main session` + `owner` | Pre-tag checks; `git tag -a v0.9.0 -m "Anton-CU 0.9.0" origin/main && git push origin v0.9.0`; `Release` `guard -> build-sign -> publish -> round-trip -> success`; exactly four assets; local `minisign`/`shasum`/`spctl`/`pkgutil`; `chore/cask-0.9.0` merged; clean-host Homebrew smoke; records | tag/release `v0.9.0`, `Casks/anton-cu.rb` (via `chore/cask-0.9.0`), `docs/CI-AND-RELEASE.md` §8/§11, `STATUS.md`, `TODO.md` |
+| `RT174` | 7 | 1.0.0 version bump (own PR) (**PENDING — owner tag go-ahead**) | INFRA | `config-writer` | `cargo metadata --no-deps --format-version 1 --locked` reports a unique version `1.0.0`; full local gate; PR `Gate success`; post-merge `main` `Gate success` + `tcc-integration` green on the merge commit | `Cargo.toml:13`, `crates/cu-macos/Cargo.toml:23,37`, `crates/cu-service/Cargo.toml:26,27,35`, `Cargo.lock:100,113,131`, `apps/AntonCU/project.yml:38`, current-state docs ("Next: the v1.0.0 tag") |
+| `RT175` | 7 | Tag `v1.0.0`, release run, cask PR, clean-host smoke (**PENDING — owner tag go-ahead**) | INFRA | `main session` + `owner` | Same pre-tag checks and verification as `RT173` for `v1.0.0`; `chore/cask-1.0.0` merged with `version "1.0.0"` and the published `.pkg` sha256; clean-host Homebrew smoke on 1.0.0 recorded | tag/release `v1.0.0`, `Casks/anton-cu.rb` (via `chore/cask-1.0.0`), `docs/CI-AND-RELEASE.md` §8/§11, `STATUS.md`, `TODO.md` |
+| `RT176` | 7 | Closeout (**PENDING**) | DOC | `main session` (direct edit) | Every `CI-AND-RELEASE.md` §8 item ticked with its evidence; `O-18` resolved; `O-13`/`OPEN-7` closed; final dated entry; both boards RE12/RE13 DONE; no stale `topic/*` refs; final epic status report | `docs/CI-AND-RELEASE.md` §8/§11, `docs/PROJECTPLAN.md` §7.4, `STATUS.md`, `TODO.md`, `README.md`, `docs/epic-task-sheets/00-README.md`, `docs/execution-prompts/00-README.md` |
 
 ### 3.2 Phase / owner / exit mapping
 
 | Phase | Tasks | Owner | Measurable Exit (completion plan) |
 |---|---|---|---|
-| 6 — 0.9.0 rehearsal release | `RT172`–`RT173` | `config-writer` (manifests), `main session` + `owner` (tag, smoke, records) | **6.4:** GitHub release `v0.9.0` exists with exactly four assets; the `Release` run is fully green; the cask PR is merged and `main:Casks/anton-cu.rb` matches `SHA256SUMS`; the smoke result is recorded; the run id is in the docs. |
-| 7 — 1.0.0 release and closeout | `RT174`–`RT176` | `config-writer` (manifests), `main session` + `owner` (tag, smoke, records) | **7.4:** GitHub release `v1.0.0` exists with exactly four assets and a green `Release` run; `Casks/anton-cu.rb` on `main` reads `version "1.0.0"` with the published `.pkg` sha256; all completion criteria are true. |
+| 6 — 0.9.0 rehearsal release | `RT172`–`RT173` | `config-writer` (manifests), `main session` + `owner` (tag, smoke, records) | **6.4:** GitHub release `v0.9.0` exists with exactly four assets; the `Release` run is fully green; the cask PR is merged and `main:Casks/anton-cu.rb` matches `SHA256SUMS`; the smoke result is recorded; the run id is in the docs. **Status 2026-12-29:** `RT172` and `RT173` are DONE via fix-forward to `v0.9.2` (never re-tagged): tag `v0.9.2` on `151e749` ran `Release` run `52420555404` fully green, release `v0.9.2` non-prerelease with exactly four assets, cask PR #49 merged `e683af1` and `main:Casks/anton-cu.rb` matches `SHA256SUMS`; `v0.9.0` (run `52403917163`) and `v0.9.1` (run `52412061483`) remain marked pre-release as history. The owner Homebrew/install smoke is NOT yet run — pending owner acceptance (6.4's smoke item open). |
+| 7 — 1.0.0 release and closeout | `RT174`–`RT176` | `config-writer` (manifests), `main session` + `owner` (tag, smoke, records) | **7.4:** GitHub release `v1.0.0` exists with exactly four assets and a green `Release` run; `Casks/anton-cu.rb` on `main` reads `version "1.0.0"` with the published `.pkg` sha256; all completion criteria are true. **Status 2026-12-29:** PENDING — `RT174`–`RT176` await the owner's tag go-ahead; `RE12` `RT161`/`RT162` remain PENDING owner-run (on hold until the app is installed/verified by the owner). |
 
 ### 3.3 Release-bump file list (exact, for `RT172` and `RT174`)
 
@@ -245,7 +245,7 @@ by the bump PR — the release workflow updates it on `chore/cask-<version>`.
 
 ### 3.4 Task detail (from the completion plan)
 
-**`RT172` — 0.9.0 version bump PR (its own PR, per `CI-AND-RELEASE.md` §4.4) [INFRA] — DONE — merged with PR #43 (branch `topic/re13-rt172-version-0-9-0`).**
+**`RT172` — 0.9.0 version bump PR (its own PR, per `CI-AND-RELEASE.md` §4.4) [INFRA] — DONE — merged with PR #43 (squash `5eec573`, branch `topic/re13-rt172-version-0-9-0`).**
 `config-writer` sets `Cargo.toml:13` -> `0.9.0`, the path-dep pins `crates/cu-macos/Cargo.toml:23,37`
 and `crates/cu-service/Cargo.toml:26,27,35` -> `0.9.0`, `apps/AntonCU/project.yml:38`
 `MARKETING_VERSION: "0.9.0"` (leave `CURRENT_PROJECT_VERSION`), regenerates `Cargo.lock` (diff
@@ -254,7 +254,7 @@ tag"). Verify `cargo metadata --no-deps --format-version 1 --locked` reports a u
 `0.9.0`, the full local gate, PR `Gate success`, squash-merge; wait for post-merge `main` CI
 `Gate success` and `tcc-integration` green on the merge commit. Do not touch the cask.
 
-**`RT173` — Tag `v0.9.0` and release run, cask PR + smoke + records [INFRA] — PENDING.**
+**`RT173` — Tag `v0.9.0` and release run, cask PR + smoke + records [INFRA] — DONE via fix-forward to `v0.9.2` (2026-12-29).**
 Owner go-ahead before pushing. Pre-tag checks: `main == origin/main`, gate + lane green on the
 commit, no existing `v0.9.0` tag/release, six secrets + two variables, `asc certificates
 developer-id-check` clean. Then `git tag -a v0.9.0 -m "Anton-CU 0.9.0" origin/main && git push
@@ -269,12 +269,39 @@ id, asset names, cask PR and round-trip lines in `docs/CI-AND-RELEASE.md` §8/§
 `TODO.md`. If the workflow fails, fix forward with a new version bump PR (**0.9.1**) — never
 re-tag.
 
-**`RT174` — 1.0.0 version bump PR (its own PR) [INFRA] — PENDING.**
+**RT173 completion record (2026-12-29).** Fix-forward chain (never re-tagged): tag `v0.9.0` on
+`5eec573` ran `Release` run `52403917163` (`guard`/`build-sign` green, four assets uploaded,
+`publish` failed on a `gh release view --jq -r` invocation bug, `round-trip` skipped; `v0.9.0`
+marked pre-release per §10; fix PR #44, squash `76b0823`); `0.9.1` bump PR #45 (squash
+`ed7fcd0`), tag `v0.9.1` ran `Release` run `52412061483` (`guard`/`build-sign` green, `publish`
+failed at cask PR creation with `GitHub Actions is not permitted to create or approve pull
+requests`; repo setting `can_approve_pull_request_reviews: true` enabled with default workflow
+permissions left at read; attempt 2 `publish` green with cask PR #46, then `round-trip` failed on
+`gh release download` without `--repo` after `cd`; `v0.9.1` marked pre-release; cask PR #46
+closed and branch deleted; fix PR #47, squash `3d5a6ba`). `0.9.2` patch bump merged with PR #48
+(squash `151e749`, branch `topic/re13-rt173-version-0-9-2`); `main` CI run `52418503537` on
+`151e749` green (`Gate success` + `tcc-integration`); tag `v0.9.2` on `151e749` ran `Release` run
+**`52420555404`** fully green (`guard` → `build-sign` → `publish` → `round-trip` → `Release
+success`); release `v0.9.2` is non-prerelease with exactly four assets: `anton-cu-0.9.2-arm64.dmg`
+(sha256 `f5f006ea9f925aa79ee53f749f1978d56ea90b61af5bb44ef9fe0a5046ec7088`),
+`anton-cu-0.9.2-arm64.pkg` (sha256 `2d34f0078f7b790795f93446ebc479b1dacdfeb45dc6813d4b8901b8480d7bb3`),
+`SHA256SUMS`, `SHA256SUMS.minisig`. Local verification of the v0.9.2 assets passed (`minisign`,
+`shasum -a 256 -c`, `spctl --assess` on the DMG and PKG, `pkgutil` notarization trusted,
+mounted-DMG binary `--version` = `0.9.2`). Cask PR #49 (`chore/cask-0.9.2`, head `12ce5426`; CI
+run `52421926405` was `action_required` on the bot-opened PR and was approved, `Gate success`
+green) was squash-merged `e683af1`; `main:Casks/anton-cu.rb` reads `version "0.9.2"` sha256
+`2d34f007…`, matching `SHA256SUMS`. Owner Homebrew/install smoke NOT yet run — pending owner
+acceptance (the owner installs and tests 0.9.2 next; pkg/cask install needs admin). Records are in
+the `topic/re13-rt173-records` records PR. `RT161`/`RT162` remain PENDING owner-run (on hold until
+the app is installed/verified by the owner); `RT174`–`RT176` remain PENDING on the owner's tag
+go-ahead.
+
+**`RT174` — 1.0.0 version bump PR (its own PR) [INFRA] — PENDING (owner tag go-ahead).**
 `config-writer` bumps `0.9.0` -> `1.0.0` in `Cargo.toml`, the member pins, `Cargo.lock` and
 `project.yml` `MARKETING_VERSION`; direct edit sets the docs "Next: the v1.0.0 tag"; merge and
 wait for green `main` + lane on the merge commit.
 
-**`RT175` — Tag `v1.0.0` and release run [INFRA] — PENDING.**
+**`RT175` — Tag `v1.0.0` and release run [INFRA] — PENDING (owner tag go-ahead).**
 Same pre-tag checks and verification as `RT173` for `v1.0.0`, including the clean-host Homebrew
 smoke on 1.0.0 and merging `chore/cask-1.0.0`.
 
@@ -285,7 +312,9 @@ by `RE12` `RT163`: PR #41, branch `topic/re12-rt163-closeout`; first green `main
 run **`52227710399`** on `edfed53`, 2026-12-28; closeout confirms); final dated
 entry in `docs/PROJECTPLAN.md` §7.4, `STATUS.md`, `TODO.md`, `README.md`, both `00-README.md`
 boards (`RE12`/`RE13` DONE, register exhausted); delete/prune topic branches; final epic status
-report.
+report. `RT161`/`RT162` remain PENDING owner-run (on hold until the app is installed/verified by
+the owner); the closeout waits on the owner's tag go-ahead and the pending owner Homebrew/install
+smoke on `v0.9.2`.
 
 ---
 
@@ -575,6 +604,15 @@ tasks write the same file in parallel; no version bump overlaps another PR.
    boards (`RE12`/`RE13` DONE, register exhausted); delete/prune topic branches; final epic status
    report.
 
+**Status 2026-12-29:** steps 1–3 are complete via fix-forward to `v0.9.2` (`RT172` PR #43, squash
+`5eec573`; `RT173` tag `v0.9.2` on `151e749`, `Release` run `52420555404` fully green, four assets,
+cask PR #49 merged `e683af1`; records in the `topic/re13-rt173-records` records PR); `v0.9.0` (run
+`52403917163`) and `v0.9.1` (run `52412061483`) remain pre-release as history. The owner
+Homebrew/install smoke is NOT yet run — pending owner acceptance (the owner installs and tests
+0.9.2 next; pkg/cask install needs admin). Steps 4–6 (`RT174`–`RT176`, 1.0.0 bump, tag, closeout)
+remain PENDING on the owner's tag go-ahead; `RT161`/`RT162` remain PENDING owner-run. The steps
+above are retained as the planned sequence.
+
 **Owner-only steps.**
 
 1. **Tag pushes (`RT173`, `RT175`):** the main session asks for the go-ahead before each `v*` tag
@@ -636,6 +674,28 @@ still requires a green `tcc-integration` lane run on the tagged commit (the `mai
 not satisfy that check). No tag and no release exists; `Cargo.toml:13` is `0.1.0`. The 2026-12-27
 status above is preserved as history; its `RE12`-exit and lane-pending wording is superseded.
 
+**Status at 2026-12-29: IN PROGRESS — Phase 6 (`RT172`/`RT173`) DONE via fix-forward to `v0.9.2`; Phase 7 (`RT174`–`RT176`, 1.0.0) PENDING on the owner's tag go-ahead.** `RT172`
+is DONE — 0.9.0 version bump merged with PR #43 (squash `5eec573`, branch
+`topic/re13-rt172-version-0-9-0`). `RT173` is DONE — release `v0.9.2`: `0.9.2` bump PR #48 (squash
+`151e749`, branch `topic/re13-rt173-version-0-9-2`; `main` CI run `52418503537` green: `Gate
+success` + `tcc-integration`); tag `v0.9.2` on `151e749` ran `Release` run **`52420555404`** fully
+green (`guard` → `build-sign` → `publish` → `round-trip` → `Release success`); release `v0.9.2` is
+non-prerelease with exactly four assets (`anton-cu-0.9.2-arm64.dmg` sha256
+`f5f006ea9f925aa79ee53f749f1978d56ea90b61af5bb44ef9fe0a5046ec7088`, `anton-cu-0.9.2-arm64.pkg`
+sha256 `2d34f0078f7b790795f93446ebc479b1dacdfeb45dc6813d4b8901b8480d7bb3`, `SHA256SUMS`,
+`SHA256SUMS.minisig`); local verification of the v0.9.2 assets passed (`minisign`, `shasum`, `spctl`
+DMG/PKG, `pkgutil` notarization trusted, mounted-DMG binary `--version` = `0.9.2`); cask PR #49
+(`chore/cask-0.9.2`, head `12ce5426`, CI run `52421926405` `action_required` on the bot-opened PR
+and approved, `Gate success` green) was squash-merged `e683af1` and `main:Casks/anton-cu.rb` reads
+`version "0.9.2"` sha256 `2d34f007…` matching `SHA256SUMS`; records are in the
+`topic/re13-rt173-records` records PR. The `v0.9.0` (run `52403917163`) and `v0.9.1` (run
+`52412061483`) fix-forward history remains marked pre-release (never re-tagged). Exit criteria 3–5
+are not yet met: the owner Homebrew/install smoke has NOT been run — pending owner acceptance (the
+owner installs and tests 0.9.2 next; pkg/cask install needs admin) — and `v1.0.0`/cask
+`1.0.0`/closeout (`RT174`–`RT176`) remain PENDING on the owner's tag go-ahead. `RE12`
+`RT161`/`RT162` remain PENDING owner-run (on hold until the app is installed/verified by the
+owner). The 2026-12-27 and 2026-12-28 status paragraphs above are preserved as history.
+
 ---
 
 ## 12 Open questions & risks
@@ -659,13 +719,21 @@ status above is preserved as history; its `RE12`-exit and lane-pending wording i
   go-ahead, all pre-tag checks pass (including a green `tcc-integration` lane run on the tagged
   commit), and the `asc certificates developer-id-check` / local verification is clean. If a
   prerequisite in §2 is false at execution, stop at the last completed task, leave `main` green,
-  and report the exact missing state — do not fabricate a pass.
+  and report the exact missing state — do not fabricate a pass. **Status 2026-12-29:** Phase 6
+  (`RT172`/`RT173`) completed via fix-forward to `v0.9.2`; no `BLOCKING:` is open. The owner
+  Homebrew/install smoke is NOT yet run — pending owner acceptance (the owner installs and tests
+  `0.9.2` next; pkg/cask install needs admin), and Phase 7 (`RT174`–`RT176`) awaits the owner's
+  tag go-ahead; `RE12` `RT161`/`RT162` remain PENDING owner-run (on hold until the app is
+  installed/verified by the owner).
 
 ### Risks
 
 - **The first tag-driven release run** (`publish` / four-asset assertion / cask PR / `round-trip`
   never exercised, `O-18`). Mitigation: v0.9.0 is the explicit rehearsal; a failure is fixed
   forward with a new version bump PR (`0.9.1`) and a new tag, never by re-pointing the tag.
+  **Status 2026-12-29:** realized — `v0.9.0` (run `52403917163`) failed in `publish` and `v0.9.1`
+  (run `52412061483`) failed in `round-trip`; both were fixed forward and remain marked
+  pre-release (never re-tagged), and `v0.9.2` (run `52420555404`) is fully green with four assets.
 - **The lane needs an Aqua GUI session**; a host update may reset grants. Mitigation: the lane
   runs only on the logged-in `anton-tcc-arm64` host; a red/absent lane on the tagged commit blocks
   release (`CI-AND-RELEASE.md` §8) — restore grants and re-run; the tag is not moved.
@@ -675,7 +743,13 @@ status above is preserved as history; its `RE12`-exit and lane-pending wording i
   after `Release success` and the four-asset/round-trip verification; `main:Casks/anton-cu.rb`
   must match `SHA256SUMS`.
 - **A clean host is unavailable for the smoke.** Mitigation: a fresh user on the macOS 14+ arm64
-  host satisfies the smoke; the result is recorded before the phase exits.
+  host satisfies the smoke; the result is recorded before the phase exits. **Status 2026-12-29:**
+  the owner Homebrew/install smoke is NOT yet run — pending owner acceptance (the owner installs
+  and tests `0.9.2` next; pkg/cask install needs admin).
+- **A bot-opened cask PR starts with `action_required`** (PR #49 CI run `52421926405`).
+  Mitigation: approve the workflow run, confirm `Gate success` green, then squash-merge; the cask
+  is never hand-edited. Realized 2026-12-29 on `chore/cask-0.9.2`: approved, `Gate success` green,
+  squash-merged `e683af1` with `main:Casks/anton-cu.rb` matching `SHA256SUMS`.
 - **A signing certificate is on the pre-rotation Sub-CA (2027-02-01).** Mitigation:
   `asc certificates developer-id-check` is a pre-tag gate for both Developer ID certificates.
 - **A published release is found dangerous after publication.** Mitigation: the only permitted

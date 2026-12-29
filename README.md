@@ -118,15 +118,28 @@ contract conformance (PR #35, squash; branch `topic/re11-ui-contract-conformance
 distribution is GitHub-only: four release assets
 (`anton-cu-<version>-arm64.dmg`, `anton-cu-<version>-arm64.pkg`, `SHA256SUMS`,
 `SHA256SUMS.minisig`; no `.zip`), the Homebrew cask [`Casks/anton-cu.rb`](Casks/anton-cu.rb), and
-the `## Install` section above. The tag-driven release round-trip is unexercised until the 1.0 tag
-(`docs/CI-AND-RELEASE.md` §11 O-18). The `tcc-integration` lane is live on the self-hosted
+the `## Install` section above. **`v0.9.2` is released** (2026-12-29): `Release` run
+[52420555404](https://github.com/mbuckaway/anton-cu/actions/runs/52420555404) was fully green
+(`guard` → `build-sign` → `publish` → `round-trip` → `Release success`), a non-prerelease GitHub
+release with exactly four assets — `anton-cu-0.9.2-arm64.dmg`, `anton-cu-0.9.2-arm64.pkg`,
+`SHA256SUMS` and `SHA256SUMS.minisig`. The DMG and PKG are signed, notarized and stapled (`spctl`
+accepted the DMG as Notarized Developer ID / Developer ID Application and the PKG as Developer ID
+Installer; `pkgutil` reported notarization trusted). The Homebrew cask tracks `0.9.2`
+([`Casks/anton-cu.rb`](Casks/anton-cu.rb); cask PR #49 squash `e683af1`; `0.9.2` pkg sha256
+`2d34f007...`); install with the explicit-URL tap commands in `## Install` above or from the
+release page. Post-merge `main` CI run `52424170106` on `e683af1` is green (`Gate success` and
+`TCC integration` success). The earlier `v0.9.0` and `v0.9.1` releases were marked pre-release
+after pipeline failures and are superseded by the `v0.9.2` fix-forward; the owner
+install/Homebrew smoke for `0.9.2` is pending. The `tcc-integration` lane is live on the self-hosted
 `anton-tcc-arm64` runner (`markmacmini-2`, online since 2026-12-27; labels `self-hosted, macOS,
 ARM64, anton-tcc-arm64`) and green on `main` (CI run `52227710399`, push, head `edfed53`; PR #39
 squash `edfed53`); it is a non-gate lane on push/`workflow_dispatch` alongside `ci.yml` jobs
 `lint`, `test`, `swift`, `ui-registry` and `gate`; `OPEN-7`/`O-13` closed. **RE12 — Conformance
-closure is IN PROGRESS**: `RT148`–`RT159` DONE (PR #37 squash `90be0fc`; PR #38 squash `9c2bc79`),
-`RT163` DONE in `PR #41` (`topic/re12-rt163-closeout`); remaining RE12 tasks
-`RT160`–`RT171` PENDING; RE13 — 0.9.0 → 1.0.0 releases PENDING.
+closure is IN PROGRESS**: `RT148`–`RT160` and `RT163`–`RT171` DONE (PR #37 squash `90be0fc`;
+PR #38 squash `9c2bc79`; PR #41 squash `6ae4d01`; PR #42 squash `fe22af9`); `RT161`/`RT162` on
+hold until the owner has installed and verified `0.9.2`. **RE13 — 0.9.0 → 1.0.0 releases is
+IN PROGRESS**: `RT172`/`RT173` DONE via `v0.9.2`; `RT174`–`RT176` (`1.0.0`) PENDING owner tag
+go-ahead.
 
 **RE10 — Parity closure and 1.0 hardening is DONE** (merged to `main` via PR #33, squash
 `e6e56aa`, 2026-12-24; PR head commit `41398ce` with PR-head CI run 51523835574 `Gate success`
@@ -142,8 +155,12 @@ RD-1…RD-33. The post-merge `main` CI run
 [51648846780](https://github.com/mbuckaway/anton-cu/actions/runs/51648846780) has
 `Lint and static checks`, `Swift shell` and `UI registry` green, `Tests and coverage` still
 running at the time of writing, and `Core on Linux arm64` failing by design (optional/informational
-job, never a merge gate). Honest residuals: the tag-driven GitHub release round-trip is unexercised
-until the 1.0 tag; `OPEN-7` (`anton-tcc-arm64` `tcc-integration` lane) is planned/absent and
+job, never a merge gate). Superseded 2026-12-27 (RD-41): the `core-linux` job and the `cargo doc`
+step were removed; `ci.yml` jobs are `lint`, `test`, `swift`, `ui-registry`, `gate` only, and
+`Tests and coverage` later completed `success` on run `51648846780`. Honest residuals: the
+tag-driven GitHub release round-trip is exercised by `v0.9.2` (`Release` run `52420555404`), with
+`O-18` closing at the `v1.0.0` tag per `RT176`; `OPEN-7` (`anton-tcc-arm64` `tcc-integration` lane)
+is planned/absent and
 release-blocking per `docs/CI-AND-RELEASE.md` §8, not a merge gate (superseded 2026-12-28: the lane
 landed in PR #39, squash `edfed53`, and is green on `main` run `52227710399`; `O-13`/`OPEN-7`
 closed); the 1.0 version bump remains
@@ -151,8 +168,10 @@ its own PR (`docs/CI-AND-RELEASE.md` §4.4). The product-level cutover record is
 [`STATUS.md`](STATUS.md) `## Cutover record (1.0)`. **RE11 — UI contract conformance is DONE**
 (merged via PR #35, squash; branch `topic/re11-ui-contract-conformance` deleted); working branch
 `main`; the epic register was exhausted through RE1..RE11 before RE12/RE13 were registered
-(2026-12-27); next is the rest of RE12 (`RT160`–`RT171`) and RE13 — the `v0.9.0` rehearsal release,
-then the `v1.0.0` bump PR and tag (superseding the earlier single 1.0 version-bump next step). See
+(2026-12-27); RE13 `RT172`/`RT173` are DONE via the `v0.9.2` fix-forward release, next is the owner
+install/Homebrew smoke for `0.9.2` and then the `v1.0.0` bump PR and tag (`RT174`–`RT176`,
+PENDING owner tag go-ahead); `RT161`/`RT162` are on hold until the owner has installed and verified
+`0.9.2`. See
 [`STATUS.md`](STATUS.md) and [`TODO.md`](TODO.md) for the current state.
 
 ## Documents

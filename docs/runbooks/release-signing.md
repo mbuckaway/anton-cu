@@ -566,7 +566,7 @@ gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$TAG
 gh release upload "$TAG" "dist/anton-cu-$VERSION-arm64.dmg" \
   "dist/anton-cu-$VERSION-arm64.pkg" dist/SHA256SUMS dist/SHA256SUMS.minisig --clobber
 
-gh release view "$TAG" --json assets --jq -r '.assets[].name' | sort > /tmp/assets.txt
+gh release view "$TAG" --json assets --jq '.assets[].name' | sort > /tmp/assets.txt
 printf '%s\n' "anton-cu-$VERSION-arm64.dmg" "anton-cu-$VERSION-arm64.pkg" \
   SHA256SUMS SHA256SUMS.minisig \
   | sort | diff -u - /tmp/assets.txt
@@ -586,6 +586,12 @@ gh release view "$TAG" >/dev/null 2>&1 && { echo "FAIL: $TAG is already publishe
 
 `^{commit}` is not optional: `git tag -a` creates a tag *object*, so `git rev-parse "refs/tags/$TAG"`
 prints the tag object's SHA, which never equals a commit. Peel it — the CI guard does the same.
+
+`--jq` takes the jq expression directly; there is no `-r` flag there, and passing one makes `gh`
+consume `-r` as the expression and the quoted string as a second positional argument (`accepts at
+most 1 arg(s), received 2`). The `v0.9.0` publish job failed on the stray `-r` right after the
+four assets uploaded; fixed in PR #44 (squash `76b0823`; corrected 2026-12-29, see the `v0.9.2`
+release rehearsal record).
 
 ### 4.1 Homebrew cask (published by the same job)
 
@@ -655,6 +661,15 @@ branch, and creates or edits the PR to `main` (`gh pr create --base main --head 
 `contents: write` and `pull-requests: write`). A cask already recording the version is a no-op. No
 one hand-edits `Casks/anton-cu.rb` for a release.
 
+The repository must allow GitHub Actions to create pull requests: `can_approve_pull_request_reviews`
+must be `true` (`PUT /repos/mbuckaway/anton-cu/actions/permissions/workflow`) while
+`default_workflow_permissions` stays `read`, or `gh pr create` fails with `GitHub Actions is not
+permitted to create or approve pull requests (createPullRequest)` (the `v0.9.1` publish failure). A
+PR opened with `GITHUB_TOKEN` holds its `pull_request` CI run in `action_required` until a
+maintainer approves the run (`POST /repos/mbuckaway/anton-cu/actions/runs/<run-id>/approve`); wait
+for `Gate success` on the PR head, squash-merge, and delete the `chore/cask-<version>` branch
+(recorded 2026-12-29 in the `v0.9.2` release rehearsal record).
+
 ## 5. Round-trip proof (the only proof that counts)
 
 Run from the repo root (for `packaging/minisign.pub`), against the published release only:
@@ -662,7 +677,7 @@ Run from the repo root (for `packaging/minisign.pub`), against the published rel
 ```sh
 PUBKEY="$PWD/packaging/minisign.pub"
 RT="$(mktemp -d)"; mkdir -p "$RT/mnt" "$RT/pkg"; cd "$RT"
-gh release download "$TAG" --dir "$RT"
+gh release download "$TAG" --repo mbuckaway/anton-cu --dir "$RT"
 # Signature first, then digests. Never trust the order.
 minisign -Vm SHA256SUMS -x SHA256SUMS.minisig -p "$PUBKEY"
 shasum -a 256 -c SHA256SUMS
@@ -727,6 +742,11 @@ copy: it copies `SHA256SUMS` to `tampered-SHA256SUMS`, appends a newline, and ru
 `minisign -Vm "$RT/tampered-SHA256SUMS" -x SHA256SUMS.minisig -p
 "$GITHUB_WORKSPACE/packaging/minisign.pub"`. There is no `tampered-SHA256SUMS.minisig` beside the
 copy, so the check cannot pass through a misplaced sidecar.
+
+`--repo` is explicit because the snippet `cd`s into `$RT`, outside the checkout, so `gh` cannot infer
+the repository from git (`failed to run git: fatal: not a git repository`); the `round-trip` job
+passes `--repo "$GITHUB_REPOSITORY"` for the same reason (the `v0.9.1` round-trip failure, fixed in
+PR #47, squash `3d5a6ba`; corrected 2026-12-29).
 
 ## 6. Verify a release before installing it (anyone, public repo)
 
@@ -807,6 +827,10 @@ verifies with its own tag's key.
   combined `.p12` (it carries both certificates). Never re-type an identity from memory.
 - **G-2 — a certificate expires 2027-02-01.** It is on the pre-rotation Developer ID Sub-CA.
   Fix: `asc certificates developer-id-check` before every release; re-issue and re-export if flagged.
+  The check lists the account's certificates, not only the signing keychain's: a flagged legacy
+  Sub-CA certificate in the account while the signing keychain's Application and Installer
+  certificates are G2 (expire 2027-12-22) does not affect the signing identity (see the `v0.9.2`
+  release rehearsal record, 2026-12-29).
 - **G-3 — `notarytool` returns `403` or "invalid credentials".** The API key was revoked, or the key
   ID / issuer does not match the `.p8`. Fix: `asc auth doctor`; rotate the secret. Never print the
   `.p8` to compare.
@@ -938,3 +962,78 @@ Update this file in the same PR as the underlying fact:
 | The release workflow jobs, triggers, or permissions | header machine-backed pins, §2, §4, and `CI-AND-RELEASE.md` §3.2 |
 | The manual fallback's script or environment contract | §3 and `CI-AND-RELEASE.md` §5.10 |
 | The minisign key | §1.4, §7, `packaging/minisign.pub`, and the embedded key in the updater |
+
+## Release rehearsal record — v0.9.2 (2026-12-29)
+
+The tag-driven `Release` pipeline was exercised end-to-end for the first time on `v0.9.0`, `v0.9.1`
+and `v0.9.2` (RE13 `RT173`; recorded 2026-12-29 on branch `topic/re13-rt173-records`). The first
+fully green run is `v0.9.2`; the two earlier tags each exposed one workflow bug and were fixed
+forward, never re-tagged (rule 11; G-10; `CI-AND-RELEASE.md` §10). Both `v0.9.0` and `v0.9.1` are
+marked pre-release (`gh release edit --prerelease`).
+
+**Repo prerequisite — Actions may create pull requests.** `Publish release` opens the cask PR with
+the workflow's `GITHUB_TOKEN`, so the repository must allow GitHub Actions to create pull requests:
+`can_approve_pull_request_reviews` is `true` (set via `PUT
+/repos/mbuckaway/anton-cu/actions/permissions/workflow`) while `default_workflow_permissions` stays
+`read`; the job-level `permissions:` in `release.yml` grant `contents: write` and `pull-requests:
+write` where needed. Without the setting, `gh pr create` fails with `GitHub Actions is not permitted
+to create or approve pull requests (createPullRequest)` — the `v0.9.1` publish failure.
+
+**Cask PR CI approval (operational step).** A PR opened by `GITHUB_TOKEN` holds its `pull_request`
+CI run in `action_required` until a maintainer approves it. After `Publish release` opens or
+updates `chore/cask-<version>`: approve the run (`POST
+/repos/mbuckaway/anton-cu/actions/runs/<run-id>/approve`), wait for `Gate success` to go green on
+the PR head, squash-merge the PR, and delete the `chore/cask-<version>` branch.
+
+**`v0.9.2` — the first fully green release run.** Tag `v0.9.2` on `151e749` (the `0.9.2` version
+bump merged as PR #48): `Release` run 52420555404 is green through `guard`, `build-sign`, `publish`,
+`round-trip` and `Release success`, with four assets attached — `anton-cu-0.9.2-arm64.dmg` (sha256
+`f5f006ea9f925aa79ee53f749f1978d56ea90b61af5bb44ef9fe0a5046ec7088`), `anton-cu-0.9.2-arm64.pkg`
+(sha256 `2d34f0078f7b790795f93446ebc479b1dacdfeb45dc6813d4b8901b8480d7bb3`), `SHA256SUMS` and
+`SHA256SUMS.minisig`.
+
+**Incident chain (fixed forward, never re-tagged).**
+
+- `v0.9.0` (tag on `5eec573`, `Release` run 52403917163): `guard` and `build-sign` green; `publish`
+  failed right after the four assets uploaded, on `gh release view "$TAG" --json assets --jq -r
+  '.assets[].name'`. `gh --jq` takes the jq expression directly: `-r` was consumed as the
+  expression and the quoted jq string became a second positional argument (`accepts at most 1
+  arg(s), received 2`), so `round-trip` never ran. Fix: PR #44 (squash `76b0823`) drops the stray
+  `-r` (§4).
+- `v0.9.1` (tag on `ed7fcd0`, `Release` run 52412061483): `guard` and `build-sign` green; `publish`
+  failed at `gh pr create` with `GitHub Actions is not permitted to create or approve pull requests
+  (createPullRequest)`; the repo setting above was applied and attempt 2 of `publish` was green,
+  but `round-trip` failed with `failed to run git: fatal: not a git repository` because `gh release
+  download` ran after `cd "$RUNNER_TEMP/round-trip"` (outside the checkout) without `--repo`. Fix:
+  PR #47 (squash `3d5a6ba`) adds `--repo "$GITHUB_REPOSITORY"` (§5).
+- Both `v0.9.0` and `v0.9.1` are marked pre-release (`gh release edit --prerelease`) per
+  `CI-AND-RELEASE.md` §10 and fixed forward; the green `v0.9.2` supersedes them.
+
+**Local verification of the published `v0.9.2` assets** (re-run against the downloaded release; the
+`round-trip` job is the proof):
+
+| Check | Outcome |
+|---|---|
+| `minisign -Vm SHA256SUMS -x SHA256SUMS.minisig -p packaging/minisign.pub` | `Signature and comment signature verified` |
+| `shasum -a 256 -c SHA256SUMS` | both OK |
+| `spctl --assess --type open --context context:primary-signature -vv anton-cu-0.9.2-arm64.dmg` | accepted: `source=Notarized Developer ID`, `origin=Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)` |
+| `pkgutil --check-signature anton-cu-0.9.2-arm64.pkg` | Notarization trusted by the Apple notary service; signed with a trusted timestamp 2026-12-29 01:01:26 +0000; `Developer ID Installer: MARK BUCKAWAY (XYXZZT45G4)` |
+| `spctl --assess --type install -vv anton-cu-0.9.2-arm64.pkg` | accepted: Notarized Developer ID, `Developer ID Installer: MARK BUCKAWAY (XYXZZT45G4)` |
+| Mounted DMG app | `CFBundleShortVersionString` 0.9.2; binary `--version` 0.9.2; `codesign -dvvv` shows `flags=0x10000(runtime)` and `Authority=Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)` |
+
+**`asc certificates developer-id-check` nuance.** The pre-tag check still reports two legacy Sub-CA
+Developer ID Application certificates in the account (expire 2027-02-01; G-2), but they are not the
+signing identity: the signing keychain's certificates are both G2 (expire 2027-12-22) — Developer ID
+Application serial `293E7D758984CA3A9B489024DC17102D` and Developer ID Installer serial
+`575B446940E5ADAF49642624CB0E2BC9`. The release signing identity is not affected; the flagged
+account certificates are not the ones the release job uses.
+
+**Cask PR and pending owner smoke.** The cask PR opened by the `v0.9.2` publish job is PR #49
+(`chore/cask-0.9.2`, head `12ce5426`); its `pull_request` CI run 52421926405 was held in
+`action_required`, was approved (`POST /actions/runs/52421926405/approve`), `Gate success` went
+green, and the PR was squash-merged as `e683af1`. `main` `Casks/anton-cu.rb` now reads `version
+"0.9.2"` and `sha256 2d34f0078f7b790795f93446ebc479b1dacdfeb45dc6813d4b8901b8480d7bb3`, matching
+`SHA256SUMS`. **Pending next step — owner install and Homebrew smoke of 0.9.2:** install from the
+tap (`brew tap mbuckaway/anton-cu https://github.com/mbuckaway/anton-cu`; `brew trust
+mbuckaway/anton-cu`; `brew install --cask anton-cu`, §4.1), or open the DMG or PKG from the `v0.9.2`
+release, and test the release on the host.
