@@ -1,7 +1,7 @@
 //
 // Copyright (c) 2026. All rights reserved.
 //
-import AppKit
+import Foundation
 @testable import ShellKit
 import Testing
 
@@ -14,8 +14,8 @@ struct DesignSystemTests {
         }
     }
 
-    @Test("the semantic colour assets resolve from the ShellKit bundle")
-    func colorAssetsResolve() {
+    @Test("the semantic colour assets exist in the ShellKit resource catalog")
+    func colorAssetsResolve() throws {
         let names = [
             "ColorSurface", "ColorSurfaceSecondary", "ColorGlassFallback", "ColorGlassBorder",
             "ColorFill1", "ColorFill2", "ColorAccent", "ColorAccentHover", "ColorAccentPressed",
@@ -28,8 +28,12 @@ struct DesignSystemTests {
             "ColorAgentCodex", "ColorAgentGemini", "ColorAgentKimi", "ColorAgentOther",
             "ColorLogoGradientEnd",
         ]
+        // The asset catalog is compiled by Xcode builds; SwiftPM's command-line build
+        // system copies it verbatim, so the test validates the source colorsets.
+        let catalog = "apps/AntonCU/Packages/ShellKit/Sources/ShellKit/Resources/Assets.xcassets"
         for name in names {
-            #expect(NSColor(named: NSColor.Name(name), bundle: .module) != nil, "missing asset \(name)")
+            let contents = try RepoPaths.text(at: "\(catalog)/\(name).colorset/Contents.json")
+            #expect(!contents.isEmpty, "missing asset \(name)")
         }
     }
 
