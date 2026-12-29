@@ -385,6 +385,15 @@ Rendered sizes follow the component: 17 pt icon button, 19 pt row icon, 15 pt st
 inline/security line, 10 pt badge tick, 14 pt HUD control, 16 pt HUD grip. Keep the mockup's optical
 size rather than the symbol's default.
 
+### 5.5 App icon
+
+The app icon lives in `apps/AntonCU/Sources/AntonCU/Resources/Assets.xcassets/AppIcon.appiconset`
+(ten macOS slots, 16–1024 px) and is compiled when `ASSETCATALOG_COMPILER_APPICON_NAME` is
+`AppIcon` (`apps/AntonCU/project.yml`). It reuses the in-app logo mark — the heavy white "A" on the
+accent-to-`ColorLogoGradientEnd` gradient rounded square — centred on a dark green-black tile
+(`#1B2E28` → `#070D0B`, 824 pt Big Sur squircle, radius 185). The dark tile keeps the mark legible
+on light and dark desktops; no SF Symbol appears in the icon.
+
 ## 6. Motion
 
 The mockup has only two transitions: buttons at **120 ms** and switches at **140 ms**, both with CSS
