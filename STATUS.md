@@ -17,7 +17,7 @@ PR #44 (squash `76b0823`). Tag `v0.9.1` on `ed7fcd0` (PR #45) ran `Release` run 
 `guard`/`build-sign` green, `publish` green on attempt 2 after enabling GitHub Actions PR creation
 (cask PR #46, closed) but `round-trip` failed on a missing `--repo` in `gh release download`
 (`v0.9.1` marked pre-release); fix PR #47 (squash `3d5a6ba`). The `0.9.2` patch bump is its own PR
-`PR #<0.9.2 bump PR>` on branch `topic/re13-rt173-version-0-9-2`; **next: tag `v0.9.2`**.
+`PR #48` on branch `topic/re13-rt173-version-0-9-2`; **next: tag `v0.9.2`**.
 The `tcc-integration` lane is live on the
 self-hosted `anton-tcc-arm64` runner `markmacmini-2` (online since 2026-12-27) and green on `main`
 (CI run `52227710399`, push, head `edfed53`; PR #39 squash `edfed53`); `RT163` merged in `PR #41`

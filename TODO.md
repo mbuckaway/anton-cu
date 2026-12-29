@@ -11,7 +11,7 @@
   `guard`/`build-sign` green, `publish` green on attempt 2 after enabling GitHub Actions PR
   creation on the repo (cask PR #46, closed as superseded), then `round-trip` failed on a missing
   `--repo` in `gh release download`; `v0.9.1` marked pre-release; pipeline fix PR #47 (squash
-  `3d5a6ba`). The `0.9.2` patch bump is its own PR `PR #<0.9.2 bump PR>` on branch
+  `3d5a6ba`). The `0.9.2` patch bump is its own PR `PR #48` on branch
   `topic/re13-rt173-version-0-9-2`; **next: tag `v0.9.2`** once `main` CI (`Gate success` +
   `tcc-integration`) is green on the bump merge commit.
 - Prior (2026-12-28): **RE12 Conformance closure is IN PROGRESS** — the `tcc-integration`
