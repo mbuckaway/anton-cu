@@ -12,15 +12,26 @@ struct AntonPanelBackground: ViewModifier {
         RoundedRectangle(cornerRadius: radius, style: .continuous)
     }
 
+    @ViewBuilder
+    private var backgroundFill: some View {
+        if reduceTransparency {
+            Color.surface
+        } else {
+            #if compiler(>=6.2)
+                if #available(macOS 26.0, *) {
+                    Color.clear.glassEffect(.regular, in: .rect(cornerRadius: radius))
+                } else {
+                    Color.clear.background(.regularMaterial, in: shape)
+                }
+            #else
+                Color.clear.background(.regularMaterial, in: shape)
+            #endif
+        }
+    }
+
     func body(content: Content) -> some View {
         content.background {
-            if reduceTransparency {
-                Color.surface
-            } else if #available(macOS 26.0, *) {
-                Color.clear.glassEffect(.regular, in: .rect(cornerRadius: radius))
-            } else {
-                Color.clear.background(.regularMaterial, in: shape)
-            }
+            backgroundFill
         }
         .overlay {
             shape.strokeBorder(

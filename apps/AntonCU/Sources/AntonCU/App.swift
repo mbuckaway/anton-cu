@@ -62,37 +62,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.updateVisibility(isLive: presenter.hud.isLive)
         Task { await presenter.start() }
         Task { await presenter.hud.refreshStatus() }
-        if ProcessInfo.processInfo.environment["ANTON_CU_UI_PREVIEW"] == "1" {
+        applyVerificationHooks()
+    }
+
+    private func applyVerificationHooks() {
+        let environment = ProcessInfo.processInfo.environment
+        if environment["ANTON_CU_UI_PREVIEW"] == "1" {
             Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .seconds(1))
                 self?.panelHost?.openDashboard()
             }
         }
-        if let route = ProcessInfo.processInfo.environment["ANTON_CU_UI_ROUTE"] {
+        if let route = environment["ANTON_CU_UI_ROUTE"] {
             Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .seconds(1))
                 self?.panelHost?.open(routeSlug: route)
             }
         }
-        if ProcessInfo.processInfo.environment["ANTON_CU_UI_ONBOARDING"] == "1" {
+        if environment["ANTON_CU_UI_ONBOARDING"] == "1" {
             Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .seconds(1))
                 self?.panelHost?.openOnboarding()
             }
         }
-        if ProcessInfo.processInfo.environment["ANTON_CU_UI_HUD"] == "1" {
+        if environment["ANTON_CU_UI_HUD"] == "1" {
             Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .seconds(1))
                 self?.hudWindow?.updateVisibility(isLive: true)
             }
         }
-        if ProcessInfo.processInfo.environment["ANTON_CU_UI_FLASH_PREVIEW"] == "1" {
+        if environment["ANTON_CU_UI_FLASH_PREVIEW"] == "1" {
             Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .seconds(1))
                 self?.previewController?.show()
             }
         }
-        if let out = ProcessInfo.processInfo.environment["ANTON_CU_CAPTURE_WINDOW"], !out.isEmpty {
+        if let out = environment["ANTON_CU_CAPTURE_WINDOW"], !out.isEmpty {
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(3))
                 captureVisibleWindows(to: out)
@@ -114,7 +119,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             do {
                 try process.run()
                 process.waitUntilExit()
-                logger.error("capture: exit \(process.terminationStatus) window \(window.windowNumber) bounds \(String(describing: window.frame)) target \(target, privacy: .public)")
+                let bounds = String(describing: window.frame)
+                let status = process.terminationStatus
+                let number = window.windowNumber
+                let message = "capture: exit \(status) window \(number) bounds \(bounds)"
+                logger.error("\(message, privacy: .public) target \(target, privacy: .public)")
             } catch {
                 logger.error("capture failed: \(error.localizedDescription, privacy: .public)")
             }
