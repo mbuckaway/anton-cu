@@ -207,7 +207,8 @@ import Testing
             at: "apps/AntonCU/Packages/ShellKit/Sources/ShellKit/Panel/DashboardView.swift"
         )
         #expect(viewSource.contains("model.updateStateKey"))
-        #expect(viewSource.contains("common.footer.version"))
+        #expect(viewSource.contains("model.footerVersion"))
+        #expect(!viewSource.contains("\"common.footer.version\""))
     }
 
     @Test("shows the empty-agents copy when the service detects no agents")

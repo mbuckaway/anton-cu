@@ -1,6 +1,7 @@
 //
 // Copyright (c) 2026. All rights reserved.
 //
+import AppKit
 import SwiftUI
 
 enum PreviewState: String, Equatable, Sendable {
@@ -139,11 +140,148 @@ struct PreviewWindow: View {
     let model: PreviewModel
 
     var body: some View {
-        ControlsListView(controls: model.controls, texts: model.texts) { testID in
-            await model.handle(testID)
+        VStack(spacing: Size.previewStackGap) {
+            primaryPreview
+            if model.isPausedVisible {
+                pausedPreview
+            }
         }
-        .frame(width: Route.operationPreview.width, height: Route.operationPreview.height, alignment: .topLeading)
         .task { await model.panelDidOpen() }
         .onDisappear { model.panelDidHide() }
+    }
+
+    private var controls: [ControlSpec] {
+        model.controls
+    }
+
+    private var primaryPreview: some View {
+        let root = controls.spec("preview-window")
+        let close = controls.spec("preview-close")
+        return VStack(spacing: 0) {
+            toolbar(title: String(format: LocalizedCopy.rawValue(for: root.copyKey), "Example")) {
+                SpecIconButton(spec: close, icon: .x, iconSize: Size.inlineIcon) {
+                    Task { await model.handle(close.testID) }
+                }
+            }
+            stateRow
+            canvas
+        }
+        .frame(width: Route.operationPreview.width)
+        .background(Color.surface)
+        .clipShape(RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
+                .strokeBorder(Color.glassBorder, lineWidth: Size.hairline)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(root.a11y)
+        .accessibilityLabel(Text(LocalizedStringKey(root.copyKey)))
+    }
+
+    private func toolbar<Trailing: View>(title: String, @ViewBuilder trailing: () -> Trailing) -> some View {
+        HStack(spacing: Size.previewToolbarGap) {
+            AppSquareMark(letter: "S")
+            Text(verbatim: title)
+                .font(.antonRowSub)
+                .foregroundStyle(Color.previewText)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            trailing()
+        }
+        .padding(Inset.previewToolbar)
+        .background(Color.previewChrome)
+    }
+
+    private var stateRow: some View {
+        let specs = [
+            controls.spec("preview-state-waiting"),
+            controls.spec("preview-state-live"),
+            controls.spec("preview-state-unavailable"),
+        ]
+        return SegmentGroup {
+            ForEach(specs, id: \.testID) { spec in
+                SegmentItem(spec: spec, isSelected: spec.isOn == true)
+            }
+        }
+        .padding(.horizontal, Space.sm)
+        .padding(.vertical, Space.xs)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(Color.antSeparator).frame(height: Size.hairline)
+        }
+    }
+
+    private var canvas: some View {
+        ZStack {
+            Color.previewCanvas
+            switch model.state {
+            case .waiting:
+                CopyText(key: "preview.waiting")
+                    .font(.antonRowSub)
+                    .foregroundStyle(Color.previewText.opacity(0.65))
+            case .live:
+                if let data = model.frameData, let image = NSImage(data: data) {
+                    Image(nsImage: image)
+                        .resizable()
+                        .scaledToFit()
+                } else {
+                    CopyText(key: "preview.waiting")
+                        .font(.antonRowSub)
+                        .foregroundStyle(Color.previewText.opacity(0.65))
+                }
+            case .unavailable:
+                VStack(spacing: Space.sm) {
+                    CopyText(key: "preview.unavailable")
+                        .font(.antonRowSub)
+                        .foregroundStyle(Color.previewText.opacity(0.65))
+                    SpecButton(spec: controls.spec("preview-retry"), small: true, icon: .refresh) {
+                        Task { await model.handle("preview-retry") }
+                    }
+                }
+            }
+        }
+        .aspectRatio(Size.previewAspect, contentMode: .fit)
+    }
+
+    private var pausedPreview: some View {
+        let root = controls.spec("preview-paused")
+        let retry = controls.spec("preview-retry-paused")
+        return VStack(spacing: 0) {
+            HStack(spacing: Size.previewToolbarGap) {
+                AppSquareMark(letter: "S")
+                Text(verbatim: String(format: LocalizedCopy.rawValue(for: root.copyKey), "Paused"))
+                    .font(.antonRowSub)
+                    .foregroundStyle(Color.previewText)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                CopyText(key: "preview.paused")
+                    .font(.caption2)
+                    .foregroundStyle(Color.previewText.opacity(0.65))
+            }
+            .padding(Inset.previewToolbar)
+            .background(Color.previewChrome)
+            ZStack {
+                Color.previewCanvas
+                VStack(spacing: Space.sm) {
+                    CopyText(key: "preview.paused.body")
+                        .font(.antonRowSub)
+                        .foregroundStyle(Color.previewText.opacity(0.65))
+                    SpecButton(spec: retry, small: true, icon: .refresh) {
+                        Task { await model.handle("preview-retry-paused") }
+                    }
+                }
+            }
+            .aspectRatio(Size.previewAspect, contentMode: .fit)
+        }
+        .frame(width: Size.previewPausedWidth)
+        .background(Color.surface)
+        .clipShape(RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
+                .strokeBorder(Color.glassBorder, lineWidth: Size.hairline)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(root.a11y)
+        .accessibilityLabel(Text(LocalizedStringKey(root.copyKey)))
     }
 }

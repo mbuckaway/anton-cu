@@ -16,13 +16,9 @@ struct AntonCUApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     var body: some Scene {
-        MenuBarExtra {
-            PanelContentView(presenter: appDelegate.presenter)
-                .task { await appDelegate.presenter.hud.refreshStatus() }
-        } label: {
-            StatusItemLabel()
+        Settings {
+            EmptyView()
         }
-        .menuBarExtraStyle(.window)
     }
 }
 
@@ -31,6 +27,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let presenter: PanelPresenter
     private let launchRegistrar: AgentLaunchRegistrar
     private(set) var launchAgentStatus: AgentRegistrationStatus?
+    private var statusItemController: StatusItemController?
+    private var panelHost: PanelHostController?
+    private var onboardingController: OnboardingWindowController?
+    private var previewController: PreviewWindowController?
     private var hudWindow: RecordingHudWindow?
 
     override init() {
@@ -48,10 +48,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let outcome = String(describing: launchStatus)
             logger.error("Launch agent \(outcome, privacy: .public): \(message, privacy: .public)")
         }
+        let status = StatusItemController()
+        statusItemController = status
+        panelHost = PanelHostController(presenter: presenter, statusItem: status.statusItem)
+        status.onClick = { [weak self] in self?.panelHost?.toggle() }
+        presenter.onMenuBarIconChanged = { [weak status] icon in
+            status?.setIcon(icon)
+        }
+        onboardingController = OnboardingWindowController(presenter: presenter)
+        previewController = PreviewWindowController(presenter: presenter)
         let window = RecordingHudWindow(model: presenter.hud)
         hudWindow = window
         window.updateVisibility(isLive: presenter.hud.isLive)
         Task { await presenter.start() }
         Task { await presenter.hud.refreshStatus() }
+        if ProcessInfo.processInfo.environment["ANTON_CU_UI_PREVIEW"] == "1" {
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(1))
+                self?.panelHost?.openDashboard()
+            }
+        }
     }
 }

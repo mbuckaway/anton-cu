@@ -26,6 +26,18 @@ final class ComputerAppsModel {
         snapshot?.desktopAccess ?? .unknown
     }
 
+    var runtimeVersion: String? {
+        snapshot?.runtimeVersion
+    }
+
+    var updateStateKey: String {
+        "state.update.up-to-date"
+    }
+
+    var footerVersion: String {
+        LocalizedCopy.footerVersion(runtime: snapshot?.runtimeVersion)
+    }
+
     let warningKey = "computer-apps.warning.desktop-access"
     let securityLineKey = "computer-apps.security-line"
 
@@ -54,6 +66,18 @@ final class ComputerAppsModel {
             statusError = nil
         } catch {
             statusError = error
+        }
+    }
+
+    func handle(_ testID: String) async {
+        switch testID {
+        case "toggle-desktop-access":
+            await toggleDesktopAccess()
+        case "check-updates":
+            _ = try? await client.admin(op: "update.check", args: nil)
+            await refreshStatus()
+        default:
+            break
         }
     }
 

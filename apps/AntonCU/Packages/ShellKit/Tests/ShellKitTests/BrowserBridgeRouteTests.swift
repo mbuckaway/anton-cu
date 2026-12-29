@@ -29,7 +29,7 @@ struct BrowserBridgeRouteTests {
         #expect(model.state == .notInstalled)
 
         let displayOnly = [
-            "choose-chrome", "choose-edge", "install-extension",
+            "install-extension",
             "continue-verification", "pin-extension", "reinstall-extension",
             "retry-connection", "open-advanced-settings",
         ]
@@ -37,6 +37,8 @@ struct BrowserBridgeRouteTests {
             let control = try #require(model.controls.first { $0.testID == testID })
             #expect(control.isEnabled == false)
         }
+        #expect(model.controls.first { $0.testID == "choose-chrome" }?.isEnabled == true)
+        #expect(model.controls.first { $0.testID == "choose-edge" }?.isEnabled == true)
         #expect(model.controls.first { $0.testID == "copy-safari-setup" }?.isEnabled == true)
         #expect(model.controls.first { $0.testID == "check-updates" }?.isEnabled == true)
         let security = try #require(try CatalogFixture.value(for: "browser-bridge.security-line"))
@@ -72,7 +74,7 @@ struct BrowserBridgeRouteTests {
         #expect(active?.isOn == true)
         await model.handle("install-extension")
         await model.handle("choose-chrome")
-        #expect(model.selectedBrowser == nil)
+        #expect(model.selectedBrowser == "chrome")
         #expect(model.state == state)
     }
 

@@ -3,66 +3,320 @@
 //
 import SwiftUI
 
+// swiftlint:disable:next type_body_length
 struct DashboardView: View {
     let model: DashboardModel
     let presenter: PanelPresenter
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ControlsListView(controls: model.controls, texts: texts) { testID in
-                await handle(testID)
+        ZStack {
+            panel
+            if model.restartPending {
+                restartDialog
             }
-            footer
-                .padding(.horizontal, 12)
-                .padding(.bottom, 8)
         }
-        .frame(width: Route.dashboard.width, height: Route.dashboard.height, alignment: .topLeading)
         .task { await model.panelDidOpen() }
         .onDisappear { model.panelDidHide() }
     }
 
-    private var footer: some View {
-        HStack(spacing: 6) {
-            Text(verbatim: footerVersionText)
-            Text(verbatim: "·")
-            VariantCopyText(key: model.updateStateKey)
-        }
-        .font(.caption)
-        .accessibilityElement(children: .combine)
-    }
-
-    private var footerVersionText: String {
-        let template = LocalizedCopy.rawValue(for: "common.footer.version")
-        guard let version = model.runtimeVersion, !version.isEmpty else { return template }
-        return template.replacingOccurrences(of: "%@", with: version)
+    private var controls: [ControlSpec] {
+        model.controls
     }
 
     var texts: [TextSpec] {
         let noticeKeys = [model.launchAgentNoticeKey].compactMap { $0 }
-        return specs("""
-        panel.subtitle panel.row.computer-apps.subtitle panel.row.browser-bridge.subtitle
-        panel.row.safari-mcp.subtitle panel.safari-mcp.note panel.safari-mcp-status.a11y
-        panel.section.automatic-connection panel.note.send-setup panel.section.permissions
-        panel.permissions.title panel.permissions.note panel.restart-safari-dialog.body
-        """, model.errorKeys + noticeKeys) + [TextSpec("common.footer.version"), TextSpec(model.updateStateKey)]
+        return (noticeKeys + model.errorKeys).map { TextSpec($0) }
     }
 
-    private func handle(_ testID: String) async {
-        switch testID {
-        case "open-computer-apps", "open-browser-bridge", "open-agent-connections", "open-settings":
-            let routes: [String: Route] = [
-                "open-computer-apps": .computerApps,
-                "open-browser-bridge": .browserBridge,
-                "open-agent-connections": .agentConnections,
-                "open-settings": .settingsUpdates,
-            ]
-            if let route = routes[testID] {
-                presenter.push(route)
+    private var panel: some View {
+        PanelScaffold(
+            route: .dashboard,
+            rootSpec: controls.spec("panel-dashboard"),
+            titleKey: controls.spec("panel-dashboard").copyKey,
+            subtitleKey: "panel.subtitle",
+            settingsSpec: controls.spec("open-settings"),
+            onSettings: { presenter.push(.settingsUpdates) },
+            footer: {
+                PanelFooterBar(
+                    version: model.footerVersion,
+                    updateKey: model.updateStateKey,
+                    checkSpec: controls.spec("check-updates"),
+                    quitSpec: controls.spec("quit"),
+                    onAction: { await model.handle($0) }
+                )
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 0) {
+                    notice
+                    SecurityLineView(
+                        textKey: controls.spec("security-line").copyKey,
+                        identifier: controls.spec("security-line").a11y
+                    )
+                    computerAppsRow
+                    browserBridgeRow
+                    safariMCPRow
+                    safariMCPStatus
+                    safariAutomationLine
+                    safariNote
+                    automaticConnectionSection
+                    permissionsSection
+                }
             }
-        case "grant-permissions":
-            presenter.raiseOnboarding(from: .dashboard)
-        default:
-            await model.handle(testID)
+        )
+    }
+
+    @ViewBuilder
+    private var notice: some View {
+        let keys = model.launchAgentNoticeKey.map { [$0] } ?? []
+        let allKeys = keys + model.errorKeys
+        if !allKeys.isEmpty {
+            VStack(alignment: .leading, spacing: Space.xs) {
+                ForEach(allKeys, id: \.self) { key in
+                    CopyText(key: key)
+                        .font(.antonTiny)
+                        .foregroundStyle(Color.danger)
+                }
+            }
+            .padding(Inset.cardBody)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.dangerSoft)
+            .clipShape(RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
+            .padding(.bottom, Space.sm)
         }
+    }
+
+    private var computerAppsRow: some View {
+        let toggle = controls.spec("toggle-computer-apps")
+        let open = controls.spec("open-computer-apps")
+        return RowView(
+            icon: .computer,
+            titleKey: toggle.copyKey,
+            subtitleKey: "panel.row.computer-apps.subtitle"
+        ) {
+            HStack(spacing: Size.rowTrailingGap) {
+                BadgeView(tone: (model.desktopAccess == .on) ? .ok : .neutral) {
+                    CopyText(key: (model.desktopAccess == .on) ? "state.switch.on" : "state.switch.off")
+                }
+                SpecSwitch(spec: toggle, isOn: model.desktopAccess == .on) {
+                    Task { await model.handle(toggle.testID) }
+                }
+                SpecIconButton(spec: open, icon: .chevronRight, iconSize: Size.statusIconGlyph) {
+                    presenter.push(.computerApps)
+                }
+            }
+        }
+    }
+
+    private var browserBridgeRow: some View {
+        let row = controls.spec("toggle-browser-connection")
+        let open = controls.spec("open-browser-bridge")
+        let valueKey = row.valueKey ?? "state.connection.not-set-up"
+        return RowView(
+            icon: .browser,
+            titleKey: row.copyKey,
+            subtitleKey: "panel.row.browser-bridge.subtitle"
+        ) {
+            HStack(spacing: Size.rowTrailingGap) {
+                BadgeView(tone: .neutral) {
+                    VariantCopyText(key: valueKey, variant: row.valueVariant)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityIdentifier(row.a11y)
+                .accessibilityLabel(Text(LocalizedStringKey(row.copyKey)))
+                .accessibilityValue(Text(LocalizedStringKey(valueKey)))
+                SpecIconButton(spec: open, icon: .chevronRight, iconSize: Size.statusIconGlyph) {
+                    presenter.push(.browserBridge)
+                }
+            }
+        }
+    }
+
+    private var safariMCPRow: some View {
+        let row = controls.spec("toggle-safari-mcp")
+        return RowView(
+            icon: .globe,
+            titleKey: row.copyKey,
+            subtitleKey: "panel.row.safari-mcp.subtitle"
+        ) {
+            HStack(spacing: Size.rowTrailingGap) {
+                BadgeView(tone: model.safariMCPEnabled ? .ok : .neutral) {
+                    CopyText(key: model.safariMCPEnabled ? "state.switch.on" : "state.switch.off")
+                }
+                SpecSwitch(spec: row, isOn: model.safariMCPEnabled) {
+                    Task { await model.handle(row.testID) }
+                }
+            }
+        }
+    }
+
+    private var safariMCPStatus: some View {
+        let spec = controls.spec("safari-mcp-status")
+        return VariantCopyText(key: spec.copyKey, variant: spec.valueVariant)
+            .font(.antonTiny)
+            .foregroundStyle(Color.antSecondaryText)
+            .padding(.horizontal, Space.sm)
+            .padding(.bottom, Space.sm)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .ignore)
+            .accessibilityIdentifier(spec.a11y)
+            .accessibilityLabel(Text(LocalizedStringKey(spec.a11yLabelKey ?? spec.copyKey)))
+            .accessibilityValue(
+                Text(verbatim: LocalizedCopy.variantValue(for: spec.copyKey, variant: spec.valueVariant))
+            )
+    }
+
+    private var safariAutomationLine: some View {
+        let spec = controls.spec("safari-automation-status")
+        let check = controls.spec("check-safari-automation")
+        let valueKey = spec.valueKey ?? "state.safari-automation.not-verified"
+        let tone: BadgeTone = switch model.safariAutomationKey {
+        case "state.safari-automation.enabled": .ok
+        case "state.safari-automation.disabled": .warn
+        case "state.safari-automation.checking": .primary
+        default: .neutral
+        }
+        let label = LocalizedCopy.variantValue(for: valueKey, variant: spec.valueVariant)
+        return HStack(spacing: Size.rowTrailingGap) {
+            CopyText(key: spec.copyKey)
+                .font(.antonTiny)
+                .foregroundStyle(Color.antSecondaryText)
+            BadgeView(tone: tone) {
+                VariantCopyText(key: valueKey, variant: spec.valueVariant)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityIdentifier(spec.a11y)
+            .accessibilityLabel(Text(LocalizedStringKey(spec.copyKey)))
+            .accessibilityValue(Text(verbatim: label))
+            SpecButton(spec: check, small: true, icon: .refresh) {
+                Task { await model.handle(check.testID) }
+            }
+        }
+        .padding(.horizontal, Space.sm)
+        .padding(.bottom, Space.sm)
+    }
+
+    private var safariNote: some View {
+        CopyText(key: "panel.safari-mcp.note")
+            .font(.antonTiny)
+            .foregroundStyle(Color.antSecondaryText)
+            .padding(.horizontal, Space.sm)
+            .padding(.bottom, Space.sm)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var automaticConnectionSection: some View {
+        SectionView("panel.section.automatic-connection") {
+            CardView {
+                VStack(spacing: 0) {
+                    agentRow(id: "claude", initials: "CC", tone: .anthropic)
+                    agentRow(id: "codex", initials: "CX", tone: .openai)
+                    agentRow(id: "gemini", initials: "GM", tone: .google)
+                    agentRow(id: "kimi", initials: "KM", tone: .moonshot)
+                }
+            }
+            HStack(spacing: Size.rowTrailingGap) {
+                CopyText(key: "panel.note.send-setup")
+                    .font(.antonTiny)
+                    .foregroundStyle(Color.antSecondaryText)
+                Spacer(minLength: 0)
+                SpecLink(spec: controls.spec("open-agent-connections")) {
+                    presenter.push(.agentConnections)
+                }
+            }
+            .padding(.horizontal, Space.sm)
+            .padding(.top, Space.sm)
+        }
+    }
+
+    private func agentRow(id: String, initials: String, tone: AgentTone) -> some View {
+        let row = controls.spec("agent-\(id)")
+        let toggle = controls.spec("toggle-agent-\(id)")
+        let state = model.agentRows.first { $0.testID == row.testID }
+        let detailKey = state?.detailKey ?? "state.agent.not-detected"
+        return AgentRowView(
+            nameKey: row.copyKey,
+            initials: initials,
+            tone: tone,
+            detailKey: detailKey,
+            identifier: row.a11y
+        ) {
+            HStack(spacing: Size.rowTrailingGap) {
+                if state?.isEnabled == true {
+                    BadgeView(tone: .ok) {
+                        CopyText(key: "panel.agent.badge.enabled")
+                    }
+                }
+                SpecButton(spec: toggle, small: true) {
+                    Task { await model.handle(toggle.testID) }
+                }
+            }
+        }
+    }
+
+    private var permissionsSection: some View {
+        SectionView("panel.section.permissions") {
+            CardView {
+                VStack(alignment: .leading, spacing: Space.sm) {
+                    HStack(alignment: .center, spacing: Space.sm) {
+                        VStack(alignment: .leading, spacing: Size.rowSubGap) {
+                            HStack(spacing: Size.securityLineGap) {
+                                IconView(name: .alert, size: Size.inlineIcon)
+                                    .foregroundStyle(Color.warning)
+                                CopyText(key: "panel.permissions.title")
+                                    .font(.antonRowTitle)
+                                    .foregroundStyle(Color.antText)
+                            }
+                            CopyText(key: "panel.permissions.summary")
+                                .font(.antonRowSub)
+                                .foregroundStyle(Color.antSecondaryText)
+                        }
+                        Spacer(minLength: 0)
+                        SpecButton(spec: controls.spec("grant-permissions"), variant: .primary, small: true) {
+                            presenter.raiseOnboarding(from: .dashboard)
+                        }
+                    }
+                    HStack(spacing: Size.securityLineGap) {
+                        IconView(name: .eye, size: Size.buttonIcon)
+                            .foregroundStyle(Color.antSecondaryText)
+                        CopyText(key: "panel.permissions.note")
+                            .font(.antonTiny)
+                            .foregroundStyle(Color.antSecondaryText)
+                    }
+                }
+                .padding(Inset.cardBody)
+            }
+        }
+    }
+
+    private var restartDialog: some View {
+        let dialog = controls.spec("restart-safari-dialog")
+        let dismiss = controls.spec("dismiss-restart-safari")
+        let check = controls.spec("check-safari-restart")
+        let open = controls.spec("open-safari")
+        return DialogOverlay(
+            titleKey: dialog.copyKey,
+            identifier: dialog.a11y,
+            content: {
+                CopyText(key: "panel.restart-safari-dialog.body")
+                    .font(.antonDialogBody)
+                    .foregroundStyle(Color.antSecondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    SpecButton(spec: open, variant: .ghost, small: true, icon: .external) {
+                        Task { await model.handle(open.testID) }
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.top, Space.xs)
+            },
+            footer: {
+                SpecButton(spec: dismiss, small: true) {
+                    Task { await model.handle(dismiss.testID) }
+                }
+                SpecButton(spec: check, variant: .primary, small: true) {
+                    Task { await model.handle(check.testID) }
+                }
+            }
+        )
     }
 }

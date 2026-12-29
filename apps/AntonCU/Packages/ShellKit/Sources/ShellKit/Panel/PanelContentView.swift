@@ -11,32 +11,21 @@ public struct PanelContentView: View {
     }
 
     public var body: some View {
-        ZStack(alignment: .topLeading) {
-            switch presenter.currentRoute {
-            case .dashboard:
-                DashboardView(model: presenter.dashboard, presenter: presenter)
-            case .computerApps:
-                ComputerAppsView(model: presenter.computerApps, presenter: presenter)
-            case .permissionsOnboarding:
-                OnboardingCard(model: presenter.onboarding) { await presenter.handleOnboardingAction($0) }
-            case .agentConnections:
-                AgentConnectionsView(model: presenter.agentConnections)
-            case .browserBridge:
-                BrowserBridgeView(model: presenter.browserBridge)
-            case .settingsUpdates:
-                SettingsView(model: presenter.settings, presenter: presenter)
-            case .securityLocalOnly:
-                SecurityView(model: presenter.security)
-            case .operationPreview:
-                PreviewWindow(model: presenter.preview)
-            case .recordingHud:
-                RecordingHudView(model: presenter.hud)
-            }
-            if presenter.isOnboardingVisible {
-                OnboardingCard(model: presenter.onboarding) { await presenter.handleOnboardingAction($0) }
-            }
+        switch presenter.currentRoute {
+        case .dashboard:
+            DashboardView(model: presenter.dashboard, presenter: presenter)
+        case .computerApps:
+            ComputerAppsView(model: presenter.computerApps, presenter: presenter)
+        case .agentConnections:
+            AgentConnectionsView(model: presenter.agentConnections, presenter: presenter)
+        case .browserBridge:
+            BrowserBridgeView(model: presenter.browserBridge, presenter: presenter)
+        case .settingsUpdates:
+            SettingsView(model: presenter.settings, presenter: presenter)
+        case .securityLocalOnly:
+            SecurityView(model: presenter.security, presenter: presenter)
+        case .permissionsOnboarding, .operationPreview, .recordingHud:
+            EmptyView()
         }
-        .onAppear { presenter.panelDidAppear() }
-        .onDisappear { presenter.hide() }
     }
 }

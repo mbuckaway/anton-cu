@@ -155,7 +155,7 @@ panel box and the insets.
 
 ### 1.6 One geometry module
 
-`apps/AntonCU/Sources/AntonCU/DesignSystem/Geometry.swift` is the only file that declares numbers:
+`apps/AntonCU/Packages/ShellKit/Sources/ShellKit/DesignSystem/Geometry.swift` is the only file that declares numbers (the semantic colour assets live in the ShellKit resource bundle, `Packages/ShellKit/Sources/ShellKit/Resources/Assets.xcassets`):
 
 ```swift
 enum Space {
@@ -472,7 +472,7 @@ Consequences for the shell:
 ## 8. What not to do
 
 - **No hand-rolled window chrome.** No traffic lights, title bars, close/minimise buttons or fake
-  menu bars; `MenuBarExtra`/`NSPanel` own the chrome. Preview traffic-light dots are screenshot content.
+  menu bars; `NSStatusItem`/`NSPanel` own the chrome. Preview traffic-light dots are screenshot content.
 - **No custom glass without a fallback.** Every `.glassEffect` is behind `#available(macOS 26.0, *)`
   with a `.regularMaterial` path and an opaque Reduce Transparency path. No `backdrop-filter`
   imitation, no unguarded `NSVisualEffectView`, and no glass behind code, JSON or dense copy: those

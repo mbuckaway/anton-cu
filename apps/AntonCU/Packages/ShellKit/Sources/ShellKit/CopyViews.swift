@@ -7,7 +7,17 @@ struct CopyText: View {
     let key: String
 
     var body: some View {
-        Text(LocalizedStringKey(key))
+        Text(Self.attributed(LocalizedCopy.rawValue(for: key)))
+    }
+
+    static func attributed(_ raw: String) -> AttributedString {
+        if let rendered = try? AttributedString(
+            markdown: raw,
+            options: AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        ) {
+            return rendered
+        }
+        return AttributedString(raw)
     }
 }
 
@@ -16,7 +26,7 @@ struct VariantCopyText: View {
     var variant: Int = 0
 
     var body: some View {
-        Text(verbatim: LocalizedCopy.variantValue(for: key, variant: variant))
+        Text(CopyText.attributed(LocalizedCopy.variantValue(for: key, variant: variant)))
     }
 }
 

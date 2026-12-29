@@ -14,8 +14,11 @@ protocol and the frozen ids/copy keys, not the AppKit code.
 > `.github/workflows/release.yml` `build-sign` uses the pinned XcodeGen 2.49.1 archive path
 > (`xcodegen generate` + unsigned `xcodebuild archive` + `ditto` to `dist/AntonCU.app`, then
 > inside-out signing), and the PR merge gate (`ci.yml` `swift`/`gate`) uses SwiftPM (`swift build`
-> and the two `swift test` runs) and never calls the release assembler. `CI-AND-RELEASE.md` §4 and
-> §5 are the live contract; `O-14` is closed by the XcodeGen archive path.
+> and the two `swift test` runs) and never calls the release assembler. The shell host is
+> `NSStatusItem` + `NSPanel` (`PanelHostController`), with floating onboarding/HUD/preview surfaces;
+> the rebuilt screens use `DesignSystem/` components and the visual capture/comparison harness is
+> `scripts/visual-conformance.sh` + `scripts/compare-ui-captures.swift` (local/epic gate, not CI).
+> `CI-AND-RELEASE.md` §4 and §5 are the live contract; `O-14` is closed by the XcodeGen archive path.
 
 ## 0. What "done" means
 
@@ -250,6 +253,15 @@ SwiftPM and does not call the assembler.
 
 **Artifacts:** a capture per screen/state/theme, a conformance matrix with a verdict per screen, and
 the release pipeline.
+
+**Capture commands (local/epic gate, not CI):**
+
+```sh
+# Render the ShellKit route views to build/ui-captures/<route>-<theme>.png using the app bundle's
+# compiled strings and compare them with the mockup screenshots:
+ANTON_CU_APP=dist/AntonCU.app bash scripts/visual-conformance.sh
+# The script writes build/ui-captures/report.md; a missing capture is FAIL/OPEN, never PASS.
+```
 
 **Gate:** every screen has a capture compared with its mockup, with the delta recorded. Then:
 `xcodegen generate`, unsigned archive, copy the archived app to `dist/AntonCU.app`, post-archive

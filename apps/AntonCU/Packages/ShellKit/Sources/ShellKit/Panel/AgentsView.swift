@@ -51,6 +51,14 @@ final class AgentConnectionsModel {
         [statusError?.copyKey, copyStates.values.contains(.error) ? "agents.copy-error" : nil].compactMap { $0 }
     }
 
+    var footerVersion: String {
+        LocalizedCopy.footerVersion(runtime: nil)
+    }
+
+    var updateStateKey: String {
+        "state.update.up-to-date"
+    }
+
     func panelDidOpen() async {
         isVisible = true
         await refresh()
@@ -119,24 +127,30 @@ final class AgentConnectionsModel {
 
     var controls: [ControlSpec] {
         let route = Route.agentConnections
+        let detected = !agents.isEmpty
         return [
             ctl(route, "agent-connections", "group", "panel", "agents.title"),
-            ctl(route, "agents-detected", "status", "group", "agents.detected", vis: !agents.isEmpty),
-            ctl(route, "agents-none", "status", "group", "agents.none", vis: agents.isEmpty),
-            ctl(route, "agent-claude", "row", "row", "agents.agent-claude", v: detailKey("agent-claude")),
-            ctl(route, "agent-codex", "row", "row", "agents.agent-codex", v: detailKey("agent-codex")),
-            ctl(route, "agent-gemini", "row", "row", "agents.agent-gemini", v: detailKey("agent-gemini")),
-            ctl(route, "agent-kimi", "row", "row", "agents.agent-kimi", v: detailKey("agent-kimi")),
-            ctl(route, "agent-other", "row", "row", "agents.agent-other", v: "state.agent.not-detected"),
+            ctl(route, "agents-detected", "status", "group", "agents.detected", on: detected),
+            ctl(route, "agents-none", "status", "group", "agents.none", on: !detected),
+            ctl(route, "agent-claude", "row", "row", "agents.agent-claude", v: detailKey("agent-claude"),
+                vis: detected),
+            ctl(route, "agent-codex", "row", "row", "agents.agent-codex", v: detailKey("agent-codex"),
+                vis: detected),
+            ctl(route, "agent-gemini", "row", "row", "agents.agent-gemini", v: detailKey("agent-gemini"),
+                vis: detected),
+            ctl(route, "agent-kimi", "row", "row", "agents.agent-kimi", v: detailKey("agent-kimi"),
+                vis: detected),
+            ctl(route, "agent-other", "row", "row", "agents.agent-other", v: "state.agent.not-detected",
+                vis: detected),
             ctl(route, "toggle-agent-claude", "button", "row", "agents.toggle-claude",
-                tag: stateVariant("toggle-agent-claude")),
+                tag: stateVariant("toggle-agent-claude"), vis: detected),
             ctl(route, "toggle-agent-codex", "button", "row", "agents.toggle-codex",
-                tag: stateVariant("toggle-agent-codex")),
+                tag: stateVariant("toggle-agent-codex"), vis: detected),
             ctl(route, "toggle-agent-gemini", "button", "row", "agents.toggle-gemini",
-                tag: stateVariant("toggle-agent-gemini")),
+                tag: stateVariant("toggle-agent-gemini"), vis: detected),
             ctl(route, "toggle-agent-kimi", "button", "row", "agents.toggle-kimi",
-                tag: stateVariant("toggle-agent-kimi")),
-            ctl(route, "rescan-agents", "button", "button", "agents.rescan", vis: agents.isEmpty),
+                tag: stateVariant("toggle-agent-kimi"), vis: detected),
+            ctl(route, "rescan-agents", "button", "button", "agents.rescan", vis: !detected),
             ctl(route, "copy-mcp-command", "button", "button", "agents.copy-command",
                 tag: stateVariant("copy-mcp-command")),
             ctl(route, "copy-mcp-json", "button", "button", "agents.copy-json", tag: stateVariant("copy-mcp-json")),
@@ -147,13 +161,208 @@ final class AgentConnectionsModel {
 
 struct AgentConnectionsView: View {
     let model: AgentConnectionsModel
+    let presenter: PanelPresenter
 
     var body: some View {
-        ControlsListView(controls: model.controls, texts: model.texts) { testID in
-            await model.handle(testID)
-        }
-        .frame(width: Route.agentConnections.width, height: Route.agentConnections.height, alignment: .topLeading)
+        PanelScaffold(
+            route: .agentConnections,
+            rootSpec: controls.spec("agent-connections"),
+            titleKey: controls.spec("agent-connections").copyKey,
+            subtitleKey: "agents.subtitle",
+            showBack: true,
+            onBack: { presenter.pop() },
+            footer: {
+                PanelFooterBar(
+                    version: model.footerVersion,
+                    updateKey: model.updateStateKey,
+                    checkSpec: controls.spec("check-updates"),
+                    onAction: { await model.handle($0) }
+                )
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 0) {
+                    SegmentGroup {
+                        SegmentItem(spec: controls.spec("agents-detected"), isSelected: !model.agents.isEmpty)
+                        SegmentItem(spec: controls.spec("agents-none"), isSelected: model.agents.isEmpty)
+                    }
+                    .accessibilityLabel(Text(LocalizedStringKey("agents.segment.a11y")))
+                    .padding(.horizontal, Size.footerGap)
+                    .padding(.bottom, Size.headerGap)
+                    if model.agents.isEmpty {
+                        emptyAgentsCard
+                    } else {
+                        detectedAgentsSection
+                    }
+                    mcpSetupSection
+                    kimiSection
+                    if !model.errorKeys.isEmpty {
+                        VStack(alignment: .leading, spacing: Space.xs) {
+                            ForEach(model.errorKeys, id: \.self) { key in
+                                CopyText(key: key)
+                                    .font(.antonTiny)
+                                    .foregroundStyle(Color.danger)
+                            }
+                        }
+                        .padding(.horizontal, Size.headerGap)
+                        .padding(.top, Space.sm)
+                    }
+                }
+            }
+        )
         .task { await model.panelDidOpen() }
         .onDisappear { model.panelDidHide() }
+    }
+
+    private var controls: [ControlSpec] {
+        model.controls
+    }
+
+    private var emptyAgentsCard: some View {
+        CardView {
+            VStack(spacing: Space.sm) {
+                IconTile(
+                    icon: .user,
+                    size: Space.xxxl,
+                    glyphSize: Space.xl,
+                    neutral: true,
+                    accentBackground: false
+                )
+                CopyText(key: "agents.empty.title")
+                    .font(.antonRowTitle)
+                    .foregroundStyle(Color.antText)
+                CopyText(key: "agents.empty.body")
+                    .font(.antonRowSub)
+                    .foregroundStyle(Color.antSecondaryText)
+                SpecButton(spec: controls.spec("rescan-agents"), small: true, icon: .refresh) {
+                    Task { await model.handle("rescan-agents") }
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, Space.xl)
+            .padding(.horizontal, Space.lg)
+        }
+        .padding(.horizontal, Size.headerGap)
+    }
+
+    private var detectedAgentsSection: some View {
+        SectionView("agents.section.detected") {
+            CardView {
+                VStack(spacing: 0) {
+                    agentRow(id: "claude", initials: "CC", tone: .anthropic)
+                    RowDivider()
+                    agentRow(id: "codex", initials: "CX", tone: .openai)
+                    RowDivider()
+                    agentRow(id: "gemini", initials: "GM", tone: .google)
+                    RowDivider()
+                    agentRow(id: "kimi", initials: "KM", tone: .moonshot)
+                    RowDivider()
+                    otherAgentRow
+                }
+            }
+            .padding(.horizontal, Size.headerGap)
+            CopyText(key: "agents.note.restart")
+                .font(.antonTiny)
+                .foregroundStyle(Color.antSecondaryText)
+                .padding(.horizontal, Size.headerGap + Space.xs)
+                .padding(.top, Space.xs)
+        }
+    }
+
+    private func agentRow(id: String, initials: String, tone: AgentTone) -> some View {
+        let rowSpec = controls.spec("agent-\(id)")
+        let toggleSpec = controls.spec("toggle-agent-\(id)")
+        let agent = model.agents.first { $0.testID == rowSpec.testID }
+        let detailKey = agent?.detailKey ?? "state.agent.not-detected"
+        return AgentRowView(
+            nameKey: rowSpec.copyKey,
+            initials: initials,
+            tone: tone,
+            detailKey: detailKey,
+            identifier: rowSpec.a11y
+        ) {
+            HStack(spacing: Size.rowTrailingGap) {
+                if agent?.isEnabled == true {
+                    BadgeView(tone: .ok) {
+                        CopyText(key: "panel.agent.badge.enabled")
+                    }
+                }
+                SpecButton(spec: toggleSpec, small: true) {
+                    Task { await model.handle(toggleSpec.testID) }
+                }
+            }
+        }
+    }
+
+    private var otherAgentRow: some View {
+        let row = controls.spec("agent-other")
+        return AgentRowView(
+            nameKey: row.copyKey,
+            initials: "AG",
+            tone: .other,
+            detailKey: "agents.agent-other.subtitle",
+            identifier: row.a11y
+        ) {
+            BadgeView(tone: .neutral) {
+                CopyText(key: "state.agent.not-detected")
+            }
+        }
+    }
+
+    private var mcpSetupSection: some View {
+        let command = controls.spec("copy-mcp-command")
+        let json = controls.spec("copy-mcp-json")
+        return SectionView("agents.section.mcp-setup") {
+            CardView {
+                VStack(alignment: .leading, spacing: Space.sm) {
+                    CopyText(key: "agents.mcp-setup.intro")
+                        .font(.antonRowSub)
+                        .foregroundStyle(Color.antSecondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                    CodeBlockView(
+                        text: "Type: stdio\nCommand: \(model.mcpCommand)\nArgs: mcp -s user --surface codex"
+                    )
+                    CodeBlockView(text: model.mcpBlock)
+                    HStack(spacing: Size.footerGap) {
+                        SpecButton(spec: command, small: true, icon: .copy) {
+                            Task { await model.handle("copy-mcp-command") }
+                        }
+                        SpecButton(spec: json, small: true, icon: .copy) {
+                            Task { await model.handle("copy-mcp-json") }
+                        }
+                    }
+                    if model.errorKeys.contains("agents.copy-error") {
+                        CopyText(key: "agents.copy-error")
+                            .font(.antonTiny)
+                            .foregroundStyle(Color.danger)
+                    }
+                    CopyText(key: "agents.mcp-setup.note")
+                        .font(.antonTiny)
+                        .foregroundStyle(Color.antSecondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(Inset.cardBody)
+            }
+            .padding(.horizontal, Size.headerGap)
+        }
+    }
+
+    private var kimiSection: some View {
+        SectionView("agents.section.kimi") {
+            CardView {
+                VStack(alignment: .leading, spacing: Space.sm) {
+                    CopyText(key: "agents.kimi.body")
+                        .font(.antonRowSub)
+                        .foregroundStyle(Color.antSecondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                    CodeBlockView(text: "~/.kimi-code/mcp.json\n\(model.kimiConfigBlock)")
+                    CopyText(key: "agents.kimi.note")
+                        .font(.antonTiny)
+                        .foregroundStyle(Color.antSecondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(Inset.cardBody)
+            }
+            .padding(.horizontal, Size.headerGap)
+        }
     }
 }

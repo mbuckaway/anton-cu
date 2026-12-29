@@ -26,6 +26,15 @@ struct ControlSpec: Equatable, Sendable, Identifiable {
     }
 }
 
+extension Array where Element == ControlSpec {
+    func spec(_ testID: String) -> ControlSpec {
+        guard let match = first(where: { $0.testID == testID }) else {
+            preconditionFailure("missing frozen control \(testID)")
+        }
+        return match
+    }
+}
+
 func ctl(
     _ route: Route, _ id: String, _ role: String, _ kind: String, _ key: String,
     v: String? = nil, tag: Int = 0, en: Bool = true, vis: Bool = true,

@@ -753,7 +753,7 @@ A seam does not flip until:
 
 | Rejected | Why |
 |---|---|
-| **Full-Rust AppKit shell** (`objc2`/AppKit for the menu bar, panel, HUD) | It duplicates the platform UI bindings the OS already ships, enlarges the unsafe FFI surface, slows UI iteration and makes the shell harder to replace. SwiftUI is the shortest correct path for `MenuBarExtra`, `NSPanel`, the onboarding card and the HUD; RD-3 keeps it thin and line-capped. |
+| **Full-Rust AppKit shell** (`objc2`/AppKit for the menu bar, panel, HUD) | It duplicates the platform UI bindings the OS already ships, enlarges the unsafe FFI surface, slows UI iteration and makes the shell harder to replace. SwiftUI is the shortest correct path for the `NSStatusItem` + `NSPanel` host, the onboarding card and the HUD; RD-3 keeps it thin and line-capped. |
 | **NSXPC / XPC trusted channel** | A second transport means a second peer model, Mach service registration, two lifecycle models and two test surfaces, while both paths already converged on one handler. One UDS plane with signature-checked peers is smaller and equally strict (RD-2). |
 | TCP or loopback HTTP control API | Broadens exposure, needs an HTTP auth and origin model, and contradicts RD-7. There is no cross-process need that AF_UNIX does not meet. |
 | Engine linked into the Swift app | Agents need a long-lived service without the app window open, and permissions should survive UI restarts. A daemon also gives one admission gate. |

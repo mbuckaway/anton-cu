@@ -3,7 +3,9 @@
 //
 import SwiftUI
 
-enum MenuBarIcon: String, CaseIterable, Equatable, Sendable {
+// swiftlint:disable file_length
+
+public enum MenuBarIcon: String, CaseIterable, Equatable, Sendable {
     case aMark = "a-mark", shield, grid
 }
 
@@ -73,6 +75,7 @@ struct UpdatePayload: Equatable, Sendable {
 
 @MainActor
 @Observable
+// swiftlint:disable:next type_body_length
 final class SettingsModel {
     private let client: UDSClient
     private let updateHelper: any UpdateHelperRunner
@@ -92,6 +95,7 @@ final class SettingsModel {
     private(set) var runtimeVersion: String?
     private(set) var writeError: AdminError?
     private var lastAnnouncedBadgeKey: String?
+    @ObservationIgnored var onMenuBarIconChanged: ((MenuBarIcon) -> Void)?
 
     init(
         client: UDSClient,
@@ -119,6 +123,27 @@ final class SettingsModel {
 
     var showsLanguagePicker: Bool {
         LanguageSupport.showsLanguagePicker(availableLocalizations)
+    }
+
+    var settingsVersion: String {
+        let trimmed = runtimeVersion?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let bundle = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
+        return (trimmed?.isEmpty == false ? trimmed : nil) ?? bundle ?? "0"
+    }
+
+    var settingsSubtitle: String {
+        String(format: LocalizedCopy.rawValue(for: "settings.subtitle"), settingsVersion)
+    }
+
+    var aboutBuild: String {
+        String(format: LocalizedCopy.rawValue(for: "settings.about.build"), settingsVersion)
+    }
+
+    var updateStateText: String {
+        if updateState == .upToDate, updateBlockedKey == nil {
+            return String(format: LocalizedCopy.rawValue(for: "settings.update-state"), settingsVersion)
+        }
+        return LocalizedCopy.variantValue(for: updateBadgeKey, variant: 0)
     }
 
     var updateBadgeKey: String {
@@ -167,9 +192,11 @@ final class SettingsModel {
         if let raw = value["menu_bar_icon"]?.string, let icon = MenuBarIcon(rawValue: raw) {
             menuBarIcon = icon
             unknownIconReported = false
+            onMenuBarIconChanged?(icon)
         } else if value["menu_bar_icon"] != nil {
             menuBarIcon = .shield
             unknownIconReported = true
+            onMenuBarIconChanged?(.shield)
         }
     }
 
@@ -355,8 +382,10 @@ extension SettingsModel {
         return [
             ctl(route, "settings-updates", "group", "panel", "settings.title"),
             ctl(route, "toggle-launch-at-login", "switch", "switch", "settings.launch-at-login", on: launchAtLogin),
-            ctl(route, "choose-menu-bar-icon", "button", "button", "settings.menu-bar-icon"),
-            ctl(route, "choose-language", "button", "button", "settings.language", vis: showsLanguagePicker),
+            ctl(route, "choose-menu-bar-icon", "button", "button", "settings.menu-bar-icon",
+                a11yLabel: "settings.menu-bar-icon.a11y"),
+            ctl(route, "choose-language", "button", "button", "settings.language", vis: showsLanguagePicker,
+                a11yLabel: "settings.language.a11y"),
             ctl(route, "settings-check-updates", "button", "button", "settings.check-updates",
                 tag: updateButtonVariant, en: updateState.isIdle && !isUpdating),
             ctl(route, "update-state", "status", "badge", "settings.update-state",
@@ -365,7 +394,8 @@ extension SettingsModel {
             ctl(route, "privacy-cloud", "status", "status-row", "settings.privacy-cloud"),
             ctl(route, "privacy-loopback", "status", "status-row", "settings.privacy-loopback"),
             ctl(route, "provenance-row", "status", "status-row", "settings.provenance"),
-            ctl(route, "open-security", "link", "link", "settings.open-security"),
+            ctl(route, "open-security", "link", "link", "settings.open-security",
+                a11yLabel: "settings.privacy.security.a11y"),
         ]
     }
 }
@@ -375,15 +405,238 @@ struct SettingsView: View {
     let presenter: PanelPresenter
 
     var body: some View {
-        ControlsListView(controls: model.controls, texts: model.texts) { testID in
-            if testID == "open-security" {
-                presenter.push(.securityLocalOnly)
-            } else {
-                await model.handle(testID)
+        PanelScaffold(
+            route: .settingsUpdates,
+            rootSpec: controls.spec("settings-updates"),
+            titleKey: controls.spec("settings-updates").copyKey,
+            subtitleText: model.settingsSubtitle,
+            showBack: true,
+            onBack: { presenter.pop() },
+            showFooter: false,
+            footer: { EmptyView() },
+            content: {
+                VStack(alignment: .leading, spacing: 0) {
+                    proposalNote
+                    generalSection
+                    updatesSection
+                    privacySection
+                    aboutSection
+                    if let error = model.writeError {
+                        CopyText(key: error.copyKey)
+                            .font(.antonTiny)
+                            .foregroundStyle(Color.danger)
+                            .padding(.horizontal, Space.sm)
+                            .padding(.top, Space.sm)
+                    }
+                }
             }
-        }
-        .frame(width: Route.settingsUpdates.width, height: Route.settingsUpdates.height, alignment: .topLeading)
+        )
         .task { await model.panelDidOpen() }
         .onDisappear { model.panelDidHide() }
+    }
+
+    private var controls: [ControlSpec] {
+        model.controls
+    }
+
+    private var proposalNote: some View {
+        HStack(spacing: Space.sm) {
+            ProposalTagView()
+            CopyText(key: "settings.proposal.note")
+                .font(.antonTiny)
+                .foregroundStyle(Color.antSecondaryText)
+        }
+        .padding(.horizontal, Space.sm)
+        .padding(.bottom, Space.xs)
+    }
+
+    private var generalSection: some View {
+        SectionView("settings.section.general") {
+            CardView {
+                VStack(spacing: 0) {
+                    launchRow
+                    RowDivider()
+                    menuBarIconRow
+                    if model.showsLanguagePicker {
+                        RowDivider()
+                        languageRow
+                    }
+                }
+            }
+        }
+    }
+
+    private var launchRow: some View {
+        let spec = controls.spec("toggle-launch-at-login")
+        return RowView(
+            icon: .computer,
+            titleKey: spec.copyKey,
+            subtitleKey: "settings.launch-at-login.subtitle"
+        ) {
+            SpecSwitch(spec: spec, isOn: model.launchAtLogin) {
+                Task { await model.handle(spec.testID) }
+            }
+        }
+    }
+
+    private var menuBarIconRow: some View {
+        let spec = controls.spec("choose-menu-bar-icon")
+        return RowView(
+            icon: .shield,
+            titleKey: "settings.menu-bar-icon.title",
+            subtitleKey: "settings.menu-bar-icon.subtitle"
+        ) {
+            HStack(spacing: Size.rowTrailingGap) {
+                CopyText(key: "settings.menu-bar-icon.value")
+                    .font(.antonTiny)
+                    .foregroundStyle(Color.antSecondaryText)
+                SpecButton(spec: spec, small: true) {
+                    Task { await model.handle(spec.testID) }
+                }
+            }
+        }
+    }
+
+    private var languageRow: some View {
+        let spec = controls.spec("choose-language")
+        return RowView(
+            icon: .globe,
+            titleKey: "settings.language.title",
+            subtitleKey: "settings.language.subtitle"
+        ) {
+            HStack(spacing: Size.rowTrailingGap) {
+                CopyText(key: "settings.language.value")
+                    .font(.antonTiny)
+                    .foregroundStyle(Color.antSecondaryText)
+                SpecButton(spec: spec, small: true) {
+                    Task { await model.handle(spec.testID) }
+                }
+            }
+        }
+    }
+
+    private var updatesSection: some View {
+        let updateSpec = controls.spec("settings-check-updates")
+        let stateSpec = controls.spec("update-state")
+        return SectionView("settings.section.updates") {
+            CardView {
+                VStack(alignment: .leading, spacing: Space.sm) {
+                    CopyText(key: "settings.updates.note")
+                        .font(.antonTiny)
+                        .foregroundStyle(Color.antSecondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(alignment: .center, spacing: Size.rowTrailingGap) {
+                        VStack(alignment: .leading, spacing: Size.rowSubGap) {
+                            CopyText(key: "settings.updates.row")
+                                .font(.antonRowTitle)
+                                .foregroundStyle(Color.antText)
+                            Text(verbatim: model.updateStateText)
+                                .font(.antonRowSub)
+                                .foregroundStyle(Color.antSecondaryText)
+                                .accessibilityElement(children: .ignore)
+                                .accessibilityIdentifier(stateSpec.a11y)
+                                .accessibilityLabel(
+                                    Text(LocalizedStringKey(stateSpec.a11yLabelKey ?? stateSpec.copyKey))
+                                )
+                                .accessibilityValue(Text(verbatim: model.updateStateText))
+                        }
+                        Spacer(minLength: 0)
+                        SpecButton(spec: updateSpec, variant: .primary, small: true, icon: .refresh) {
+                            Task { await model.handle(updateSpec.testID) }
+                        }
+                    }
+                    CopyText(key: "settings.updates.verify-note")
+                        .font(.antonTiny)
+                        .foregroundStyle(Color.antSecondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(Inset.cardBody)
+            }
+        }
+    }
+
+    private var privacySection: some View {
+        let securitySpec = controls.spec("open-security")
+        return SectionView("settings.section.privacy") {
+            CardView {
+                VStack(spacing: 0) {
+                    privacyRow(
+                        icon: .eye,
+                        testID: "privacy-telemetry",
+                        titleKey: "security.telemetry",
+                        subtitleKey: "settings.privacy.telemetry.subtitle"
+                    )
+                    RowDivider()
+                    privacyRow(
+                        icon: .globe,
+                        testID: "privacy-cloud",
+                        titleKey: "security.cloud",
+                        subtitleKey: "settings.privacy.cloud.subtitle"
+                    )
+                    RowDivider()
+                    privacyRow(
+                        icon: .plug,
+                        testID: "privacy-loopback",
+                        titleKey: "security.loopback",
+                        subtitleKey: "settings.privacy.loopback.subtitle"
+                    )
+                    RowDivider()
+                    RowView(
+                        icon: .shieldCheck,
+                        titleKey: "settings.open-security",
+                        subtitleKey: "settings.privacy.security.subtitle"
+                    ) {
+                        SpecIconButton(spec: securitySpec, icon: .chevronRight, iconSize: Size.statusIconGlyph) {
+                            presenter.push(.securityLocalOnly)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func privacyRow(
+        icon: IconName,
+        testID: String,
+        titleKey: String,
+        subtitleKey: String
+    ) -> some View {
+        let spec = controls.spec(testID)
+        return StatusRowView(
+            icon: icon,
+            titleKey: titleKey,
+            subtitleKey: subtitleKey,
+            identifier: spec.a11y,
+            a11yLabelKey: titleKey,
+            a11yValue: LocalizedCopy.variantValue(for: spec.copyKey, variant: 0)
+        ) {
+            CopyText(key: spec.copyKey)
+                .font(.antonTiny)
+                .foregroundStyle(Color.antSecondaryText)
+        }
+    }
+
+    private var aboutSection: some View {
+        let spec = controls.spec("provenance-row")
+        return SectionView("settings.section.about") {
+            CardView {
+                HStack(alignment: .center, spacing: Size.securityLineGap) {
+                    IconView(name: .list, size: Size.securityIcon)
+                        .foregroundStyle(Color.antSecondaryText)
+                    CopyText(key: spec.copyKey)
+                        .font(.antonTiny)
+                        .foregroundStyle(Color.antSecondaryText)
+                    Spacer(minLength: 0)
+                    Text(verbatim: model.aboutBuild)
+                        .font(.antonFooterVersion)
+                        .foregroundStyle(Color.antSecondaryText)
+                }
+                .padding(Inset.cardBody)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier(spec.a11y)
+                .accessibilityLabel(Text(LocalizedStringKey(spec.copyKey)))
+                .accessibilityValue(Text(verbatim: model.aboutBuild))
+            }
+        }
     }
 }

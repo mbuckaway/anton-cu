@@ -32,6 +32,10 @@ public enum PanelGeometry {
 
 @MainActor
 public final class PanelWindow: NSPanel {
+    public var onDismiss: (() -> Void)?
+    public var onSettings: (() -> Void)?
+    public var onCloseWindow: (() -> Void)?
+
     override public var canBecomeKey: Bool {
         true
     }
@@ -66,5 +70,34 @@ public final class PanelWindow: NSPanel {
             visibleFrame: visibleFrame
         )
         setFrame(frame, display: false)
+    }
+
+    override public func cancelOperation(_: Any?) {
+        onDismiss?()
+    }
+
+    override public func keyDown(with event: NSEvent) {
+        if event.keyCode == 53 {
+            onDismiss?()
+            return
+        }
+        super.keyDown(with: event)
+    }
+
+    override public func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        if flags == .command, let chars = event.charactersIgnoringModifiers?.lowercased() {
+            switch chars {
+            case ",":
+                onSettings?()
+                return true
+            case "w":
+                onCloseWindow?()
+                return true
+            default:
+                break
+            }
+        }
+        return super.performKeyEquivalent(with: event)
     }
 }

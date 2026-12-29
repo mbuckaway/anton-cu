@@ -6,12 +6,15 @@ import Observation
 
 @MainActor
 @Observable
+// swiftlint:disable:next type_body_length
 final class DashboardModel {
     private let client: UDSClient
     private let safariLaunchDate: () -> Date?
     private let openSafari: () -> Void
     private let quit: @MainActor () -> Void
     private let announce: @MainActor (String) -> Void
+    private let bundleURL: URL
+    private let copy: (String) -> Bool
     private(set) var launchAgentStatus: AgentRegistrationStatus?
     private(set) var isVisible = false
     private(set) var snapshot: StatusSnapshot?
@@ -23,17 +26,22 @@ final class DashboardModel {
     private(set) var restartPending = false
     private(set) var safariLaunchBaseline: Date?
     private(set) var updateState: UpdateBadgeState = .upToDate
+    private(set) var copyStates: [String: CopyOutcome] = [:]
 
     static let footerVersionKey = "common.footer.version"
 
     init(
         client: UDSClient,
+        bundleURL: URL = Bundle.main.bundleURL,
+        copy: @escaping (String) -> Bool = PasteboardWriter.copy,
         safariLaunchDate: @escaping () -> Date? = HostActions.safariLaunchDate,
         openSafari: @escaping () -> Void = HostActions.openSafari,
         quit: @escaping @MainActor () -> Void = HostActions.quit,
         announce: @escaping @MainActor (String) -> Void = { AccessibilityAnnouncement.post($0) }
     ) {
         self.client = client
+        self.bundleURL = bundleURL
+        self.copy = copy
         self.safariLaunchDate = safariLaunchDate
         self.openSafari = openSafari
         self.quit = quit
@@ -76,9 +84,11 @@ final class DashboardModel {
     }
 
     var footerVersion: String {
-        let template = LocalizedCopy.rawValue(for: Self.footerVersionKey)
-        guard let version = snapshot?.runtimeVersion, !version.isEmpty else { return template }
-        return template.replacingOccurrences(of: "%@", with: version)
+        LocalizedCopy.footerVersion(runtime: snapshot?.runtimeVersion)
+    }
+
+    private var mcpBlock: String {
+        #"{"command":"\#(bundleURL.appendingPathComponent("Contents/MacOS/anton-cu").path)","args":["mcp"]}"#
     }
 
     var errorKeys: [String] {
@@ -139,8 +149,25 @@ final class DashboardModel {
             openSafari()
         case "quit":
             quit()
+        case "toggle-agent-claude", "toggle-agent-codex", "toggle-agent-gemini", "toggle-agent-kimi":
+            copySetup(testID)
         default:
             break
+        }
+    }
+
+    private func copySetup(_ testID: String) {
+        let result = copy(mcpBlock)
+        copyStates[testID] = result ? .copied : .error
+        let key = controls.first { $0.testID == testID }?.copyKey ?? "panel.toggle-claude"
+        announce(LocalizedCopy.variantValue(for: key, variant: result ? 1 : 2))
+    }
+
+    private func copyVariant(_ testID: String) -> Int {
+        switch copyStates[testID] ?? .idle {
+        case .idle: 0
+        case .copied: 1
+        case .error: 2
         }
     }
 
@@ -256,19 +283,24 @@ final class DashboardModel {
             ctl(route, "open-browser-bridge", "link", "link", "panel.open-browser-bridge"),
             ctl(route, "toggle-safari-mcp", "switch", "switch", "panel.safari-mcp", en: !isCheckingAutomation,
                 on: safariMCPEnabled),
-            ctl(route, "safari-mcp-status", "status", "text", "panel.safari-mcp-status", tag: safariMCPEnabled ? 1 : 0),
+            ctl(route, "safari-mcp-status", "status", "text", "panel.safari-mcp-status",
+                tag: safariMCPEnabled ? 1 : 0, a11yLabel: "panel.safari-mcp-status.a11y"),
             ctl(route, "safari-automation-status", "status", "badge", "panel.safari-automation",
                 v: safariAutomationKey),
             ctl(route, "check-safari-automation", "button", "button", "panel.check-safari-automation",
-                en: !isCheckingAutomation && !restartPending),
+                tag: isCheckingAutomation ? 1 : 0, en: !isCheckingAutomation && !restartPending),
             ctl(route, "agent-claude", "row", "row", "panel.agent-claude", v: detail("agent-claude")),
-            ctl(route, "toggle-agent-claude", "button", "row", "panel.toggle-claude"),
+            ctl(route, "toggle-agent-claude", "button", "row", "panel.toggle-claude",
+                tag: copyVariant("toggle-agent-claude")),
             ctl(route, "agent-codex", "row", "row", "panel.agent-codex", v: detail("agent-codex")),
-            ctl(route, "toggle-agent-codex", "button", "row", "panel.toggle-codex"),
+            ctl(route, "toggle-agent-codex", "button", "row", "panel.toggle-codex",
+                tag: copyVariant("toggle-agent-codex")),
             ctl(route, "agent-gemini", "row", "row", "panel.agent-gemini", v: detail("agent-gemini")),
-            ctl(route, "toggle-agent-gemini", "button", "row", "panel.toggle-gemini"),
+            ctl(route, "toggle-agent-gemini", "button", "row", "panel.toggle-gemini",
+                tag: copyVariant("toggle-agent-gemini")),
             ctl(route, "agent-kimi", "row", "row", "panel.agent-kimi", v: detail("agent-kimi")),
-            ctl(route, "toggle-agent-kimi", "button", "row", "panel.toggle-kimi"),
+            ctl(route, "toggle-agent-kimi", "button", "row", "panel.toggle-kimi",
+                tag: copyVariant("toggle-agent-kimi")),
             ctl(route, "open-agent-connections", "link", "link", "panel.open-agent-connections"),
             ctl(route, "restart-safari-dialog", "dialog", "dialog", "panel.restart-safari-dialog", vis: restartPending),
             ctl(route, "dismiss-restart-safari", "button", "button", "panel.dismiss-restart-safari",

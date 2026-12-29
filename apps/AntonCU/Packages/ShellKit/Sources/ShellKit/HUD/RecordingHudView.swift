@@ -69,22 +69,24 @@ public struct RecordingHudView: View {
         HStack(spacing: Layout.spacing) {
             grip
             Circle()
-                .fill(Color.red)
+                .fill(Color.recordingRed)
                 .frame(width: Layout.dotSize, height: Layout.dotSize)
                 .accessibilityHidden(true)
             timer
-            Text("recording.hud")
-                .font(.caption)
+            CopyText(key: "recording.hud")
+                .font(.subheadline)
+                .foregroundStyle(Color.previewText.opacity(0.66))
                 .lineLimit(1)
             stopButton
             discardButton
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(Color.previewText)
         .padding(.leading, Layout.leadingPadding)
         .padding(.trailing, Layout.trailingPadding)
         .padding(.vertical, Layout.verticalPadding)
         .frame(width: Layout.pillWidth, height: Layout.pillHeight)
-        .background(Color.black.opacity(0.85), in: Capsule())
+        .background(Color.hudScrim, in: Capsule())
+        .shadow(color: Color.shadowHud, radius: Shadow.hudRadius, y: Shadow.hudY)
         .allowsHitTesting(model.pillState.isHitTestable)
         .disabled(!model.pillState.isFocusable)
         .accessibilityElement(children: .contain)
@@ -110,7 +112,7 @@ public struct RecordingHudView: View {
 
     private var timer: some View {
         Text(verbatim: model.elapsedText)
-            .font(.system(size: 13, weight: .medium, design: .monospaced))
+            .font(.antonHudTimer)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text("recording.timer.a11y"))
             .accessibilityValue(Text(verbatim: model.elapsedText))
@@ -123,6 +125,7 @@ public struct RecordingHudView: View {
         } label: {
             Image(systemName: "stop.fill")
                 .frame(width: Layout.buttonSize, height: Layout.buttonSize)
+                .background(Color.recordingRed, in: Circle())
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -136,6 +139,7 @@ public struct RecordingHudView: View {
         } label: {
             Image(systemName: "trash")
                 .frame(width: Layout.buttonSize, height: Layout.buttonSize)
+                .background(Color.previewText.opacity(0.12), in: Circle())
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -145,36 +149,42 @@ public struct RecordingHudView: View {
     }
 
     private var discardCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("state.recording.discard-confirm")
-                .font(.headline)
-            Text("recording.discard-confirm.body")
-                .font(.caption)
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.sm) {
+            CopyText(key: "state.recording.discard-confirm")
+                .font(.antonDialogTitle)
+                .foregroundStyle(Color.antText)
+            CopyText(key: "recording.discard-confirm.body")
+                .font(.antonRowSub)
+                .foregroundStyle(Color.antSecondaryText)
+            HStack(spacing: Size.dialogFooterGap) {
                 Spacer()
                 Button {
                     Task { await model.handle("cancel-discard") }
                 } label: {
-                    Text("recording.cancel-discard")
+                    CopyText(key: "recording.cancel-discard")
                 }
+                .buttonStyle(DesignButtonStyle(variant: .default, small: true, block: false))
                 .focused($focusedControl, equals: RecordingHudFocus.cancelDiscard)
                 .accessibilityIdentifier(Route.recordingHud.identifier("cancel-discard"))
                 Button(role: .destructive) {
                     Task { await model.handle("confirm-discard") }
                 } label: {
-                    Text("recording.confirm-discard")
+                    CopyText(key: "recording.confirm-discard")
                 }
+                .buttonStyle(DesignButtonStyle(variant: .danger, small: true, block: false))
                 .focused($focusedControl, equals: RecordingHudFocus.confirmDiscard)
                 .accessibilityHint(Text("recording.discard-confirm.body"))
                 .accessibilityIdentifier(Route.recordingHud.identifier("confirm-discard"))
             }
         }
-        .padding(Layout.cardPadding)
+        .padding(Inset.cardBody)
         .frame(width: Layout.discardWidth, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: Layout.cardRadius)
-                .fill(Color(nsColor: .windowBackgroundColor))
-        )
+        .background(Color.surface)
+        .clipShape(RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
+                .strokeBorder(Color.antSeparator, lineWidth: Size.cardBorder)
+        }
         .accessibilityElement(children: .contain)
     }
 }

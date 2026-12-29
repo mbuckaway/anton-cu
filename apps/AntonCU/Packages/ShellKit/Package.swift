@@ -9,7 +9,10 @@ let package = Package(
     platforms: [.macOS(.v14)],
     products: [.library(name: "ShellKit", targets: ["ShellKit"])],
     targets: [
-        .target(name: "ShellKit"),
+        .target(
+            name: "ShellKit",
+            resources: [.process("Resources")]
+        ),
         .testTarget(name: "ShellKitTests", dependencies: ["ShellKit"]),
     ]
 )
