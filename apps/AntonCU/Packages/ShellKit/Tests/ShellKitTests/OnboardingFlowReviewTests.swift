@@ -36,6 +36,25 @@ import Testing
         return server
     }
 
+    @Test("start retries auto-open after a transient disconnected reply")
+    func autoOpenRetriesAfterTransientFailure() async throws {
+        let environment = try TestEnvironment()
+        defer { environment.cleanup() }
+        let server = try makeServer(environment, admin: [
+            "permissions.ensure": [
+                .error("disconnected"),
+                .ok(ensureJSON(accessibility: true, screen: false)),
+            ],
+        ])
+        defer { server.stop() }
+        let presenter = PanelPresenter(client: environment.client(), defaults: makeDefaults())
+
+        await presenter.start()
+
+        #expect(presenter.isOnboardingVisible)
+        #expect(server.adminRequestCount(op: "permissions.ensure") == 2)
+    }
+
     @Test("auto-open runs once per install only when a required permission is missing")
     func autoOpenOnceWhenPermissionMissing() async throws {
         let environment = try TestEnvironment()

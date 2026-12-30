@@ -231,6 +231,7 @@ fn up10_update_ui_states() -> Result<(), Box<dyn std::error::Error>> {
     let settings = fs::read_to_string(shell.join("Panel/SettingsView.swift"))?;
     let dashboard = fs::read_to_string(shell.join("Panel/DashboardModel.swift"))?;
     let dashboard_view = fs::read_to_string(shell.join("Panel/DashboardView.swift"))?;
+    let surfaces = fs::read_to_string(shell.join("DesignSystem/Components/Surfaces.swift"))?;
     let helper = fs::read_to_string(shell.join("UpdateHelperRunner.swift"))?;
     let admin = fs::read_to_string(root.join("crates/cu-service/src/admin.rs"))?;
     let catalog_text = fs::read_to_string(
@@ -310,16 +311,17 @@ fn up10_update_ui_states() -> Result<(), Box<dyn std::error::Error>> {
         "DashboardModel footerKeys does not pair the version and update state"
     );
     assert!(
-        dashboard_view.contains("Text(verbatim: footerVersionText)"),
+        dashboard_view.contains("version: model.footerVersion"),
         "DashboardView does not render the footer version text"
     );
     assert!(
-        dashboard_view.contains("VariantCopyText(key: model.updateStateKey)"),
+        dashboard_view.contains("updateKey: model.updateStateKey"),
         "DashboardView does not render the update state in the footer"
     );
     assert!(
-        dashboard_view.contains("\"common.footer.version\""),
-        "DashboardView does not read the footer version key"
+        surfaces.contains("Text(verbatim: version)")
+            && surfaces.contains("VariantCopyText(key: updateKey)"),
+        "PanelFooterBar does not render the version and update-state text"
     );
 
     // Assert: one settings-check-updates control cycles check, prepare and apply.

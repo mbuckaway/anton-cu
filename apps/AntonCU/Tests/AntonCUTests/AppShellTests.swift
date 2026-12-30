@@ -55,15 +55,19 @@ private enum Repo {
 }
 
 struct AppShellTests {
-    @Test("app entry uses MenuBarExtra with the window style and accessory policy")
+    @Test("app entry uses an AppKit status item and panel host with the accessory policy")
     func appEntryShape() throws {
         let source = try Repo.text("apps/AntonCU/Sources/AntonCU/App.swift")
+        let statusItem = try Repo.text("apps/AntonCU/Sources/AntonCU/StatusItem.swift")
 
         #expect(source.contains("@main"))
-        #expect(source.contains("MenuBarExtra"))
-        #expect(source.contains(".menuBarExtraStyle(.window)"))
+        #expect(source.contains("PanelHostController"))
+        #expect(source.contains("StatusItemController"))
         #expect(source.contains("setActivationPolicy(.accessory)"))
+        #expect(!source.contains("MenuBarExtra"))
         #expect(!source.contains("NSMenu"))
+        #expect(statusItem.contains("NSStatusBar.system.statusItem"))
+        #expect(!statusItem.contains("NSMenu"))
     }
 
     @Test("strings catalog key set equals the copy deck key set")

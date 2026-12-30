@@ -60,11 +60,11 @@ enum RouteHost {
             let model = OnboardingModel(client: client, defaults: defaults)
             return AnyView(OnboardingCard(model: model) { await model.handle($0) })
         case .browserBridge:
-            return AnyView(BrowserBridgeView(model: presenter.browserBridge))
+            return AnyView(BrowserBridgeView(model: presenter.browserBridge, presenter: presenter))
         case .agentConnections:
             let url = URL(fileURLWithPath: "/opt/AntonCU.app", isDirectory: true)
             let model = AgentConnectionsModel(client: client, bundleURL: url, copy: { _ in true })
-            return AnyView(AgentConnectionsView(model: model))
+            return AnyView(AgentConnectionsView(model: model, presenter: presenter))
         case .recordingHud:
             return AnyView(RecordingHudView(model: RecordingHudModel(client: client)))
         case .operationPreview:
@@ -72,7 +72,7 @@ enum RouteHost {
         case .settingsUpdates:
             return AnyView(SettingsView(model: presenter.settings, presenter: presenter))
         case .securityLocalOnly:
-            return AnyView(SecurityView(model: presenter.security))
+            return AnyView(SecurityView(model: presenter.security, presenter: presenter))
         }
     }
 }

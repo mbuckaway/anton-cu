@@ -53,14 +53,16 @@ import Testing
         #expect(presenter.currentRoute == .settingsUpdates)
     }
 
-    @Test("the MenuBarExtra host wires appear, disappear and launch auto-open to the presenter")
+    @Test("the AppKit host wires panel visibility and launch auto-open to the presenter")
     func hostWiring() throws {
-        let panelSource = try RepoPaths.text(
-            at: "apps/AntonCU/Packages/ShellKit/Sources/ShellKit/Panel/PanelContentView.swift"
+        let hostSource = try RepoPaths.text(
+            at: "apps/AntonCU/Packages/ShellKit/Sources/ShellKit/Panel/PanelHostController.swift"
         )
-        #expect(panelSource.contains(".onAppear { presenter.panelDidAppear() }"))
-        #expect(panelSource.contains(".onDisappear { presenter.hide() }"))
+        #expect(hostSource.contains("presenter.onPanelVisibilityChanged"))
+        #expect(hostSource.contains("presenter.onRouteChanged"))
+        #expect(hostSource.contains("window.orderFrontRegardless()"))
         let appSource = try RepoPaths.text(at: "apps/AntonCU/Sources/AntonCU/App.swift")
         #expect(appSource.contains("Task { await presenter.start() }"))
+        #expect(appSource.contains("PanelHostController"))
     }
 }

@@ -1,7 +1,12 @@
 # TODO — Anton-CU
 
 ## Delivery
-- Current work (2026-12-29, release): **RE13 — 0.9.0 → 1.0.0 releases is IN PROGRESS**.
+- Current work (2026-12-29, UI rebuild): **`topic/ui-mockup-rebuild`** implements the mockup UI:
+  design-system tokens/assets/components, `NSStatusItem` + `NSPanel` host, floating onboarding and
+  preview surfaces, nine rebuilt screens, the listed functional fixes, design-system tests and
+  `scripts/visual-conformance.sh`. It is ready for branch checks, PR, CI and owner verification;
+  `0.9.3` stays a separate Version-bump PR.
+- Release work (2026-12-29): **RE13 — 0.9.0 → 1.0.0 releases is IN PROGRESS**.
   `RT172`/`RT173` are DONE via fix-forward to `v0.9.2`: PR #42 (squash `fe22af9`; `RT160`,
   `RT164`–`RT171`) merged to `main`; PR #43 (squash `5eec573`) bumped the workspace to `0.9.0`;
   tag `v0.9.0` on `5eec573` triggered `Release` run `52403917163`: `guard` and `build-sign` green,

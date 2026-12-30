@@ -59,6 +59,10 @@ public final class PanelPresenter {
     let security: SecurityModel
     let preview: PreviewModel
     public let hud: RecordingHudModel
+    @ObservationIgnored var onRouteChanged: ((Route) -> Void)?
+    @ObservationIgnored var onPanelVisibilityChanged: ((Bool) -> Void)?
+    @ObservationIgnored var onOnboardingVisibilityChanged: ((Bool) -> Void)?
+    @ObservationIgnored public var onMenuBarIconChanged: ((MenuBarIcon) -> Void)?
 
     public init(
         client: UDSClient,
@@ -77,6 +81,9 @@ public final class PanelPresenter {
         security = SecurityModel(client: client)
         preview = PreviewModel(client: client)
         hud = RecordingHudModel(client: client)
+        settings.onMenuBarIconChanged = { [weak self] icon in
+            self?.onMenuBarIconChanged?(icon)
+        }
     }
 
     var statusItemCount: Int {
@@ -118,15 +125,27 @@ public final class PanelPresenter {
     }
 
     public func start() async {
-        if await onboarding.autoOpenIfNeeded() {
-            isOnboardingVisible = true
-            navigation.remember(.dashboard)
+        guard !onboarding.isCompleted else { return }
+        var attempts = 0
+        while attempts < 8 {
+            if await onboarding.autoOpenIfNeeded() {
+                setOnboardingVisible(true)
+                navigation.remember(.dashboard)
+                return
+            }
+            guard onboarding.lastError == .disconnected || onboarding.lastError == .unauthorized else {
+                return
+            }
+            attempts += 1
+            try? await Task.sleep(for: .milliseconds(250))
         }
     }
 
     func show(_ route: Route = .dashboard) {
         isPanelVisible = true
         navigation.reset(to: route.isPanelRoute ? route : .dashboard)
+        onPanelVisibilityChanged?(true)
+        onRouteChanged?(navigation.current)
     }
 
     func hide() {
@@ -134,14 +153,14 @@ public final class PanelPresenter {
         Task { await client.close() }
     }
 
-    func hideAndClose() async {
+    public func hideAndClose() async {
         hideState()
         await client.close()
     }
 
     private func hideState() {
         isPanelVisible = false
-        isOnboardingVisible = false
+        setOnboardingVisible(false)
         navigation.reset()
         dashboard.panelDidHide()
         computerApps.panelDidHide()
@@ -149,24 +168,28 @@ public final class PanelPresenter {
         settings.panelDidHide()
         security.panelDidHide()
         preview.panelDidHide()
+        onPanelVisibilityChanged?(false)
     }
 
     func push(_ route: Route) {
         guard isPanelVisible else { return }
         navigation.push(route)
+        onRouteChanged?(navigation.current)
     }
 
     @discardableResult
     func pop() -> Route {
         navigation.pop()
+        onRouteChanged?(navigation.current)
+        return navigation.current
     }
 
     func raiseOnboarding(from origin: Route) {
-        isOnboardingVisible = true
+        setOnboardingVisible(true)
         navigation.remember(origin)
     }
 
-    func handleOnboardingAction(_ testID: String) async {
+    public func handleOnboardingAction(_ testID: String) async {
         await onboarding.handle(testID)
         if testID == "settings-accessibility-toggle", let pane = onboarding.guidePane {
             openPane(pane)
@@ -192,7 +215,13 @@ public final class PanelPresenter {
 
     @discardableResult
     func dismissOnboarding() -> Route? {
-        isOnboardingVisible = false
+        setOnboardingVisible(false)
         return navigation.restoreRemembered()
+    }
+
+    private func setOnboardingVisible(_ visible: Bool) {
+        guard isOnboardingVisible != visible else { return }
+        isOnboardingVisible = visible
+        onOnboardingVisibilityChanged?(visible)
     }
 }

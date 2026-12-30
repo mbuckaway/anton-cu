@@ -164,6 +164,15 @@ checks`, `Swift shell` and `UI registry` are green; `Tests and coverage` complet
 
 ## Current status (updated 2026-12-29)
 
+- **2026-12-29 — UI mockup rebuild in progress on `topic/ui-mockup-rebuild`.** The placeholder
+  `ControlsListView` shell was replaced with the `DesignSystem` components, the AppKit
+  `NSStatusItem` + `NSPanel` host, floating onboarding/preview surfaces, and rebuilt route views for
+  all nine screens. Fixed the literal `v%@` footer, first-run onboarding retry, dashboard Copy
+  setup, browser Chrome/Edge selection, agent state segments, status-item icon wiring, and panel
+  anchoring. Verification is on the branch: ShellKit 261 tests, app 34 tests, design-system
+  icon/asset checks, and `scripts/visual-conformance.sh` against the mockup screenshots (all panel
+  surfaces PASS; preview state difference recorded REVIEW). The branch awaits its PR, CI, and
+  owner install verification; `0.9.3` is a separate version-bump PR.
 - **2026-12-29 — RE13 `RT172`/`RT173` DONE; `v0.9.2` released; owner install smoke pending.**
   `RT172` (version bumps) and `RT173` (tag, release run, cask PR, local verification) completed via
   fix-forward to `v0.9.2` (never a re-tag). Incident chain: PR #43 (squash `5eec573`) bumped

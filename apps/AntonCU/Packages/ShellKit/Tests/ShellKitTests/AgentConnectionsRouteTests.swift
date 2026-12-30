@@ -70,7 +70,9 @@ import Testing
         #expect(model.controls.last?.testID == "check-updates")
         #expect(model.agents.map(\.testID) == ["agent-claude", "agent-codex", "agent-gemini", "agent-kimi"])
         #expect(model.controls.first { $0.testID == "agents-detected" }?.isVisible == true)
-        #expect(model.controls.first { $0.testID == "agents-none" }?.isVisible == false)
+        #expect(model.controls.first { $0.testID == "agents-none" }?.isVisible == true)
+        #expect(model.controls.first { $0.testID == "agents-detected" }?.isOn == true)
+        #expect(model.controls.first { $0.testID == "agents-none" }?.isOn == false)
 
         try assertBlocks(model)
         #expect(model.texts.map(\.copyKey).contains("agents.kimi.body"))
@@ -132,6 +134,8 @@ import Testing
 
         #expect(model.agents.isEmpty)
         #expect(model.controls.first { $0.testID == "agents-none" }?.isVisible == true)
+        #expect(model.controls.first { $0.testID == "agents-detected" }?.isOn == false)
+        #expect(model.controls.first { $0.testID == "agents-none" }?.isOn == true)
         #expect(model.controls.first { $0.testID == "rescan-agents" }?.isVisible == true)
         let openRequest = try #require(server.adminRequest(op: "status.get"))
         let openArgs = try #require(openRequest["args"] as? [String: Any])
