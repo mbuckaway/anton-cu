@@ -32,7 +32,7 @@ pub const DEFAULT_TIMEOUT_MS: u64 = MAX_TIMEOUT_MS;
 const SYSTEM_APP_PROTECTION_OVERRIDE_VERSION: (u32, u32) = (27, 3);
 
 /// The version reported when `sw_vers` fails, so the guide keeps the override
-/// variant and the Privacy and Security root pane fallback.
+/// variant and the verified override pane.
 const FALLBACK_OS_VERSION: (u32, u32) = SYSTEM_APP_PROTECTION_OVERRIDE_VERSION;
 
 /// The current permission values reported by the runtime.
@@ -248,21 +248,11 @@ impl PermissionRuntime {
     /// The Full Disk Access probe reads `HOME` through the shared configuration
     /// seam and opens `~/Library/WebDriver`. The guide version comes from
     /// `/usr/bin/sw_vers -productVersion`, and an unparseable version keeps the
-    /// override variant with the Privacy and Security root pane fallback. The
-    /// override pane stays unverified (`false`) until Q15 is verified on the
-    /// host.
+    /// override variant and the verified override pane. The override-pane deep
+    /// link is verified on macOS 27.3 and later (Q15 re-resolved, record 28).
     #[must_use]
     pub fn system() -> Self {
-        Self::with_seams(PermissionSeams {
-            probe_ax: Arc::new(crate::ffi::accessibility_trusted_with_options_no_prompt),
-            probe_screen: Arc::new(crate::ffi::screen_recording_granted),
-            probe_fda: Arc::new(system_full_disk_access),
-            clock: Arc::new(crate::ctxmenu::SystemClock),
-            sleeper: Arc::new(std::thread::sleep),
-            os_version: Arc::new(system_os_version),
-            stop: Arc::new(crate::signals::shutdown_requested),
-            override_pane_verified: false,
-        })
+        Self::with_seams(system_seams())
     }
 
     /// Set whether the override-pane deep link is verified for this host.
@@ -349,6 +339,20 @@ impl PermissionRuntime {
             GuidePane::PrivacyAndSecurityRoot
         };
         (GuideVariant::SystemAppProtectionOverride, pane)
+    }
+}
+
+/// Build the real macOS seams with the verified override-pane deep link.
+fn system_seams() -> PermissionSeams {
+    PermissionSeams {
+        probe_ax: Arc::new(crate::ffi::accessibility_trusted_with_options_no_prompt),
+        probe_screen: Arc::new(crate::ffi::screen_recording_granted),
+        probe_fda: Arc::new(system_full_disk_access),
+        clock: Arc::new(crate::ctxmenu::SystemClock),
+        sleeper: Arc::new(std::thread::sleep),
+        os_version: Arc::new(system_os_version),
+        stop: Arc::new(crate::signals::shutdown_requested),
+        override_pane_verified: true,
     }
 }
 

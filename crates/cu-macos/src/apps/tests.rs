@@ -1687,7 +1687,7 @@ fn test_apps_new_builds_a_permission_runtime() {
     // Assert
     assert_eq!(
         format!("{:?}", apps.permission_runtime()),
-        "PermissionRuntime { override_pane_verified: false, .. }"
+        "PermissionRuntime { override_pane_verified: true, .. }"
     );
 }
 

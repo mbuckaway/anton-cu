@@ -110,6 +110,15 @@ fn guide_runtime(os_version: (u32, u32), verified: bool) -> PermissionRuntime {
     PermissionRuntime::with_seams(seams).with_override_pane_verified(verified)
 }
 
+fn default_system_runtime(os_version: (u32, u32)) -> PermissionRuntime {
+    PermissionRuntime::with_seams(PermissionSeams {
+        probe_ax: Arc::new(|| true),
+        probe_screen: Arc::new(|| false),
+        os_version: Arc::new(move || os_version),
+        ..super::system_seams()
+    })
+}
+
 fn fda_runtime(result: Result<FullDiskAccessState, FullDiskAccessError>) -> PermissionRuntime {
     let mut seams = test_seams();
     seams.probe_fda = Arc::new(move || result);
@@ -633,6 +642,42 @@ fn test_permissions_guide_at_27_3_verified_returns_override_pane() {
 }
 
 #[test]
+fn test_permissions_system_default_at_27_3_routes_to_override_pane() {
+    // Arrange
+    let runtime = default_system_runtime((27, 3));
+
+    // Act
+    let result = runtime.guide(GuideKind::Accessibility);
+
+    // Assert
+    assert_eq!(
+        result,
+        GuideResult {
+            variant: GuideVariant::SystemAppProtectionOverride,
+            pane: GuidePane::SystemAppProtectionOverride,
+            values: PermissionValues {
+                accessibility: true,
+                screen_recording: false,
+            },
+        }
+    );
+    assert_eq!(result.pane.as_str(), "system_app_protection_override");
+}
+
+#[test]
+fn test_permissions_system_default_at_27_4_routes_to_override_pane() {
+    // Arrange
+    let runtime = default_system_runtime((27, 4));
+
+    // Act
+    let result = runtime.guide(GuideKind::Accessibility);
+
+    // Assert
+    assert_eq!(result.variant, GuideVariant::SystemAppProtectionOverride);
+    assert_eq!(result.pane, GuidePane::SystemAppProtectionOverride);
+}
+
+#[test]
 fn test_permissions_guide_wire_strings_avoid_bypass_wording() {
     // Act
     let strings = [
@@ -883,14 +928,14 @@ fn test_permissions_parse_os_version_rejects_malformed_input() {
 }
 
 #[test]
-fn test_permissions_system_runtime_debug_reports_the_override_flag() {
+fn test_permissions_system_runtime_debug_reports_verified_override_flag() {
     // Act
     let runtime = PermissionRuntime::system();
 
     // Assert
     assert_eq!(
         format!("{runtime:?}"),
-        "PermissionRuntime { override_pane_verified: false, .. }"
+        "PermissionRuntime { override_pane_verified: true, .. }"
     );
 }
 
