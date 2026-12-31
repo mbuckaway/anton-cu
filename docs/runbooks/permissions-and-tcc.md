@@ -131,8 +131,8 @@ guide pane the shell opens.
 
 | Permission | TCC service | Check (no prompt) | Request | System Settings pane | Reset | Denied behaviour |
 |---|---|---|---|---|---|---|
-| Accessibility | `Accessibility` | `AXIsProcessTrustedWithOptions` with `kAXTrustedCheckOptionPrompt: false` (`crates/cu-macos/src/ffi.rs::accessibility_trusted_with_options_no_prompt`, used by `PermissionRuntime::probe`) | none — the user enables it via the guide | below macOS 27.3: `x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility`; macOS 27.3+: Privacy & Security → System & App Protection Override (`+` → **Choose App**, RD-21; §1a); the service returns pane `privacy_and_security_root` on the Q15 fallback | `tccutil reset Accessibility io.github.mbuckaway.anton-cu` | no AX tree, no element actions; input cannot be targeted; typed failure |
-| Screen Recording | `ScreenCapture` | `CGPreflightScreenCaptureAccess()` (`ffi::screen_recording_granted`) | none — no `CGRequestScreenCaptureAccess` call exists in the code; the user enables it via the guide | `x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture` (`GuidePane.screenRecording`) | `tccutil reset ScreenCapture io.github.mbuckaway.anton-cu` | screenshots fail immediately; no prompt on the capture path; relaunch after grant |
+| Accessibility | `Accessibility` | `AXIsProcessTrustedWithOptions` with `kAXTrustedCheckOptionPrompt: false` (`crates/cu-macos/src/ffi.rs::accessibility_trusted_with_options_no_prompt`, used by `PermissionRuntime::probe`) | none — the user enables it via the guide | below macOS 27.3: `x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility` (legacy `com.apple.preference.security?Privacy_Accessibility` fallback); macOS 27.3+: `x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility` opens Privacy & Security → System & App Protection Override (`+` → **Choose App**, RD-21; §1a); the service returns pane `system_app_protection_override` on 27.3+ (`override_pane_verified: true`, Q15 re-resolved; `privacy_and_security_root` only as fallback) | `tccutil reset Accessibility io.github.mbuckaway.anton-cu` | no AX tree, no element actions; input cannot be targeted; typed failure |
+| Screen Recording | `ScreenCapture` | `CGPreflightScreenCaptureAccess()` (`ffi::screen_recording_granted`) | none — no `CGRequestScreenCaptureAccess` call exists in the code; the user enables it via the guide | `x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_ScreenCapture` (`GuidePane.screenRecording`; legacy fallback preserved) | `tccutil reset ScreenCapture io.github.mbuckaway.anton-cu` | screenshots fail immediately; no prompt on the capture path; relaunch after grant |
 | Input Monitoring | `ListenEvent` | none implemented; the service reports the advisory wire value `input_monitoring: "not_required"` (`INPUT_MONITORING_NOT_REQUIRED`, `crates/cu-service/src/admin.rs`; `OPEN-6`) | none | the legacy URL is `x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent`, but no Input Monitoring guide is wired (`GuidePane` has accessibility, screen recording, full disk access and the root fallback only) | `tccutil reset ListenEvent io.github.mbuckaway.anton-cu` | global listeners unavailable; core tool path unaffected; advisory only |
 | Full Disk Access | `SystemPolicyAllFiles` | `open("~/Library/WebDriver", O_RDONLY\|O_DIRECTORY\|O_CLOEXEC)` — `EPERM` is `denied`, `ENOENT` is `absent`, any other errno is a typed platform error; `stat`/`fileExists` is never the probe (`permissions.rs::full_disk_access_probe`) | **none** — no request API; the panel opens `x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles` (`HostActions.openPane(.fullDiskAccess)`) and the user adds the signed app; the grant must be held by the process that performs the write (the service, RD-16) | `x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles` | `tccutil reset SystemPolicyAllFiles io.github.mbuckaway.anton-cu` | `permissions.ensure{needs_fda:true}` reports `denied` with `recovery: {error_code:"webdriver_plist_denied", tcc_service:"SystemPolicyAllFiles", pane:...}`; `mcp.safari.enable` refuses with `webdriver_plist_denied`; agent config still proceeds; nothing is written |
 | Desktop access (app) | none | read `desktop-access.json` (`{version, enabled, updated_at}`, version 1; absent → enabled true) | `desktop_access.set` (`args.enabled` bool) | the app's Computer apps route toggle | delete/reset the setting | `desktop_access_denied`; in-progress operation finishes |
@@ -161,19 +161,21 @@ and later that legacy pane is assistive-technology-only; it is no longer where g
 
 - **Grant path (RD-21; scope visibility RD-40).** Below macOS 27.3 the guide returns variant
   `legacy_accessibility` and pane
-  `accessibility` (`Privacy_Accessibility`). On macOS 27.3 and later `PermissionRuntime::guide`
-  returns variant `system_app_protection_override`; `Q15` was verified on the golden host (macOS 27.4,
-  26D5036g) and found no verified `x-apple.systempreferences` query token for the override pane, so
-  `PermissionRuntime::system()` keeps `override_pane_verified: false` and returns pane
-  `privacy_and_security_root` (the Privacy & Security root fallback). The shell renders the variant
-  and opens the pane token (`GuidePane.systemSettingsURL`: `privacy_and_security_root` and
-  `system_app_protection_override` both open `x-apple.systempreferences:com.apple.preference.security`),
-  instructing `+` → **Choose App** for the signed Anton-CU app. If a verified deep link is ever
-  recorded, `override_pane_verified: true` returns pane `system_app_protection_override`; no URL is
-  invented. The public trust probe does not report whether a grant came from Choose App or the broad
-  override, so no scope field, scope-probe API or new admin op is invented (RD-40: an accepted
-  public-API constraint — the probes return Boolean values only and private TCC queries are out of
-  bounds; scope visibility remains a documented limitation).
+  `accessibility` and opens `x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility`.
+  On macOS 27.3 and later `PermissionRuntime::guide` returns variant
+  `system_app_protection_override` and pane `system_app_protection_override` (`override_pane_verified:
+  true`); Q15 was re-resolved on 2026-12-31 (`docs/spikes/28-settings-deep-links-macos-27-4.md`): the
+  system preference extension exports the `Privacy_Accessibility` query anchor and measured reports on
+  macOS 27.3+ confirm `x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility`
+  opens the pane titled **System & App Protection Override**. The shell renders the variant and opens
+  the pane token (`GuidePane.systemSettingsURL`: `accessibility` and `system_app_protection_override` →
+  `x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility`;
+  Screen Recording → `…PrivacySecurity.extension?Privacy_ScreenCapture`; the legacy
+  `x-apple.systempreferences:com.apple.preference.security` root only as fallback), instructing
+  `+` → **Choose App** for the signed Anton-CU app. The public trust probe does not report whether a
+  grant came from Choose App or the broad override, so no scope field, scope-probe API or new admin op
+  is invented (RD-40: an accepted public-API constraint — the probes return Boolean values only and
+  private TCC queries are out of bounds; scope visibility remains a documented limitation).
 - **Fine-grained posture (RD-22).** The supported grant path on macOS 27.3 and later is per-app
   Choose App scoping for the signed Anton-CU app. The pane also offers a broad machine-wide override
   (**Bypass System Protections**); it is a platform fact and is **forbidden as a product path**:
@@ -198,7 +200,8 @@ and later that legacy pane is assistive-technology-only; it is no longer where g
   values only, so no scope field or API is added): the onboarding/guide flow uses the OS-aware
   variant and per-app Choose App scoping, never
   the broad override. Implementation landed in RE6 `RT63` (onboarding copy and guide rendering) and
-  RE7 `RT71` (service guide routing and `Q15` golden-host verification with the root fallback). The
+  RE7 `RT71` (service guide routing); Q15 was re-resolved 2026-12-31 with the modern-extension
+  override deep link (`docs/spikes/28-settings-deep-links-macos-27-4.md`). The
   frozen UI gap register records the follow-up (`docs/ui/UI-GAP-REGISTER.md` §4).
 
 ### 1b. The `tcc-integration` lane and `OPEN-7` (CD-2)
@@ -456,13 +459,14 @@ There is no separate `probe` admin op; every probe runs inside `status.get`, `pe
 - **`permissions.guide`** — requires `args.kind: "accessibility"` and returns `{ok:true, variant,
   pane, permissions}`. Below macOS 27.3 the service returns `variant:"legacy_accessibility"` and
   `pane:"accessibility"`. On macOS 27.3 and later it returns
-  `variant:"system_app_protection_override"` and `pane:"privacy_and_security_root"` on the Q15
-  fallback (`override_pane_verified` is false); if a verified deep link is recorded,
-  `override_pane_verified: true` returns `pane:"system_app_protection_override"`. The shell renders
-  the variant and opens the pane token (`GuidePane.systemSettingsURL`: `accessibility` →
-  `x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility`;
-  `privacy_and_security_root` and `system_app_protection_override` →
-  `x-apple.systempreferences:com.apple.preference.security`), shows the floating onboarding card,
+  `variant:"system_app_protection_override"` and `pane:"system_app_protection_override"`
+  (`override_pane_verified: true`, Q15 re-resolved 2026-12-31); `privacy_and_security_root` remains
+  only the fallback when the modern URL fails to open. The shell renders
+  the variant and opens the pane token (`GuidePane.systemSettingsURL`: `accessibility` and
+  `system_app_protection_override` →
+  `x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility`;
+  Screen Recording → `…PrivacySecurity.extension?Privacy_ScreenCapture`; legacy
+  `com.apple.preference.security` root only as fallback), shows the floating onboarding card,
   and polls via `permissions.ensure`. The card explains the benefit, offers a draggable app icon for
   the TCC list below macOS 27.3 (on macOS 27.3+ it points to `+` → **Choose App** for the signed
   app; §1a), and advances through "I've turned it on" → "Finish & apply". Screen Recording adds the
@@ -489,13 +493,10 @@ codesign -dvvv dist/AntonCU.app
 codesign -d --entitlements :- dist/AntonCU.app     # must be an empty <dict/>
 
 # Open the pane the onboarding card opens (OS-aware variant, §1a).
-# Below macOS 27.3, Accessibility opens the legacy pane:
-open "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
-# On macOS 27.3+, Q15 was verified with the Privacy & Security root fallback (no deep link found);
-# the guide returns pane "privacy_and_security_root" and opens the root:
-open "x-apple.systempreferences:com.apple.preference.security"
-# then navigate to the pane and use + → Choose App for the signed Anton-CU app.
-open "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
+# Accessibility below macOS 27.3 and System & App Protection Override on macOS 27.3+ (Q15 re-resolved):
+open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility"
+# then use + → Choose App for the signed Anton-CU app.
+open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_ScreenCapture"
 open "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
 # Input Monitoring is advisory only (no guide is wired); its legacy pane URL is:
 open "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"
@@ -710,4 +711,4 @@ launchctl bootout  "gui/$(id -u)/io.github.mbuckaway.anton-cu.service"
 | An entitlement decision | Rules 5 and 11, §6, and `release-signing.md` (the entitlements file) |
 | The bundle identifier | §6 and `DESIGN.md` §3.1 |
 | macOS behaviour (a new re-consent rule, a changed API) | §1, §4, and the minimum-OS statement in `CI-AND-RELEASE.md` §5.2 |
-| macOS 27.3 app-control grant flow, the guide pane variant, or the fine-grained permission review | §1a, §2, §4 G-11, §7, and `docs/ui/UI-GAP-REGISTER.md` §4; RD-21/RD-22; Q15 resolved with `privacy_and_security_root` |
+| macOS 27.3 app-control grant flow, the guide pane variant, or the fine-grained permission review | §1a, §2, §4 G-11, §7, and `docs/ui/UI-GAP-REGISTER.md` §4; RD-21/RD-22; Q15 re-resolved with the modern `Privacy_Accessibility` override link (`system_app_protection_override`, `docs/spikes/28-settings-deep-links-macos-27-4.md`) |
