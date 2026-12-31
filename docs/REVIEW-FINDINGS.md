@@ -331,7 +331,10 @@ macOS 27.3 permissions review into `ARCHITECTURE.md`, `DESIGN.md`, `REQUIREMENTS
   - `permissions.guide` additive result fields frozen as `variant` (`legacy_accessibility` |
     `system_app_protection_override`) and `pane` (`accessibility` |
     `system_app_protection_override` | `privacy_and_security_root`, never a raw URL), with the
-    27.3+ `privacy_and_security_root` fallback until `Q15` is verified in `RT71`. `UI-DATA-MAP`
+    27.3+ `privacy_and_security_root` fallback until `Q15` is verified in `RT71` (superseded
+    2026-12-31: Q15 re-resolved with the modern `Privacy_Accessibility` override link —
+    `system_app_protection_override` on 27.3+, root fallback only;
+    `docs/spikes/28-settings-deep-links-macos-27-4.md`). `UI-DATA-MAP`
     matches, and route `02` now lists `permissions.guide`.
   - Runbook §2/§3/§8 and `UI-CONTRACT`, `UI-BEHAVIOUR`, `UI-DATA-MAP`, `UI-GEOMETRY` corrected for
     OS-variant guide hints, the below-27.3 legacy pane, service-owned polling and OS-aware
@@ -355,7 +358,10 @@ macOS 27.3 permissions review into `ARCHITECTURE.md`, `DESIGN.md`, `REQUIREMENTS
 
 - None. `Q15` (macOS 27.3 override-pane deep link and grant-scope visibility) remains an
   implementation-time OPEN owned by `cu-macos`, resolved in RE7 `RT71` with the Privacy and Security
-  root fallback. No URL or scope-probe API is invented.
+  root fallback. No URL or scope-probe API is invented. (Superseded 2026-12-31: Q15 is re-resolved
+  with the modern `Privacy_Accessibility` extension deep link — `override_pane_verified: true`, pane
+  `system_app_protection_override` on 27.3+, root fallback only;
+  `docs/spikes/28-settings-deep-links-macos-27-4.md`.)
 
 ### Over-engineering check
 
@@ -374,7 +380,8 @@ Markdown. No code, workflow, mockup, fixture or registry file changed.
 
 **94%.** The decisions are grounded in the recorded spike and review files. Every review finding
 was checked against the repo and resolved or recorded. Residual risk is line drift in the edited
-epic prompts and the unverified override-pane deep link (`Q15`).
+epic prompts and the override-pane deep link (`Q15`; verified and re-resolved 2026-12-31 in
+`docs/spikes/28-settings-deep-links-macos-27-4.md`, superseding the earlier unverified state).
 
 ## Round — 2026-12-16 supermoon audit remediation (phases 1–4, `topic/re1-re2-remediation`)
 
@@ -727,7 +734,7 @@ merges.
 
 **Pre-execution audit (delivery-auditor swarm over RE1–RE6).** Folded into RE7: `permissions.ensure`/`guide`, `desktop_access.set` and `settings.*` were registered but `not_implemented` (admin.rs:499-509) — RT71/RT72 wired them (`settings.get/set` stay RE9); `status.get` reported `desktop_access: unknown` — RT72 now reports `{"state":"available","enabled":<bool>}` (absent → default true) or `{"state":"unknown"}` only for an unreadable file; the `cu-macos/README.md` module/RT51 `codesign`/uds21-24 gap was closed; missing `ui12`/`ui13`/`ui14` Rust selectors, `up08`/`up09` and the `up::*` suite were landed; the RE6 shell defects (dead `open-*` controls, no FDA/screen-recording pane URLs, no `absent` `PermissionValue` mapping) were fixed under the sheet/prompt §1/§8/OPEN-5 scope amendment (change control, recorded in the RE7 sheet/prompt). Carried out of RE7 with owners recorded in the plan: RE1 stale sheet counts (RE10/RE11), RE3 live masked-auth-dialog proof (RE8/RE10), RE4 stubbed input seams + `click_state` regression (RE4 follow-up/RE10).
 
-**Decisions recorded during execution.** `status.get.permissions` is the four-field object (UI-DATA-MAP:145 / `ControlSpec.swift:91-97`); FDA wire tokens are `granted`/`denied`/`absent` (DESIGN §6.4) with Swift mapping `denied`→`.missing`, `absent`→`.needsAction`; `needs_fda` is never a waiter condition and never prompted (UI-DATA-MAP keeps `needs_fda:true`); the launch-agent plist adds `KeepAlive = {SuccessfulExit: false}` so the service restarts after an abnormal exit (R-101/RT74 proved a `RunAtLoad`-only job is not relaunched after `SIGKILL`); Q15 was verified on the golden host (macOS 27.4, 26D5036g) with the `privacy_and_security_root` fallback and no invented URL (no override-pane deep link exists in the system preference extension); the `anton-tcc-arm64` `tcc-integration` lane stays `OPEN-7` (no runner/job, no workflow change) and `up09_tcc_reidentity` runs in the default integration profile with an ad-hoc-signed probe bundle (superseded 2026-12-28: the self-hosted runner `markmacmini-2` is online since 2026-12-27, the `tcc-integration` lane landed in PR #39, squash `edfed53`, and is green on `main` in CI run `52227710399`; `RT155`/`RT163` DONE, `O-13`/`OPEN-7` RESOLVED/CLOSED).
+**Decisions recorded during execution.** `status.get.permissions` is the four-field object (UI-DATA-MAP:145 / `ControlSpec.swift:91-97`); FDA wire tokens are `granted`/`denied`/`absent` (DESIGN §6.4) with Swift mapping `denied`→`.missing`, `absent`→`.needsAction`; `needs_fda` is never a waiter condition and never prompted (UI-DATA-MAP keeps `needs_fda:true`); the launch-agent plist adds `KeepAlive = {SuccessfulExit: false}` so the service restarts after an abnormal exit (R-101/RT74 proved a `RunAtLoad`-only job is not relaunched after `SIGKILL`); Q15 was verified on the golden host (macOS 27.4, 26D5036g) with the `privacy_and_security_root` fallback and no invented URL (no override-pane deep link exists in the system preference extension) — superseded 2026-12-31: Q15 is re-resolved with the modern `Privacy_Accessibility` extension deep link (`docs/spikes/28-settings-deep-links-macos-27-4.md`; `override_pane_verified: true`, pane `system_app_protection_override` on 27.3+, root fallback only); the `anton-tcc-arm64` `tcc-integration` lane stays `OPEN-7` (no runner/job, no workflow change) and `up09_tcc_reidentity` runs in the default integration profile with an ad-hoc-signed probe bundle (superseded 2026-12-28: the self-hosted runner `markmacmini-2` is online since 2026-12-27, the `tcc-integration` lane landed in PR #39, squash `edfed53`, and is green on `main` in CI run `52227710399`; `RT155`/`RT163` DONE, `O-13`/`OPEN-7` RESOLVED/CLOSED).
 
 **Phase 5 review (rust-review + swift-review flocks) — fixed, none deferred.** Rust: pipelined frame drain before socket poll and reusable scratch buffer (`cu-core/src/uds/conn.rs`); dead-pid stale-lock reclaim, temp nonce retry, best-effort parent fsync and `Versioned` single-parse reads (`cu-core/src/access.rs`); typed `SignalError` with handler-disposition restore on drop (`cu-macos/src/signals.rs`, `ffi.rs`, `ServerError::Signals`); permission waiter stop seam + cached OS version (`cu-macos/src/permissions.rs`); redundant `SystemBackend` seam removed (`launchd.rs`); seam-only `status.get.permissions` reports `full_disk_access:"unknown"`; doctest=false on `cu-service`; per-run launchd test label (`up.rs`). Swift: shared `GuideReply.parse`; `hasMissingRequiredPermission` treats any non-`granted` required state as missing; `ComputerAppsModel.openError` separated from `statusError`; `GuidePane.systemSettingsURL` non-optional; `Presenter` falls back to the Privacy & Security root when the guide fails; new `ComputerAppsGuideTests` + expanded permission-probe tests. Known accepted refusals: `full_disk_access_probe` keeps `EACCES`→`Platform(EACCES)` (frozen sheet contract), `desktop_access_set` write failures keep `invalid_request` (frozen error catalogue has no storage code), and `up09_tcc_reidentity` stays in the default integration profile per `OPEN-7` (documented in `CI-AND-RELEASE.md` §2.1).
 
@@ -850,7 +857,8 @@ ShellKit full-suite runs after the merge; recorded as an observation, no fix cla
   live proofs are exercised by the green `tcc-integration` lane. Evidence:
   `docs/spikes/15-golden-host.md` §RT160 resolution / closeout; `docs/spikes/00-README.md` row 15
   updated; no user data captured.
-- **RT164 — Quit control (RC-05).** 121 controls (01 dashboard 27; `CopyKeys` 313); control `quit`,
+- **RT164 — Quit control (RC-05).** 121 controls at that revision (01 dashboard 27; `CopyKeys` 313
+  then; superseded 2026-12-31: 130 controls, route 03 = 18, `CopyKeys` 318 on `topic/permission-guide`); control `quit`,
   a11y `anton-cu.panel-dashboard.quit`, role button, action `host:quit`, copyKey `panel.quit`,
   VoiceOver label `Quit Anton-CU`.
 - **RT165 — HUD origin persisted (RC-06).** Origin persisted in `UserDefaults` keys
@@ -885,7 +893,7 @@ ShellKit full-suite runs after the merge; recorded as an observation, no fix cla
 **Verification on the closeout branch.** Rust: 4,914 tests default / 4,961 feature-on
 (`--features cu-service/debug-tap`); coverage 92.12% lines / 90.70% branches; Swift: 34 app tests /
 256 ShellKit tests; 58 manifest fixtures verify (`scripts/fixtures-verify.sh`) plus 8
-`fixtures/conformance/` vectors; `cu-core` functional count 24; 121 UI controls (`CopyKeys` 313);
+`fixtures/conformance/` vectors; `cu-core` functional count 24; 121 UI controls at that revision (`CopyKeys` 313 then; superseded 2026-12-31: 130 controls, route 03 = 18, `CopyKeys` 318 on `topic/permission-guide`);
 `cargo fmt --check` and `cargo check -p cu-core -p cu-service --locked` pass after the
 comment-only edits. `RE13 — 0.9.0 → 1.0.0 releases` (`RT172`–`RT176`) remains PENDING.
 
@@ -934,3 +942,67 @@ reads version `0.9.2` with sha256 `2d34f007...` matching `SHA256SUMS`.
 tests next; cask/PKG install needs admin). `RT161`/`RT162` are on hold until the app is installed
 and verified by the owner; `RT174`–`RT176` (`1.0.0`) remain PENDING owner tag go-ahead. Records in
 the records PR (branch `topic/re13-rt173-records`).
+
+## Round — 2026-12-31 permission guide implementation and review reconciliation (topic/permission-guide)
+
+**Scope and status.** The oracle-style permission guide is implemented on branch
+`topic/permission-guide` (Phases 0–4 committed; Phase 5 docs reconciliation); it is **not merged
+and not released**. It is guidance only: the user performs every permission change; there is no
+programmatic grant, no TCC prompt API, no `TCC.db` access, no `sudo`, no private API, and no
+instructing or relying on Bypass System Protections. On macOS 27.3+ the copy guides
+`+` → **Choose App** for the signed app.
+
+**Deep-link evidence (Phase 0).** `docs/spikes/28-settings-deep-links-macos-27-4.md` supersedes the
+RE7 `RT71` root fallback as the preferred route: the installed extension
+(`/System/Library/ExtensionKit/Extensions/SecurityPrivacyExtension.appex`, bundle id
+`com.apple.settings.PrivacySecurity.extension`) exports the query anchors `Privacy_Accessibility`
+and `Privacy_ScreenCapture`; the local host probe on macOS 27.4 build `26D5036l` shows System
+Settings launching (owner `System Settings`, bounds 740×738) while `kCGWindowName` is `nil` without
+Screen Recording and owner/bounds are returned; external measured reports for 27.3+ (WinPin
+2026-12-18, AssemblyAI/blurt PR #770, Michael Tsai 2026-11-30, Apple Developer Forums thread
+860570, TidBITS 2026-12-16) confirm the modern `…PrivacySecurity.extension?Privacy_Accessibility`
+URL opens the pane titled System & App Protection Override (no separate override URL exists;
+`Privacy_AllFiles` lost sub-pane targeting). Mapping: Accessibility below 27.3 and the 27.3+
+override pane use `x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility`;
+Screen Recording uses `…PrivacySecurity.extension?Privacy_ScreenCapture`; the legacy
+`com.apple.preference.security?…` form is only a fallback when the modern URL fails to open, and
+`privacy_and_security_root` only a fallback. `PermissionRuntime::override_pane_verified` is `true`
+and `permissions.guide` returns pane `system_app_protection_override` on 27.3+; no wire-shape or
+`admin_version` change.
+
+**Implementation (Phases 1–4).** Rust pane mapping and regression tests; shell immediate probe
+`permissions.ensure{needs_ax:false, needs_screen:false, needs_fda:true}` (returns immediately,
+never the 240 s default) and live `status.get` dashboard permissions state; `PermissionGuideModel`
+(phases `accessibility` → `screen_recording` → `done`, 0.5 s refresh while the panel is visible,
+1 s Done hold, injected sleep/clock seam), `PermissionGuidePanel` (non-activating floating rounded
+panel docked to Settings), `PermissionGuideView`, `SettingsWindowTracker` (matches System Settings
+by window-owner PID whose bundle id is `com.apple.systempreferences` and reads `kCGWindowBounds`
+only — never `kCGWindowName`; 16 pt gap, edge clamp, centered fallback, 30 Hz tracker),
+`AppDragSourceView` (`NSDraggingSource` app-bundle file-URL drag, 48×48 icon, no copy-path
+control), and `PanelPresenter` wiring (`grant-permissions` and the card action explicitly start the
+guide, hide the main panel, open the first unmet pane, show the guide panel and restore the route
+on close; Screen Recording Finish & apply terminates/relaunches). First-run launch shows the
+onboarding card only and never opens System Settings.
+
+**Decision 7 runbook amendment.** `docs/runbooks/permissions-and-tcc.md` rules 3 and 4 and G-4 now
+state explicitly that once the user has explicitly started the guide, the visible guide panel may
+open the **next required** System Settings pane when the current permission flips to granted
+(Accessibility → Screen Recording), while opening Settings is still never done at launch, from the
+card-only first run, or while the guide is hidden; no TCC prompt API is ever called. §2 records the
+guide panel, explicit start, card-only first run, the immediate-probe wording
+(`needs_ax:false, needs_screen:false, needs_fda:true`) and the modern URLs (legacy only fallback);
+the stale "no verified deep link" / `privacy_and_security_root` default claims contradicting record
+28 are removed. `docs/PROJECTPLAN.md` Q15 and the source inventory are reconciled to match.
+
+**Counts.** The UI registry is **130 controls** (route 03 = **18 controls**; the permission guide
+adds the nine guide controls) and `CopyKeys` / `Localizable.xcstrings` is **318 keys**. The
+generated registry/inventory/measurements, mockups, snapshots, README and UI docs moved in Phase 4;
+PROJECTPLAN/STATUS/TODO are updated in Phase 5.
+
+**Verification.** Rust: 4,916 tests passed. Swift: 355 ShellKit tests, 35 app tests.
+`node scripts/gen-ui-registry.mjs --check` → 9 screens, 130 controls and copy keys OK.
+`bash scripts/fixtures-verify.sh` → 58 fixtures OK. Mockup captures: 9 screens × 2 themes
+(`scripts/capture-mockups.sh`, no console errors). Known pre-existing coverage baselines: the
+Swift 90% per-file line floor remains unmet for the AppKit/SwiftUI view-and-glue files
+(`Presenter`, `App`, `PanelHostController` views/glue, and the guide/panel view files); these are
+recorded as pre-existing baselines, with no new coverage exclusion added.

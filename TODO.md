@@ -1,6 +1,26 @@
 # TODO — Anton-CU
 
 ## Delivery
+- Current work (2026-12-31): **permission guide implemented on branch `topic/permission-guide`**
+  (Phases 0–4 committed; Phase 5 docs reconciliation; **not merged and not released**). Oracle-style
+  guidance-only flow: modern System Settings deep links per `docs/spikes/28-settings-deep-links-macos-27-4.md`
+  (`x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility`
+  for Accessibility below 27.3 and the System & App Protection Override pane on 27.3+;
+  `…PrivacySecurity.extension?Privacy_ScreenCapture` for Screen Recording; legacy only as fallback;
+  `privacy_and_security_root` only as fallback), `override_pane_verified: true` with pane
+  `system_app_protection_override` on 27.3+; non-activating floating guide panel with Settings
+  window tracking (`SettingsWindowTracker`: owner PID/bundle id `com.apple.systempreferences` and
+  `kCGWindowBounds` only, never `kCGWindowName`), live 0.5 s immediate probe
+  (`permissions.ensure{needs_ax:false, needs_screen:false, needs_fda:true}`), draggable app row
+  below 27.3 / `+ → Choose App` guidance on 27.3+, and Finish & apply relaunch; the first-run
+  launch shows the onboarding card only and never opens System Settings; no TCC prompt API,
+  programmatic grant, `TCC.db`, `sudo`, private API or Bypass System Protections. Runbook rules 3
+  and 4 and G-4 carry the explicit guide-transition amendment (user-started, visible guide may
+  open the next required pane Accessibility → Screen Recording; never at launch / card-only /
+  hidden). Registry: **130 controls** (route 03 = **18**), `CopyKeys` **318**. Tests: Rust 4,916
+  pass; ShellKit 355; app 35; `gen-ui-registry --check` 130 controls; `fixtures-verify` 58;
+  mockup captures 9×2. Known pre-existing Swift coverage baselines remain for Presenter/App/
+  PanelHostController view-and-glue files (no new exclusions claimed).
 - Current work (2026-12-30, v0.9.3 released): **`topic/ui-mockup-rebuild`** merged via PR #51
   (squash `21f9e75`): design-system tokens/assets/components, `NSStatusItem` + `NSPanel` host,
   floating onboarding and preview surfaces, nine rebuilt screens, the listed functional fixes,
@@ -237,9 +257,10 @@
 - [x] `RT160` — golden-host RT06 closed by disposition (`docs/spikes/15-golden-host.md` §RT160
       resolution / closeout; host macOS 27.4 build 26D5036l arm64, native 3440x1440 display,
       synthetic targets provisioned per run; `docs/spikes/00-README.md` row 15 updated).
-- [x] `RT164` — Quit control (121 controls; 01 dashboard 27; `CopyKeys` 313; control `quit`, a11y
-      `anton-cu.panel-dashboard.quit`, role button, action `host:quit`, copyKey `panel.quit`,
-      VoiceOver label `Quit Anton-CU`).
+- [x] `RT164` — Quit control (121 controls at that revision; 01 dashboard 27; `CopyKeys` 313 then;
+      superseded 2026-12-31: registry 130 controls, route 03 = 18, `CopyKeys` 318 on
+      `topic/permission-guide`; control `quit`, a11y `anton-cu.panel-dashboard.quit`, role button,
+      action `host:quit`, copyKey `panel.quit`, VoiceOver label `Quit Anton-CU`).
 - [x] `RT165` — HUD origin persisted in `UserDefaults` (`recordingHud.origin.x` /
       `recordingHud.origin.y`), restored clamped.
 - [x] `RT166` — `RE6-O4` fallback (a) closed; `preview frame shape` mislabels corrected.
@@ -327,7 +348,9 @@
       & App Protection Override with `+` → **Choose App** per-app scoping for the signed app (below
       27.3 the guide opens Accessibility); the broad machine-wide override is forbidden as a product
       path. Implementation is tracked in RE6 `RT63` (OS-aware onboarding copy and guide variant) and
-      RE7 `RT71` (service guide routing, golden-host pane verification and `Q15` fallback) — see
+      RE7 `RT71` (service guide routing, golden-host pane verification and `Q15` fallback;
+      superseded 2026-12-31: Q15 re-resolved with the modern `Privacy_Accessibility` extension deep
+      link) — see
       `docs/runbooks/permissions-and-tcc.md` §1a and `docs/ui/UI-GAP-REGISTER.md` §4.
 
 ## Remediation — `topic/re1-re2-remediation` (2026-12-16) — merged via PR #17
@@ -553,8 +576,9 @@
       PR #36 squash `86cb91e`, green run `52124309141`).
 
 ## UI contract (mockups → Mac app)
-- [x] Control spec at **120 controls** over nine screens: 01=26, 02=11, 03=9, 04=19, 05=16, 06=7,
-      07=8, 08=11, 09=13 (`mockups/src/screens/control-spec.json`).
+- [x] Control spec at **130 controls** over nine screens: 01=27, 02=11, 03=18, 04=19, 05=16, 06=7,
+      07=8, 08=11, 09=13 (`mockups/src/screens/control-spec.json`; the permission guide added nine
+      controls on screen 03, 2026-12-31, superseding the earlier 120-control snapshot).
 - [x] Generated `docs/ui-control-registry.json` and `docs/ui/UI-INVENTORY.md` from the spec.
 - [x] `docs/ui/` build contract written: the ten-document set (README, UI-INVENTORY, UI-DATA-MAP,
       UI-BEHAVIOUR, UI-DESIGN-SYSTEM, UI-COPY-DECK, UI-GEOMETRY, UI-LOCALISATION, UI-GAP-REGISTER,
@@ -567,7 +591,8 @@
 - [x] Epic-prompt gap closure: gate commands, entry conditions, writer ownership, counts and the
       Safari containment rule aligned; PR #13.
 - [x] Residual open UI items: `docs/ui/UI-GAP-REGISTER.md` §4 is dispositioned — `RC-05` closed by
-      RE12 `RT164` (Quit control, 121 controls), `RC-06` closed by `RT165` (HUD origin persisted),
+      RE12 `RT164` (Quit control, 121 controls at that revision; superseded 2026-12-31: 130 controls
+      / 318 keys on `topic/permission-guide`), `RC-06` closed by `RT165` (HUD origin persisted),
       `RE6-O4` closed by `RT166` (fallback (a)); `OPEN-1` (`RT162`) and `PR-16` (`RT161`) remain
       owner-blocked PENDING owner-run (the agent session lacks Full Disk Access; procedures in
       `docs/runbooks/safari-automation.md`), on hold until the owner has installed and verified

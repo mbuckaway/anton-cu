@@ -27,7 +27,7 @@ are planned for later; all OS-specific behaviour is isolated behind the platform
 - [`source-inventory.md`](source-inventory.md) — the evidence fact base for the original
   implementation.
 - [`../mockups/README.md`](../mockups/README.md) — the nine UI routes (six panel routes plus the
-  floating onboarding card, HUD and preview), their states and the frozen test ids.
+  floating onboarding card and guide panel, HUD and preview), their states and the frozen test ids.
 
 ---
 
@@ -305,7 +305,8 @@ The panel is a compact, translucent, self-sizing window with a route stack and a
 - **Agent connection** — detected agents, per-agent connect switches, a copyable MCP setup block and
   the Kimi Code config block. States: `Detected` / `None`, with per-agent `enabled` / `installed`;
   there is no detecting or failed state.
-- **Permissions onboarding** — a separate floating card, not a route (§4.5).
+- **Permissions onboarding** — a separate floating surface, not a route: the first-run card plus
+  the user-started guide panel (§4.5).
 - **Settings & updates** (panel heading "Settings & About") — version, user-initiated update
   check, provenance/licenses.
 - **Security & privacy** — a read-only view of the local-only guarantees (loopback-only, no
@@ -333,15 +334,53 @@ Two TCC permissions are required for the core capability, one is conditional, an
 - **probe/ensure** — check both permissions without prompting; if satisfied, complete
   immediately; otherwise start a waiter that polls (about 0.5 s) until granted or a timeout
   (about 240 s) is reached. A timeout returns the current values, not an error.
-- **guide** — open the relevant System Settings pane, show a floating onboarding card docked
-  beside the Settings window, and poll. The service produces the guide variant and the shell
-  renders it: below macOS 27.3 the pane is Privacy & Security → Accessibility; on macOS 27.3 and
-  later it is Privacy & Security → System & App Protection Override, where the card instructs
-  `+` → **Choose App** for per-app scoping of the signed Anton-CU app (RD-21). **Bypass System
-  Protections** is never instructed, requested, required or relied on (RD-22); `probe` and
-  `ensure` keep their no-prompt and timeout semantics. The card explains the benefit, offers a
-  draggable app icon for the TCC list, and advances through "I've turned it on" → "Finish & apply".
-  Granting Screen Recording may require relaunching the app; the UI says so.
+- **guide** — guidance only: open the relevant System Settings pane, show the non-activating
+  floating guide panel docked beneath the System Settings window, and poll while the panel is
+  visible. The service produces the guide variant and pane token (`permissions.guide`) and the
+  shell renders them: below macOS 27.3 the pane is Privacy & Security → Accessibility
+  (`x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility`)
+  and the panel offers a draggable app icon for the TCC list; on macOS 27.3 and later the service
+  returns `variant` `system_app_protection_override` and `pane` `system_app_protection_override`
+  (`override_pane_verified: true`; Q15 re-resolved 2026-12-31, record 28) and the panel opens the
+  same modern extension URL, which measured reports confirm opens the pane titled **System & App
+  Protection Override**, instructing `+` → **Choose App** for per-app scoping of the signed
+  Anton-CU app (RD-21). Screen Recording opens
+  `x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_ScreenCapture`.
+  The legacy `com.apple.preference.security?…` URL and the `privacy_and_security_root` pane are
+  only the fallback when the modern URL fails to open. **Bypass System Protections** is never
+  instructed, requested, required or relied on (RD-22); `probe` and `ensure` keep their no-prompt
+  and timeout semantics. No new admin op is added and `admin_version` stays 1.
+
+**Guide flow and boundary.**
+
+- **First run shows the card only.** The onboarding card auto-opens at launch (once per install,
+  while a required permission is missing) and never opens System Settings.
+- **The guide is user-started.** Dashboard **Grant permissions** (or the card's Open Settings/Allow
+  action) opens the first unmet required pane — Accessibility, then Screen Recording — and shows
+  the guide panel; the dashboard action hides the main panel while the guide is shown.
+- **Guide panel.** A non-activating floating panel (clear, rounded, shadowed; floating/modal-panel
+  level) docked 16 pt beneath the System Settings window. It tracks Settings by window owner
+  process whose bundle id is `com.apple.systempreferences` and by window bounds only — it never
+  reads the window title, so tracking needs no Accessibility or Screen Recording grant. It clamps
+  to the screen edges, centers on the main screen when Settings is absent, and re-docks when
+  Settings closes and reopens (round-trip).
+- **Live refresh.** While visible it runs an immediate `permissions.ensure` probe (waiter
+  conditions off, `needs_fda:true`) and then every 0.5 s; it does not poll while hidden. The
+  service remains the permission probe authority.
+- **Advance and transition.** It advances Accessibility → Screen Recording → Done; the Done step
+  holds 1 s (a design choice) and then closes. When Accessibility flips to granted while the
+  guide is user-started and visible, it opens the next required Screen Recording pane once
+  (amendment to runbook rules 3 and 4 and G-4); launch, card-only and hidden states still never
+  open System Settings.
+- **Apply and close.** On the Screen Recording step, **Finish & apply** terminates and relaunches
+  the app. Closing the guide restores the remembered route that raised it (and shows the panel
+  again when it was hidden).
+- **Card.** The onboarding card explains the benefit, offers the drag-the-app hint below macOS
+  27.3 (`+` → **Choose App** on 27.3+), advances through "I've turned it on" → "Finish & apply",
+  and warns that Screen Recording may require relaunching the app.
+- **Never programmatic.** The user performs every toggle. The app never grants, prompts,
+  auto-clicks or adds itself to a permission list: no TCC prompt API, no `TCC.db`, no `tccutil`
+  grant path, no `sudo`, no private API and no **Bypass System Protections**.
 
 TCC grants follow the signed bundle's code identity: on macOS 27.3 and later an app-control grant
 is attributed to the LaunchServices-launched signed bundle, not a shell child attributed to its
@@ -642,10 +681,14 @@ following are design requirements, not aspirations.
   automation write, cannot be prompted, and is refused with a typed error rather than escalated. The
   app explains each one and never bypasses TCC; the release entitlements file stays empty. The guide
   is OS-aware: Privacy & Security → Accessibility below macOS 27.3, and on macOS 27.3 and later
-  Privacy & Security → System & App Protection Override with `+` → **Choose App** per-app scoping
-  for the signed Anton-CU app (RD-21, RD-22). **Bypass System Protections** is never instructed,
-  requested, required or relied on (RD-22). Grants follow the LaunchServices-launched signed bundle
-  identity rather than a shell child (RD-20).
+  the pane titled System & App Protection Override (`pane` `system_app_protection_override`,
+  opened with the modern Privacy & Security extension URL; Q15 re-resolved 2026-12-31, record 28)
+  with `+` → **Choose App** per-app scoping for the signed Anton-CU app (RD-21, RD-22). The guide
+  is guidance only: the user performs every toggle, first-run launch shows the card only and never
+  opens System Settings, and only an explicitly user-started, visible guide may open the next
+  required pane on a permission flip (runbook rules 3/4 and G-4 amendment). **Bypass System
+  Protections** is never instructed, requested, required or relied on (RD-22). Grants follow the
+  LaunchServices-launched signed bundle identity rather than a shell child (RD-20).
 - **Capability:** input is posted to a target pid (no global events); observation and screenshots
   are bounded; stale references are rejected before input; a screenshot without permission fails
   immediately and does not prompt behind the user's back.

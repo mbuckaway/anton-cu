@@ -90,7 +90,7 @@ Rules:
 |---|---|---|---|---|---|---|
 | 01 | `#/01-panel-dashboard` | Menu-bar panel | The dashboard the menu-bar item opens (panel title `Anton-CU`): computer apps, browser connection, the `Use Safari MCP` toggle with per-agent status, four local agents, the Restart-Safari dialog, permissions, update status, and the footer Quit button. | computer apps on/off; browser connection not set up/connected; Safari MCP off/on (off removes only entries Anton-CU wrote; on lists Claude Code, Codex, Gemini and Kimi Code) and per-agent absent/equivalent/conflict; four agents enabled/installed; permissions required/granted; Safari automation not verified/checking/disabled/enabled/unknown; Restart-Safari dialog open/closed (Later / Check Again / Open Safari); update status; Quit button idle | 27 | Evidence-backed (structure) |
 | 02 | `#/02-computer-apps` | Computer apps | Desktop-access toggle, safety warning, TCC permission rows, Full Disk Access row, and the capability list. Route root `computer-apps`. | desktop access on/off; Accessibility granted/missing; Screen Recording granted/missing; Input Monitoring not required; Full Disk Access granted/missing | 11 | Evidence-backed |
-| 03 | `#/03-permissions-onboarding` | Permissions onboarding | The floating onboarding card and its System Settings guide: Accessibility, Screen Recording, Full Disk Access (guide only), OS-variant guide hint (drag-the-app below macOS 27.3; `+` → Choose App on macOS 27.3 and later; `UI-COPY-DECK.md` §5.3), Finish & apply. | card open/closed; step idle → checked → applied; guide switch off/on while polling; first-run auto-open once per install | 9 | Evidence-backed |
+| 03 | `#/03-permissions-onboarding` | Permissions onboarding | The first-run onboarding card and the non-activating floating guide panel docked below System Settings: Accessibility, Screen Recording, Full Disk Access (guide only), step indicator and live status, OS-variant app affordance (draggable app row below macOS 27.3; `+` → Choose App on macOS 27.3 and later; `UI-COPY-DECK.md` §5.3), Finish & apply (relaunch). | card open/closed; step idle → checked → applied; guide panel visible/hidden; guide phase accessibility → screen recording → done; guide app row dragging; first-run auto-open (card only) once per install | 18 | Evidence-backed |
 | 04 | `#/04-browser-bridge` | Browser bridge | Presentation-only connection states, pinning copy, and a display-only Safari setup card (four steps) pointing at Apple's Safari MCP server. The bridge is excluded (RD-10): there is no extension install, verification, loopback service, WebSocket or network call. | Not installed / Verifying / Connected / Failed (observed states); Chrome/Edge pick; Safari setup card (display-only, four steps); pinned/unpinned | 19 | Evidence-backed (structure); bridge excluded by RD-10 |
 | 05 | `#/05-agent-connections` | Agent connections | Detected local agents, copy-only Copy setup buttons, the restart hint, the copyable MCP stdio setup and the Kimi Code config block. | Detected / None; per-agent enabled/installed (no detecting/failed); copy success/error | 16 | Evidence-backed (structure) |
 | 06 | `#/06-recording-hud` | Recording HUD | The opt-in recording pill: elapsed timer, stop, and discard with confirmation. | recording (timer running); discard confirmation open/closed | 7 | Evidence-backed |
@@ -98,15 +98,16 @@ Rules:
 | 08 | `#/08-settings-updates` | Settings & updates | General settings including a conditional language picker, user-initiated GitHub Release updates, privacy status, About/provenance, and the Security entry. Panel heading: "Settings & About". | launch at login on/off; language picker visible only when more than one localization is available; update checking/available/verifying/applying/failed/up to date; security row present | 11 | **Proposal** |
 | 09 | `#/09-security-local-only` | Security & privacy | Read-only local-only posture: no telemetry, no cloud, loopback-only listeners, permissions, bridge authentication, threat-model summary. | granted/not-required permission rows; all posture rows read-only | 13 | **Proposal** |
 
-Nine screens, **121 registered controls** in total (120 at the 1.0 UI lock; RE12 `RT164` adds
-`panel-dashboard.quit`, 2026-12-28). Screens `03`, `06`, and `07` are floating
+Nine screens, **130 registered controls** in total (120 at the 1.0 UI lock; RE12 `RT164` added
+`panel-dashboard.quit` as the 121st on 2026-12-28; the permission guide added the nine `03` guide
+controls on 2026-12-31, bringing `03` from 9 to 18). Screens `03`, `06`, and `07` are floating
 surfaces, not entries in the panel's route stack. Screens `08` and `09` are additions; the original
 UI has no established settings route or security view (`mockups/README.md`).
 
 ## 4. Controls per screen
 
 The ordered per-control table is generated and must not be hand-edited:
-[`ui/UI-INVENTORY.md`](ui/UI-INVENTORY.md) is the generated inventory of all 121 controls in registry
+[`ui/UI-INVENTORY.md`](ui/UI-INVENTORY.md) is the generated inventory of all 130 controls in registry
 order, with id, testid, accessibility identifier, role, kind, owner, origin, default, states,
 visibility, enablement, action and copy key. The machine-readable form is
 [`ui-control-registry.json`](ui-control-registry.json); regenerate both with
@@ -116,14 +117,14 @@ visibility, enablement, action and copy key. The machine-readable form is
 |---|---|---|
 | 01 | `01-panel-dashboard` | 27 |
 | 02 | `02-computer-apps` | 11 |
-| 03 | `03-permissions-onboarding` | 9 |
+| 03 | `03-permissions-onboarding` | 18 |
 | 04 | `04-browser-bridge` | 19 |
 | 05 | `05-agent-connections` | 16 |
 | 06 | `06-recording-hud` | 7 |
 | 07 | `07-operation-preview` | 8 |
 | 08 | `08-settings-updates` | 11 |
 | 09 | `09-security-local-only` | 13 |
-| | **Total** | **121** |
+| | **Total** | **130** |
 
 The hand-maintained per-screen tables that used to live here were removed: they drifted from the
 registry (§4.9 was one row short and §4.1 was out of order). One generated list replaces them. The
@@ -147,7 +148,9 @@ item opens the control panel; there is no separate dropdown menu.** The panel *i
    - `open-agent-connections` pushes `05-agent-connections`.
    - `open-settings` pushes `08-settings-updates`.
    - `open-security` on `08` pushes `09-security-local-only`.
-   - `grant-permissions` opens the floating onboarding surface (`03`).
+   - `grant-permissions` hides the main panel, opens the first unmet System Settings pane and shows
+     the floating guide panel (`03`); closing the guide restores the remembered route and re-shows
+     the main panel.
    The two dashboard rows keep their switches as independent hit targets; the trailing nav button is
    the route control.
 4. Sub-routes render the shared back affordance (`chrome.panel-back`). It is shared chrome, not a
@@ -155,39 +158,79 @@ item opens the control panel; there is no separate dropdown menu.** The panel *i
 5. Dismissing the panel (clicking the status item again or losing key) is host behavior. No panel
    open/close control is frozen; the status item is outside the registry. The dashboard footer
    carries the registered Quit button `quit` (control `panel-dashboard.quit`), which sends `host:quit`
-   and terminates the app; it is additively the 121st control (RE12 `RT164`, 2026-12-28; see §6).
+   and terminates the app; it was additively the 121st control (RE12 `RT164`, 2026-12-28; see §6),
+   and the nine permission-guide controls added on `03` (2026-12-31) bring the registry to 130.
 6. Snapshot assertion: `anton-cu.panel-dashboard.panel-dashboard` exists, and the first focusable
    control is reachable. The HUD (`06`) and preview (`07`) are separate floating surfaces and are
    not part of this route stack.
 
 ### 5.2 Permissions onboarding
 
-Entry points: `grant-permissions` on the dashboard, or the first-run path. The card auto-opens
-**once per install** after the first launch when a required permission is missing (decision G-13,
-recorded in [`ui/UI-GAP-REGISTER.md`](ui/UI-GAP-REGISTER.md)). The completion flag is
-`onboarding.completed` in the shell's `UserDefaults` and is written when the card is applied or
-dismissed. Manual entry stays `grant-permissions`.
+Two surfaces share route `03`:
 
-1. Anton-CU opens the exact System Settings pane the service returns for the current OS variant. The
-   guide surface (`onboarding-guide`) shows the pane, the accessible explanation, and the
-   variant-matched guide hint: drag-the-app below macOS 27.3, and `+` → **Choose App** on macOS 27.3
-   and later (`UI-COPY-DECK.md` §5.3).
-2. The card (`onboarding-card`) docks beside the Settings window. It is floating, not a route.
-3. The card reports the two promptable TCC permissions — Accessibility and Screen Recording — and
-   says that turning Screen Recording on may require relaunching Anton-CU. A third row,
+- the **first-run card** (`onboarding-card`): the summary card with the two promptable TCC
+  permissions, the optional guide-only Full Disk Access row, the two-step buttons and its inline
+  guide picture (`onboarding-guide` in the mockup and capture); and
+- the **guide panel**, a separate non-activating floating `NSPanel` (`PermissionGuidePanel`) docked to
+  System Settings: step indicator, phase hint, OS-variant app affordance, live status and the
+  apply/relaunch action.
+
+Entry points: `grant-permissions` on the dashboard, the card's `settings-accessibility-toggle`
+action (Open Settings / Allow), or the first-run path. The first-run auto-open shows the **card
+only**, **once per install**, after the first launch when a required permission is missing (decision
+G-13, recorded in [`ui/UI-GAP-REGISTER.md`](ui/UI-GAP-REGISTER.md)); it never opens System Settings
+or the guide panel at launch. The completion flag is `onboarding.completed` in the shell's
+`UserDefaults` and is written when the card is applied or dismissed. Manual entry stays
+`grant-permissions`.
+
+1. `grant-permissions` hides the main panel when it is visible, loads the guide with
+   `permissions.guide{kind:"accessibility"}`, opens the **first unmet** System Settings pane —
+   Accessibility below macOS 27.3, System & App Protection Override on macOS 27.3 and later via the
+   modern Privacy & Security extension deep link (spike 28) — or Screen Recording when Accessibility
+   is already granted, raises the card surface and shows the floating guide panel. The card's
+   `settings-accessibility-toggle` action also starts the guide panel and opens the service-returned
+   pane.
+2. The guide panel is a non-activating floating window centered **16 pt below** the System Settings
+   window, clamped to the screen edges, with a centered fallback on the main screen when System
+   Settings is not on screen. The tracker matches the window whose owner process has
+   `NSRunningApplication.bundleIdentifier == "com.apple.systempreferences"` and reads only
+   `kCGWindowBounds`; it never reads `kCGWindowName` and requires no Accessibility or Screen
+   Recording grant.
+3. The guide panel renders the service-returned guide variant and pane: the step indicator
+   (`guide-step-accessibility`, `guide-step-screen-recording`, `guide-step-done`), the phase hint
+   (`guide-hint`) and status line (`guide-status`), the app affordance — `guide-app-drag` below
+   macOS 27.3; `guide-app-choose` with `+` → **Choose App** on macOS 27.3 and later
+   (`UI-COPY-DECK.md` §5.3) — and `permissions-apply` (Finish & apply) in the Screen Recording
+   phase. App-affordance and apply controls leave the surface in the Done phase.
+4. While the guide panel is visible the shell refreshes the permission values every 0.5 s with the
+   immediate probe `permissions.ensure{needs_ax:false, needs_screen:false, needs_fda:true}`; the
+   service remains the probe authority and decides no grant. The refresh lives in
+   `Permissions/PermissionGuideModel` and stops when the panel hides. When Accessibility flips to
+   granted while the guide is user-started and visible, the shell opens the next required pane
+   (Screen Recording) once, the step advances, and nothing else is opened. Opening the next pane
+   during a user-started, visible guide transition is the recorded amendment to the runbook's
+   no-transition-open rule.
+5. When both required permissions are granted the guide shows Done and closes itself after a 1 s
+   hold (design choice). `guide-close` closes the guide panel immediately; Done and `guide-close`
+   both restore the remembered route and re-show the main panel when the guide hid it.
+6. The Screen Recording Finish & apply action (`permissions-apply`) terminates and relaunches
+   Anton-CU (`host:relaunch`) so the Screen Recording grant takes effect on the new instance.
+7. The first-run card reports Accessibility and Screen Recording and notes that turning Screen
+   Recording on may require relaunching Anton-CU. A third row,
    `onboarding-permission-full-disk-access`, is optional and guide-only: Full Disk Access cannot be
    prompted, so the card names System Settings ▸ Privacy & Security ▸ Full Disk Access and does not
    poll it.
-4. The user changes the switch in System Settings. `settings-accessibility-toggle` mirrors that
-   state; Anton-CU polls (about every 0.5 s, with a roughly 240 s timeout) and reports the current
-   values on timeout rather than raising an error. It never writes TCC.
-5. Step 1 `permissions-turned-on` advances to the checked state (`idle → checked`).
-6. Step 2 `permissions-finish` applies the result and completes onboarding
-   (`checked → applied`). Success copy names what is now possible.
-7. `close-onboarding` dismisses the card without changing permissions and writes the completion
+8. The user changes the switch in System Settings; Anton-CU never writes TCC. The card's two steps
+   remain: `permissions-turned-on` advances `idle → checked`; `permissions-finish` applies the
+   result (`checked → applied`) and completes onboarding. Success copy names what is now possible.
+   `close-onboarding` dismisses the card without changing permissions and writes the completion
    flag. A missing permission is named in the dashboard/computer-apps rows; it is not a crash.
-8. Desktop access is separate: the `02-computer-apps` toggle stored in `desktop-access.json`.
-   Turning it off blocks new desktop requests but lets an in-progress operation finish safely.
+9. Guidance only: the user performs every grant. Anton-CU never prompts for a permission, never
+   reads or writes `TCC.db`, never uses a private API or `sudo`, and never instructs the broad
+   machine-wide override; on macOS 27.3 and later the copy directs the user to `+` → **Choose App**
+   in System & App Protection Override.
+10. Desktop access is separate: the `02-computer-apps` toggle stored in `desktop-access.json`.
+    Turning it off blocks new desktop requests but lets an in-progress operation finish safely.
 
 ### 5.3 Recording HUD start, stop, discard
 
@@ -300,8 +343,20 @@ stays `240b4ab` (PR #35); RE12 `RT164` adds the **121st control** `panel-dashboa
 (`anton-cu.panel-dashboard.quit`, role `button`, action `host:quit`, copy key `panel.quit`)
 additively after the lock, moving `CopyKeys` 312 → 313 and `01` from 26 to 27 controls. The
 registry, `UI-INVENTORY.md`, these UI documents, the mockups and the snapshot goldens move
-together; `node scripts/gen-ui-registry.mjs --check` reports 121 controls. Recorded with the
+together; `node scripts/gen-ui-registry.mjs --check` reported 121 controls at that change (130 after
+the 2026-12-31 permission-guide addendum below). Recorded with the
 matching `docs/PROJECTPLAN.md` §2.3 addendum.
+
+**Permission-guide addendum (2026-12-31).** The oracle-style permission guide adds nine additive
+controls on `03-permissions-onboarding` — `guide-close`, `guide-step-accessibility`,
+`guide-step-screen-recording`, `guide-step-done`, `guide-hint`, `guide-app-drag`,
+`guide-app-choose`, `guide-status`, `permissions-apply` — moving `03` from 9 to 18 controls,
+`CopyKeys` 313 → 318 and the registry to **9 screens, 130 controls**. The guide is guidance only
+(no prompt, no private API, no TCC write), uses the verified macOS 27.3+ `system_app_protection_override`
+pane via the modern Privacy & Security extension deep link (`docs/spikes/28-settings-deep-links-macos-27-4.md`),
+and keeps the first-run card unchanged. The registry, `UI-INVENTORY.md`, the UI documents, the
+mockups and the snapshot goldens move together; `node scripts/gen-ui-registry.mjs --check` reports
+130 controls and Gate L1 reports 318 keys.
 
 ## 7. Change process
 

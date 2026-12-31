@@ -202,6 +202,13 @@ enum Motion {
 A static scan in the shell's test target rejects numeric literals inside view files except `0` and
 `1` (hairline). Adding a token means adding it here and to the table above in the same change.
 
+The permission guide's implementation constants are likewise named, not view literals, and are
+design choices held beside their implementation: `SettingsWindowDock.gap = 16` (panel dock gap),
+`AppDragSourceView.iconSize = 48` (app drag icon), `SettingsWindowTracker` cadence 33 ms (~30 Hz),
+`PermissionGuideModel.refreshInterval` 0.5 s and `doneHold` 1 s, and
+`PermissionGuidePanelStyle` (radius 20, minimum height 200, `.modalPanel` level). They are recorded
+in [`UI-GEOMETRY.md`](UI-GEOMETRY.md) §10.
+
 ## 2. Materials and elevation
 
 The mockups' `backdrop-filter: blur(30px) saturate(1.3)` is a browser approximation. In SwiftUI the
@@ -213,7 +220,7 @@ The material itself is Mac-only; the semantic roles (glass chrome, opaque conten
 | Surface | Mockup | macOS 14–25 | macOS 26+ | Content rule |
 |---|---|---|---|---|
 | Control panel `.panel` | `--glass`, blur 30, `--shadow-panel`, `--radius-lg` | `.regularMaterial` in a rounded rect, 1 pt `glassBorder`, `Shadow.panel` | `.glassEffect(.regular, in: .rect(cornerRadius: Radius.lg))` | Chrome only; rows and cards carry the content |
-| Onboarding card | `--glass`, blur 30, `--shadow-panel`, `--radius-xl` | Same as panel, radius 20 | Same with radius 20 | Short copy; no code |
+| Onboarding card and guide panel | `--glass`, blur 30, `--shadow-panel`, `--radius-xl` | Same as panel, radius 20 | Same with radius 20 | Short copy; no code |
 | Content card `.card` | `surface` 58%, 1 pt separator | `Color.surface.opacity(0.58)` or opaque `Color.surface` | Same | **Opaque when it holds code, JSON or more than two lines** |
 | Dialog | Opaque `--surface`, 14 px radius | `Color.surface`, `Shadow.dialog` | Same | Opaque, always |
 | HUD | Fixed `rgba(18, 20, 24, 0.92)`, white text | `Color.hudScrim`, `Shadow.hud` | Same | Always dark; never glass |
@@ -250,8 +257,14 @@ struct PanelBackground: ViewModifier {
 ```
 
 `.regularMaterial` is available from macOS 12 (the floor); `.glassEffect` compiles behind
-`#available`. An `NSPanel` for the card, HUD or preview is borderless, `isOpaque = false`,
-`backgroundColor = .clear`, `hasShadow = true`, with a system material behind it and no drawn chrome.
+`#available`. An `NSPanel` for the card, guide panel, HUD or preview is borderless,
+`isOpaque = false`, `backgroundColor = .clear`, `hasShadow = true`, with a system material behind it
+and no drawn chrome. The guide panel (`PermissionGuidePanelStyle`) is a borderless
+`.nonactivatingPanel` subclass at `.modalPanel` level with `collectionBehavior = [.moveToActiveSpace,
+.fullScreenAuxiliary]`, `hidesOnDeactivate = false`, `isReleasedWhenClosed = false`,
+`canBecomeKey = true`, `canBecomeMain = false`, `becomesKeyOnlyIfNeeded = true`, a clear background
+with a `cornerRadius = 20` mask, and `.utilityWindow` animation behavior; it is glass chrome like the
+card and carries only short copy (no code).
 
 ## 3. Typography
 
@@ -312,7 +325,10 @@ joins, single colour, `aria-hidden`. The Swift shell maps each member to an SF S
 mockup path as the fallback asset. Render monochrome with the surrounding foreground style; do not
 use hierarchical or palette rendering. SF Symbols are Mac-only: `IconName`, its meaning and its
 optical size are portable, and a future shell substitutes its own set
-([`UI-PLATFORM-SEAM.md`](UI-PLATFORM-SEAM.md)).
+([`UI-PLATFORM-SEAM.md`](UI-PLATFORM-SEAM.md)). The guide panel adds no new glyph: it reuses `gear`,
+`x`, `check`, `check-circle` and `arrow-right`. Its app row shows the **real app icon** rendered at
+48 × 48 from `NSWorkspace.shared.icon(forFile:)` (not an SF Symbol), and the macOS 27.3+ `+` →
+**Choose App** badge is a `BadgeView(tone: .primary)` with copy key `onboarding.guide.choose-app`.
 
 ### 5.1 Licensing
 
@@ -408,12 +424,19 @@ panel and route motion below; those are design values, not recovered evidence. N
 | `Motion.state` | 180 ms | standard | Badge/status swap, inline validation reveal |
 | `Motion.panel` | 240 ms | standard | Panel present/dismiss and height resize |
 | `Motion.route` | 280 ms | standard | Route push/pop, back affordance |
-| `Motion.onboarding` | 320 ms | standard | One fade/offset entrance for the floating card |
+| `Motion.onboarding` | 320 ms | standard | One fade/offset entrance for the floating card and the guide panel |
 | `Motion.hud` | none | — | No entrance, exit, move or resize animation; the pill appears and disappears in place. Do not add one. |
 | `Motion.preview` | none | — | No entrance, exit or reflow animation; a preview is placed, not animated. Do not add one. |
 
 `standard` is the CSS `ease` curve: `.timingCurve(0.25, 0.1, 0.25, 1)`. Use `.linear` only for a
 determinate progress fill. Do not invent a second easing family.
+
+**Guide panel timings are not animations.** The 0.5 s live refresh while the guide panel is visible
+(`PermissionGuideModel.refreshInterval`), the 1 s Done hold before the panel closes
+(`PermissionGuideModel.doneHold`) and the ~30 Hz (33 ms) Settings-window tracking cadence are state
+and placement timing, not motion tokens: they change text or position without an animated transition
+and therefore need no Reduce Motion gate. The guide panel window uses the `.utilityWindow`
+animation behavior.
 
 **Demo-only values, not product constants.** The dashboard's 700 ms `Checking…` delay and the
 browser-bridge 1.5 s `Copied` reset exist so reviewers can see those states; the product uses the
@@ -434,12 +457,14 @@ withAnimation(reduceMotion ? nil : .timingCurve(0.25, 0.1, 0.25, 1, duration: 0.
 With Reduce Motion on, state swaps are instant (matching `transition: none`), the press scale is
 removed and the panel/route motion becomes a cut. **Functional indicators keep animating**: the
 recording timer ticks, the determinate progress bar advances, and a system `ProgressView` spins —
-they convey state, not decoration. Do not override the system's own reduced-motion handling.
+they convey state, not decoration. The guide panel's step/status swaps are state swaps (instant with
+Reduce Motion); its tracking repositions do not animate. Do not override the system's own
+reduced-motion handling.
 
 ### 6.2 Reduce Transparency and Increase Contrast
 
-When `accessibilityReduceTransparency` is true, the panel, onboarding card and dialog use opaque
-`Color.surface` with the same border and shadow; no blur remains. When `colorSchemeContrast` is
+When `accessibilityReduceTransparency` is true, the panel, onboarding card, guide panel and dialog use
+opaque `Color.surface` with the same border and shadow; no blur remains. When `colorSchemeContrast` is
 `.increased`, the high-contrast assets apply, the glass border becomes opaque and the ring thickens.
 
 ## 7. Dark mode and contrast

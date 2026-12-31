@@ -5,7 +5,7 @@
 > `30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398`); captures are pinned under
 > `fixtures/kimicu-0.7.10/`. The product being built is **Anton-CU**.
 
-Updated: 2026-12-29
+Updated: 2026-12-31
 
 ## Phase
 **RE12 — Conformance closure is IN PROGRESS** (registered 2026-12-27; `RT148`–`RT160` and
@@ -32,6 +32,24 @@ verify` → `Release success`); release `v0.9.3` is non-prerelease with exactly 
 cask PR #53 (`chore/cask-0.9.3`) squash-merged as `eb365a6`, `Casks/anton-cu.rb` at `0.9.3`;
 0.9.3 installed locally from the tap. **Next: owner installs and tests `0.9.x`; then `RT174`–`RT176`
 (`1.0.0` bump PR, `v1.0.0` tag, closeout) pending owner tag go-ahead.**
+**2026-12-31 — permission guide implemented on branch `topic/permission-guide` (Phases 0–4
+committed; Phase 5 docs reconciliation; not merged and not released).** Oracle-style guidance-only
+permission flow: modern System Settings deep links per `docs/spikes/28-settings-deep-links-macos-27-4.md`
+(`x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility`
+for Accessibility below 27.3 and the System & App Protection Override pane on 27.3+;
+`…PrivacySecurity.extension?Privacy_ScreenCapture` for Screen Recording; legacy and
+`privacy_and_security_root` only as fallbacks); `override_pane_verified: true` with pane
+`system_app_protection_override` on 27.3+; non-activating floating guide panel with
+`SettingsWindowTracker` (owner PID/bundle id `com.apple.systempreferences` and `kCGWindowBounds`
+only, never `kCGWindowName`), live 0.5 s immediate probe
+(`permissions.ensure{needs_ax:false, needs_screen:false, needs_fda:true}`), draggable app row
+below 27.3 / `+ → Choose App` on 27.3+, and Finish & apply relaunch; first-run launch shows the
+onboarding card only and never opens System Settings; no TCC prompt API, programmatic grant,
+`TCC.db`, `sudo`, private API or Bypass System Protections. Runbook rules 3 and 4 and G-4 record
+the explicit guide-transition amendment (user-started, visible guide may open the next required
+pane Accessibility → Screen Recording; never at launch / card-only / hidden). Registry: **130
+controls** (route 03 = **18**), `CopyKeys` **318**; Rust 4,916 / ShellKit 355 / app 35 tests pass;
+`gen-ui-registry --check` 130 controls; `fixtures-verify` 58; mockup captures 9×2.
 The `tcc-integration` lane is live on the
 self-hosted `anton-tcc-arm64` runner `markmacmini-2` (online since 2026-12-27) and green on `main`
 (CI run `52227710399`, push, head `edfed53`; PR #39 squash `edfed53`); `RT163` merged in `PR #41`
@@ -229,8 +247,10 @@ checks`, `Swift shell` and `UI registry` are green; `Tests and coverage` complet
   2026-12-28; branch `topic/re12-rt163-closeout`; green `main` run `52232432635` on `6ae4d01`);
   `O-13` and `OPEN-7` are RESOLVED/CLOSED. Superseded 2026-12-28: `RT160` and `RT164`–`RT171` are
   DONE in this closeout PR (`PR #42`, branch `topic/re12-rt160-rt171-closeout`) — RT06
-  closed by disposition on the golden host, `RT164` Quit control (121 controls; 01 dashboard 27;
-  `CopyKeys` 313; control `quit`, a11y `anton-cu.panel-dashboard.quit`, role button, action
+  closed by disposition on the golden host, `RT164` Quit control (121 controls at that revision;
+  01 dashboard 27; `CopyKeys` 313 then; superseded 2026-12-31: registry 130 controls, route 03 =
+  18, `CopyKeys` 318 on `topic/permission-guide`; control `quit`, a11y
+  `anton-cu.panel-dashboard.quit`, role button, action
   `host:quit`, copyKey `panel.quit`, VoiceOver label `Quit Anton-CU`), `RT165` HUD origin persisted
   in `UserDefaults` (`recordingHud.origin.x` / `recordingHud.origin.y`, restored clamped), `RT166`
   `RE6-O4` fallback (a) closed, `RT167` MIT `LICENSE` + `Cargo.toml` `license = "MIT"` + MIT SPDX
@@ -459,7 +479,9 @@ checks`, `Swift shell` and `UI registry` are green; `Tests and coverage` complet
   opens the override pane with `+` → **Choose App** per-app scoping for the signed Anton-CU app. The
   broad machine-wide override is forbidden as a product path. Implementation is tracked in RE6
   `RT63` (OS-aware onboarding copy and guide variant) and RE7 `RT71` (service guide routing,
-  golden-host pane verification and `Q15` fallback with a Privacy and Security root fallback). See
+  golden-host pane verification and `Q15` fallback with a Privacy and Security root fallback;
+  superseded 2026-12-31: Q15 re-resolved with the modern `Privacy_Accessibility` extension deep
+  link, `override_pane_verified: true`, pane `system_app_protection_override` on 27.3+). See
   `docs/runbooks/permissions-and-tcc.md` §1a, `docs/DESIGN.md` Q15 and
   `docs/ui/UI-GAP-REGISTER.md` §4.
 
@@ -491,8 +513,9 @@ checks`, `Swift shell` and `UI registry` are green; `Tests and coverage` complet
       constants into `docs/re/notes/render-app-state-behavior.md`.
 
 ## Done (UI contract)
-- [x] Control spec frozen at **120 controls** over nine screens: 01=26, 02=11, 03=9, 04=19,
-      05=16, 06=7, 07=8, 08=11, 09=13 (`mockups/src/screens/control-spec.json`).
+- [x] Control spec at **130 controls** over nine screens: 01=27, 02=11, 03=18, 04=19, 05=16, 06=7,
+      07=8, 08=11, 09=13 (`mockups/src/screens/control-spec.json`; the permission guide added nine
+      controls on screen 03, 2026-12-31, superseding the earlier 120-control snapshot).
 - [x] `docs/ui/` build contract written: the ten-document set (README, UI-INVENTORY, UI-DATA-MAP,
       UI-BEHAVIOUR, UI-DESIGN-SYSTEM, UI-COPY-DECK, UI-GEOMETRY, UI-LOCALISATION, UI-GAP-REGISTER,
       UI-PLATFORM-SEAM).

@@ -29,7 +29,7 @@ its id.
 | `G-10` | No registered control opens `02` or `04` from the dashboard; the shell was told to invent row activation. | `open-computer-apps`, `open-browser-bridge` | Two trailing icon buttons on the rows they open; no hidden gesture, no invented activation. | Registered on `01` rows 4 and 6, `nav:computer-apps` and `nav:browser-bridge`. | `01-panel-dashboard.tsx`; §5.1 step 3; §6 "Other route-entry gaps". | A, C |
 | `G-11` | `09` has no navigation control at all, so the route was reachable only from tests. | `open-security` | One row inside the `08` Privacy card. Not a tenth screen, not a tab, not a menu-bar item. | Registered on `08` row 11, `nav:security`, copy `settings.open-security`. | `08-settings-updates.tsx:155`; §5.5 item 1; §6 "Security & privacy (09)". | A, B, C |
 | `G-12` | Shared chrome (menu bar, back, theme toggle, status item, recording start, floating HUD and preview hosting) was described only in prose. | `menu-bar`, `panel-back`, `toggle-theme`, `status-item` | Declare host-owned chrome in the spec, so the shell has one written answer for each surface it must not register per screen. | `control-spec.json` → `chrome[]`: `chrome.menu-bar`, `chrome.panel-back`, `chrome.toggle-theme`, `chrome.status-item`, `chrome.recording-start`, `chrome.hud-host`, `chrome.preview-host`. | `control-spec.json` chrome section; `components/ui.tsx`; `App.tsx`; §5.3 item 1 (no start control); §5.1 items 4–5. | A, B |
-| `G-13` | Whether the onboarding card opens by itself on first launch was an explicitly open design question. | none (behaviour, no control) | Auto-open **once per install**, after first launch, when a required permission is missing. The completion flag is `onboarding.completed` in `UserDefaults` (bundle domain), written when the card is applied **or** dismissed. Manual entry stays `grant-permissions`. | Declared host-owned behaviour: flow 5.2 step 0 and the behaviour document; no control, no id, no `onboarding-open`. | §5.2 entry-points paragraph; flow 5.2; `OnboardingRouteTests` injects the flag. | E, F |
+| `G-13` | Whether the onboarding card opens by itself on first launch was an explicitly open design question. | none (behaviour, no control) | Auto-open **once per install**, after first launch, when a required permission is missing. The auto-open shows the **card only** — it never opens System Settings or the guide panel at launch (2026-12-31). The completion flag is `onboarding.completed` in `UserDefaults` (bundle domain), written when the card is applied **or** dismissed. Manual entry stays `grant-permissions`. | Declared host-owned behaviour: flow 5.2 step 0 and the behaviour document; no control, no id, no `onboarding-open`. The guide panel is shown only on explicit user action. | §5.2 entry-points paragraph; flow 5.2; `OnboardingRouteTests` injects the flag. | E, F |
 
 `chrome.panel-back` covers the shared back affordance on every pushed route; `chrome.toggle-theme` is
 gallery review chrome and must never exist in the shell; `chrome.status-item` is the `NSStatusItem`
@@ -75,6 +75,15 @@ not describe it as recovered behaviour.
 
 **2026-12-28:** RE12 `RT164` adds the additive 121st control `panel-dashboard.quit` on `01`
 (`01` now has 27 controls); the freeze delta above is kept as history at the 1.0 lock.
+
+**2026-12-31 (permission guide):** the oracle-style permission guide adds nine additive controls on
+`03-permissions-onboarding` — `guide-close`, `guide-step-accessibility`, `guide-step-screen-recording`,
+`guide-step-done`, `guide-hint`, `guide-app-drag`, `guide-app-choose`, `guide-status`,
+`permissions-apply` — so `03` goes from 9 to 18 controls and the registry from 121 to **130
+controls** (9 screens). `CopyKeys.all.count` is **318**; the deck and the generated catalog agree
+(Gate L1 empty diff). The guide changes no pre-existing id, adds no admin op (`admin_version` stays
+1), and is guidance only — no prompt, no private API, no `TCC.db`, no `sudo`. The mockup, registry,
+inventory, measurements, screenshots, snapshots and the UI documents move together.
 
 The 19 added registrations split into **12 new-side registrations and 7 cross-screen testid
 reuses**:
@@ -132,7 +141,7 @@ existing text, not new decisions.
 | §5.4 item 4 | "Its container (`preview-paused`) is not in the frozen registry; the shell may reuse the preview window's identifiers." | `preview-paused` is registered; the shell must use it and must not alias the live preview. |
 | §6 shared-chrome row | Listed `security-line` among unregistered shared chrome. | Removed from that row; it is per-screen on `01`, `02` and `04` (`G-04`). The row keeps `menu-bar` and `panel-back`. |
 | §0 "machine-checked"; §2 schema | "The contract is machine-checked", schema `version: 1`. | Machine-checked for spec → JSON → inventory only; the prose and the mockup markup are not scanned, which is how §6 drifted. Schema is `version: 2`. |
-| `RE6` task sheet | RT59 prerequisite 4 (`registry.ts` as source, `version: 1`, 101 controls); RT61 nineteen, RT62 eight, RT63 seven, RT64 15, RT65 17 plus "19 tasks / 101 controls" and "route 04 still owns 17 ids"; RT66 "eight and twelve"; RT67 seven and "`preview-paused` … is not added". | 26 / 11 / 9 / 19 / 16 / 7 / 8 / 11 / 13 at the 1.0 lock (121 after RE12 `RT164` adds `panel-dashboard.quit` on `01`, 2026-12-28); source is `control-spec.json`, schema 2. The task count is unchanged (19: RT59–RT68, RT107–RT115), and the `14 capability keys` figure in RT62 is a service capability count, not a UI count, so it stands. |
+| `RE6` task sheet | RT59 prerequisite 4 (`registry.ts` as source, `version: 1`, 101 controls); RT61 nineteen, RT62 eight, RT63 seven, RT64 15, RT65 17 plus "19 tasks / 101 controls" and "route 04 still owns 17 ids"; RT66 "eight and twelve"; RT67 seven and "`preview-paused` … is not added". | 26 / 11 / 9 / 19 / 16 / 7 / 8 / 11 / 13 at the 1.0 lock (121 after RE12 `RT164` adds `panel-dashboard.quit` on `01`, 2026-12-28; 130 after the 2026-12-31 permission guide adds nine controls on `03`, which now has 18); source is `control-spec.json`, schema 2. The task count is unchanged (19: RT59–RT68, RT107–RT115), and the `14 capability keys` figure in RT62 is a service capability count, not a UI count, so it stands. |
 | Protocol runbook §1.4 | 11 admin ops. | 17: adds `settings.get`, `settings.set`, `mcp.safari.get`, `mcp.safari.set`, `mcp.safari.check`, `mcp.safari.enable`, matching [`../ARCHITECTURE.md`](../ARCHITECTURE.md) §4.2. |
 
 ## 4. Residual open items (not gaps)
@@ -185,27 +194,60 @@ or, for `RC-05`, the added registered control.
 | `RC-02` | Safari ownership conflict diff | **Decision:** no control. The diff renders inside `panel-dashboard.safari-mcp-status`, which already carries each agent's `absent` / `equivalent` / `conflict` state. | Cross-link: [`UI-DATA-MAP.md`](UI-DATA-MAP.md) §6 and §6.2 item 2. |
 | `RC-03` | Update download/apply | **Resolved:** `settings-updates.settings-check-updates` is the single three-press multi-state action (Check for updates → Download update → Apply update): press 1 sends `update.check`, press 2 (`update.prepare`) is the download press, and press 3 (the local `anton-cu update` helper) is the apply press, so no separate download or apply control exists. | Cross-link: [`UI-BEHAVIOUR.md`](UI-BEHAVIOUR.md) §4.1; [`UI-DATA-MAP.md`](UI-DATA-MAP.md) §2.1 and §3.8. |
 | `RC-04` | Restart-Safari dialog close X | **Decision:** not a frozen control. The dialog's three buttons are the contract; the shell must not add a silent fourth control. | Cross-link: [`UI-BEHAVIOUR.md`](UI-BEHAVIOUR.md) §10 item 4. |
-| `RC-05` | Quit reachability | **Resolved (RT164, 2026-12-28):** the dashboard footer carries the additive control `panel-dashboard.quit` (`quit`) on `01`, appended after `check-updates` and the 121st control; a11y id `anton-cu.panel-dashboard.quit`, role `button`, kind `button`, mockup action `host:quit`, copy key `panel.quit`, VoiceOver label `Quit Anton-CU` (`a11yLabelKey` `panel.quit`; the identifier is not spoken). `HostActions.quit()` calls `NSApplication.shared.terminate(nil)`, injected into `DashboardModel` (default `HostActions.quit`); `DashboardModel.handle("quit")` calls it, and `DashboardView` dispatches `quit` through the model. Copy key `panel.quit` is in `CopyKeys.swift` and the en catalog (`CopyKeys.all.count` 313); the registry is 9 screens / 121 controls (`01` has 27); the snapshot golden `01-panel-dashboard.txt` is updated; `RouteRegistryTests`, `RegistryDriftTests`, `AppShellTests`, `LocalisationTests` and `DashboardRouteTests` cover it; not an interception of `⌘Q`. Earlier wording (kept as history): open decision because `⌘Q` is menu-only and the accessory app is almost never active, so a keyboard-only user cannot quit; then decided 2026-12-27 for implementation in RT164. | Cross-link: [`UI-BEHAVIOUR.md`](UI-BEHAVIOUR.md) §10 item 1; [`../UI-CONTRACT.md`](../UI-CONTRACT.md) §6; RE12 `RT164`. |
+| `RC-05` | Quit reachability | **Resolved (RT164, 2026-12-28):** the dashboard footer carries the additive control `panel-dashboard.quit` (`quit`) on `01`, appended after `check-updates` and the 121st control; a11y id `anton-cu.panel-dashboard.quit`, role `button`, kind `button`, mockup action `host:quit`, copy key `panel.quit`, VoiceOver label `Quit Anton-CU` (`a11yLabelKey` `panel.quit`; the identifier is not spoken). `HostActions.quit()` calls `NSApplication.shared.terminate(nil)`, injected into `DashboardModel` (default `HostActions.quit`); `DashboardModel.handle("quit")` calls it, and `DashboardView` dispatches `quit` through the model. Copy key `panel.quit` is in `CopyKeys.swift` and the en catalog (`CopyKeys.all.count` 313 at that change; 318 after the 2026-12-31 permission guide); the registry was 9 screens / 121 controls (`01` has 27; now 130 with `03` at 18); the snapshot golden `01-panel-dashboard.txt` is updated; `RouteRegistryTests`, `RegistryDriftTests`, `AppShellTests`, `LocalisationTests` and `DashboardRouteTests` cover it; not an interception of `⌘Q`. Earlier wording (kept as history): open decision because `⌘Q` is menu-only and the accessory app is almost never active, so a keyboard-only user cannot quit; then decided 2026-12-27 for implementation in RT164. | Cross-link: [`UI-BEHAVIOUR.md`](UI-BEHAVIOUR.md) §10 item 1; [`../UI-CONTRACT.md`](../UI-CONTRACT.md) §6; RE12 `RT164`. |
 | `RC-06` | `hud-grip` keyboard move | **Resolved (RT165, 2026-12-28):** the arrow nudge is kept (8 pt per press, 1 pt with Shift) **and** the HUD origin persists across launches. `RecordingHudWindow` takes an injected `UserDefaults` (default `.standard`) and stores the origin under `recordingHud.origin.x` / `recordingHud.origin.y`; on init it restores the saved origin clamped to the visible frame via `RecordingHudGeometry.clamped` (anchor size), else anchors bottom-centre. The origin is persisted after nudge, `dragGrip` and `fitContent`; `RecordingHudOriginPersistenceTests` adds 6 tests. Earlier wording (kept as history): open decision because the arrow nudge is this document set's choice, not recovered behaviour; if rejected, the HUD position must persist instead; then decided 2026-12-27 for implementation in RT165. | Cross-link: [`UI-BEHAVIOUR.md`](UI-BEHAVIOUR.md) §10 item 2; RE12 `RT165`. |
 | `RC-07` | Accessibility mirror | **Resolved:** `settings-accessibility-toggle` is a button (role `button`, action `host:system-settings`) that opens Settings rather than flipping a grant, so no second switch exists. | Cross-link: [`UI-BEHAVIOUR.md`](UI-BEHAVIOUR.md) §10 item 3; [`UI-DATA-MAP.md`](UI-DATA-MAP.md) §3.3. |
 | `RC-08` | App-menu copy keys (**Settings…**, **Close Window**, **Quit Anton-CU**) | **Decision:** host chrome, not per-screen controls. If a menu item needs a copy key it is recorded here, never as a control. | Cross-link: [`../UI-CONTRACT.md`](../UI-CONTRACT.md) §1. |
 
-### macOS 27.3 permission flow — resolved by RD-21 and RD-22
+### macOS 27.3 permission flow — resolved by RD-21 and RD-22, Q15 re-resolved (spike 28)
 
-The macOS 27.3 permission-flow follow-up is closed by RD-21 and RD-22. Below macOS 27.3 the guide opens
-Privacy & Security → Accessibility; on macOS 27.3 and later it opens the Privacy & Security root
-(`privacy_and_security_root`, Q15) and directs the user to System & App Protection Override via `+` →
-**Choose App**, select Anton-CU, and enable it.
-The per-app Choose App scope is the supported grant path; the broad machine-wide override is never
-instructed or relied on as a product path. The onboarding copy and guide now carry OS variants selected
-by the service and rendered by the shell (`UI-COPY-DECK.md` §5.3; `UI-BEHAVIOUR.md` §3.3), and the
-shell decides no permission. No control id or registry entry changes, so the frozen registry is
-unchanged (121 controls after RT164's additive `panel-dashboard.quit`); no new admin op is added and
-`admin_version` stays 1. Implementation is tracked in RE6
-`RT63` and RE7 `RT71`. `Q15` in `docs/DESIGN.md` was resolved in RE7 `RT71` (2026-12-20): the
-golden-host check found no verified deep link for the override pane, so the service returns `pane`
-`privacy_and_security_root` on macOS 27.3 and later and no URL is invented; the public trust probe
-does not report grant scope, so no scope-probe API is invented.
+The macOS 27.3 permission-flow follow-up was closed by RD-21 and RD-22, and Q15 was re-resolved on
+2026-12-31 by spike 28 (`../spikes/28-settings-deep-links-macos-27-4.md`). Below macOS 27.3 the guide
+opens Privacy & Security → Accessibility; on macOS 27.3 and later the service returns variant
+`system_app_protection_override` and pane `system_app_protection_override` (`override_pane_verified:
+true`) and the shell opens
+`x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility` (Screen
+Recording: `…PrivacySecurity.extension?Privacy_ScreenCapture`), the deep link that measured reports
+confirm lands on the System & App Protection Override pane on 27.3+. The legacy
+`x-apple.systempreferences:com.apple.preference.security?…` URL and the `privacy_and_security_root`
+pane are fallbacks only. The copy directs the user to System & App Protection Override via `+` →
+**Choose App**, select Anton-CU, and enable it. The per-app Choose App scope is the supported grant
+path; the broad machine-wide override is never instructed or relied on as a product path. The
+onboarding copy and guide carry OS variants selected by the service and rendered by the shell
+(`UI-COPY-DECK.md` §5.3; `UI-BEHAVIOUR.md` §3.3), and the shell decides no permission. No pre-existing
+control id changes; the permission guide adds nine additive controls on `03` (registry now 130
+controls, `CopyKeys` 318), adds no admin op, and keeps `admin_version` 1. The public trust probe does
+not report grant scope, so no scope-probe API is invented.
+
+### Permission guide implementation — reconciled (2026-12-31)
+
+The oracle-style permission guide is implemented, not an open gap. It adds the floating
+non-activating guide panel (`Permissions/PermissionGuidePanel`, `PermissionGuideView`,
+`PermissionGuideModel`), the Settings-window tracker (`SettingsWindowTracker`: owner PID whose
+`NSRunningApplication.bundleIdentifier == "com.apple.systempreferences"`, `kCGWindowBounds` only,
+never `kCGWindowName`), and the app drag source (`AppDragSourceView`: `NSDraggingSource`, bundle
+file URL, 48 × 48 icon, copy/link/generic mask; below macOS 27.3 only, with a pure `+` → Choose App
+row on macOS 27.3+ and no drag affordance). Decisions recorded here:
+
+- **G-13 first-run behaviour** is unchanged in kind: auto-open **once per install** shows the card
+  only. Neither System Settings nor the guide panel opens at launch; the guide panel appears only on
+  an explicit user action (`grant-permissions`, the card's `settings-accessibility-toggle`, or the
+  Accessibility → Screen Recording transition while the guide is user-started and visible).
+- **Guide-only boundary:** the user performs every grant; the shell never prompts, never uses a
+  private API, `TCC.db`, `tccutil`, `osascript` or `sudo`, and never adds Anton-CU to a permission
+  list itself.
+- **Live refresh amendment:** the earlier RT63 restriction on Swift timers/sleep/probe is replaced for
+  the guide panel only — the 0.5 s refresh runs in `Permissions/PermissionGuideModel` only while the
+  panel is visible and calls the immediate `permissions.ensure{needs_ax:false, needs_screen:false,
+  needs_fda:true}` probe; the service remains the probe authority and `Onboarding/` still carries no
+  `Timer` or sleep loop (`UI-DATA-MAP.md` §3.3).
+- **Relaunch semantics:** Screen Recording `permissions-apply` (Finish & apply) terminates and
+  relaunches Anton-CU so the grant takes effect on the new instance.
+- **Residuals:** the thirteen original gaps stay closed; `OPEN-1` and `PR-16` remain owner-blocked
+  pending the owner-run Safari spikes, `UI-D-13` stays a v1 non-goal, and `RE6-O4` stays closed by
+  fallback (a). No new residual control gap is opened by the guide: the nine guide controls are
+  additive frozen controls on `03`, and no close affordance, path-copy control or machine-wide
+  override instruction is added.
 
 ## 5. How each closure is gated
 
@@ -265,4 +307,6 @@ Two limits worth stating plainly, because they are how the previous contract rot
 - **Some ids are absent on purpose.** There is no `start-recording` (recording starts from a
   consented action — `chrome.recording-start`), no `onboarding-open` (the card is opened by
   `grant-permissions` or the `G-13` first-run rule), no tenth screen, and no control that mutates
-  state on `09`.
+  state on `09`. The guide panel is host-owned behaviour opened by explicit user action; its
+  controls are the nine additive `03` rows, and there is no separate copy-path control and no
+  machine-wide override instruction.

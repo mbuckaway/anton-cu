@@ -87,9 +87,18 @@ The nine screen namespaces are `panel`, `computer-apps`, `onboarding`, `browser-
    keys — the key owns the whole sentence and its arguments.
 
 **The copy deck is the source of truth.** It is frozen with this contract and lists every key with its
-English value, where it renders, and its interpolation; the catalog is generated from it, never
-hand-edited in Xcode. `node scripts/gen-ui-registry.mjs --check` names the key when a control's
-`copyKey` has no deck row, so adding a control is a two-file change: the spec, then the deck.
+English value, where it renders, and its interpolation; the catalog is generated from the deck's Key
+column, never hand-edited in Xcode. `node scripts/gen-ui-registry.mjs --check` names the key when a
+control's `copyKey` has no deck row, so adding a control is a two-file change: the spec, then the
+deck.
+
+**Current key set (2026-12-31).** The deck and the generated catalog hold **318 keys** — the
+`CopyKeys.all` count is 318 after the permission guide added five `03` keys (`onboarding.guide.done`,
+`onboarding.guide.choose-app`, `onboarding.guide.screen-recording.hint`,
+`onboarding.guide.screen-recording.on`, `onboarding.guide.screen-recording.waiting`) and their
+variants; the deck's Key column remains the single source and every new guide key uses the
+`onboarding.` namespace. English only; the catalog contains only `en`, and Gate L1 diffs the deck keys
+against the catalog keys with an empty diff.
 
 ## 3. API rules
 
@@ -264,7 +273,8 @@ French resources are needed for the test. A later approved language adds its cat
 `<locale>.lproj` and updates the release-scope assertion while keeping the picker tests.
 
 **Gate L1 — static: the catalog's keys equal the deck's keys.** `xcrun xcstringstool print` emits the
-catalog's keys, one per line. The extraction covers every deck key table (its keys contain a dot) plus
+catalog's keys, one per line (318 at 2026-12-31 on both sides). The extraction covers every deck key
+table (its keys contain a dot) plus
 the §6 `error.*` keys and excludes the §6 wire-code column. Diff the two key lists, both `LC_ALL=C sort -u`;
 an empty diff is the pass, and every output line is a key to add or delete:
 

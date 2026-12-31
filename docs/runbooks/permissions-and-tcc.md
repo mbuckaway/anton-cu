@@ -23,8 +23,8 @@ label), RD-16 (Full Disk Access and the Safari automation write), RD-21/RD-22 (m
 grant path and per-app scoping). Signing and notarization are `docs/runbooks/release-signing.md`; the
 app's signature is what TCC keys a grant to.
 
-**Applies to:** `AntonCU.app` (the `LSUIElement` shell, which renders the onboarding card and opens
-the guide pane), the per-user service (`anton-cu service`, launched from the bundle by the launch
+**Applies to:** `AntonCU.app` (the `LSUIElement` shell, which renders the onboarding card and the
+floating guide panel and opens the guide pane), the per-user service (`anton-cu service`, launched from the bundle by the launch
 agent, which probes TCC state and performs the Safari automation write), onboarding, the control
 panel, local development, and the `tcc-integration` lane definition.
 
@@ -85,11 +85,23 @@ io.github.mbuckaway.anton-cu`; verify a build with `codesign -dvvv dist/AntonCU.
    failure.
 3. **No permission is requested without a user action.** The service only probes silently; the guide
    pane is opened from onboarding, from a "Grant permissions" row, or from a feature the user just
-   invoked. Never at launch, never in a loop, never on a timer.
+   invoked. Never at launch, never from the card-only first run, never in a loop. **Guide-transition
+   amendment (2026-12-31):** once the user has explicitly started the guide and the guide panel is
+   visible, the panel may open the **next required** System Settings pane when the current
+   permission flips to granted (Accessibility → Screen Recording); opening System Settings is still
+   never done at launch, from the card-only first run, or while the guide panel is hidden. No TCC
+   prompt API is ever called and no permission is granted programmatically.
 4. **Probe without prompting; guide when denied.** `permissions.ensure` (and `status.get`) checks
    silently and polls (0.5 s, 240 s timeout) and returns the current values — a timeout is not an
-   error. `permissions.guide` returns the OS-aware pane token; the shell opens the System Settings
-   pane and shows the onboarding card.
+   error. `permissions.guide` returns the OS-aware pane token; on an explicit user action the shell
+   opens the System Settings pane and shows the floating guide panel (the first-run launch shows
+   the onboarding card only and never opens System Settings). The shell's immediate probe is
+   `permissions.ensure{needs_ax:false, needs_screen:false, needs_fda:true}`, which makes
+   `wait_satisfied` true so the service returns the current values at once; a 0.5 s refresh runs
+   only while the guide panel is visible. Once that guide is user-started and visible, the
+   Accessibility → Screen Recording transition may open the next required pane; opening Settings is
+   still never done at launch, from the card-only first run, or while the guide is hidden, and no
+   TCC prompt API is ever called.
 5. **Accessibility, Screen Recording, and Input Monitoring are TCC grants, not entitlements.** The
    release entitlements file is empty. No `com.apple.security.*` entitlement grants any of them.
 6. **Input Monitoring is advisory, not core, and is not implemented as a probe.** The service reports
@@ -147,14 +159,18 @@ guide pane the shell opens.
   an error. `needs_fda` adds `full_disk_access` after the waiter completes and is never a wait
   condition.
 - Screen Recording: after the user grants it, the running process keeps its old (denied) state until a
-  relaunch. The onboarding card says "granted — relaunch to finish" and offers the relaunch.
+  relaunch. The guide panel says "Screen Recording is on. Choose Finish & apply to relaunch
+  Anton-CU." and offers Finish & apply; the onboarding card notes that turning on Screen Recording
+  may require relaunching.
 - ScreenCaptureKit can return empty or failed frames when the permission is absent. Preflight and
   refuse; never ship a blank image as a successful screenshot.
 
 ### 1a. macOS 27.3 — app-control grants under System & App Protection Override
 
 Below macOS 27.3 the guide opens Privacy & Security → Accessibility
-(`x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility`). On macOS 27.3
+(`x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility`;
+the legacy `com.apple.preference.security?Privacy_Accessibility` form is only a fallback when the
+modern URL fails to open). On macOS 27.3
 and later that legacy pane is assistive-technology-only; it is no longer where general app-control
 (desktop automation) grants are enabled. App-control grants live under **Privacy & Security → System
 & App Protection Override**.
@@ -461,21 +477,42 @@ There is no separate `probe` admin op; every probe runs inside `status.get`, `pe
   `pane:"accessibility"`. On macOS 27.3 and later it returns
   `variant:"system_app_protection_override"` and `pane:"system_app_protection_override"`
   (`override_pane_verified: true`, Q15 re-resolved 2026-12-31); `privacy_and_security_root` remains
-  only the fallback when the modern URL fails to open. The shell renders
-  the variant and opens the pane token (`GuidePane.systemSettingsURL`: `accessibility` and
+  only the fallback when the modern URL fails to open (§1a). The shell renders the variant and
+  opens the pane token (`GuidePane.systemSettingsURL`: `accessibility` and
   `system_app_protection_override` →
   `x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility`;
   Screen Recording → `…PrivacySecurity.extension?Privacy_ScreenCapture`; legacy
-  `com.apple.preference.security` root only as fallback), shows the floating onboarding card,
-  and polls via `permissions.ensure`. The card explains the benefit, offers a draggable app icon for
-  the TCC list below macOS 27.3 (on macOS 27.3+ it points to `+` → **Choose App** for the signed
-  app; §1a), and advances through "I've turned it on" → "Finish & apply". Screen Recording adds the
-  relaunch step. The guide variant changes pane and copy only; `ensure` semantics are unchanged.
-- **Onboarding and panel actions.** `OnboardingModel.loadGuide()` calls `permissions.guide`;
-  `OnboardingModel.ensurePermissions()` calls `permissions.ensure{needs_ax:true, needs_screen:true,
-  needs_fda:true}`. The Computer apps route opens the Screen Recording and Full Disk Access panes
-  directly (`HostActions.openPane(.screenRecording)` / `.fullDiskAccess`) and asks
-  `permissions.guide` for the OS-aware Accessibility pane.
+  `com.apple.preference.security` root only as fallback) only from an explicit user action: the
+  dashboard "Grant permissions" row or the onboarding card's Open Settings/Allow action
+  (`settings-accessibility-toggle`). The first-run launch shows the onboarding card only and never
+  opens System Settings. The explicit action hides the main panel, opens the first unmet pane and
+  shows the non-activating floating guide panel, which tracks the System Settings window by owner
+  PID/bundle id (`com.apple.systempreferences`) and `kCGWindowBounds` only — never
+  `kCGWindowName` — and refreshes live every 0.5 s while visible with the immediate probe
+  `permissions.ensure{needs_ax:false, needs_screen:false, needs_fda:true}` (`wait_satisfied` is
+  true, so the reply returns at once, never the 240 s default). The guide panel explains the
+  benefit, shows the Accessibility → Screen Recording → Done steps, offers a draggable app icon
+  for the TCC list below macOS 27.3 (on macOS 27.3+ it shows an informational app row and `+` →
+  **Choose App** guidance for the signed app, with no drag affordance; §1a), advances live and
+  offers "Finish & apply" on the Screen Recording step (terminate and relaunch). Screen Recording
+  adds the relaunch step. The guide variant changes pane and copy only; `ensure` semantics are
+  unchanged. Once the user has explicitly started the guide, the visible guide panel may open the
+  next required pane when the current permission flips to granted (Accessibility → Screen
+  Recording); opening Settings is still never done at launch, from the card-only first run, or
+  while the guide is hidden, and no TCC prompt API is ever called.
+- **Onboarding and panel actions.** `OnboardingModel.loadGuide()` calls `permissions.guide`; the
+  shell's immediate probe is `OnboardingModel.ensurePermissions()` / `PermissionGuideModel`
+  calling `permissions.ensure{needs_ax:false, needs_screen:false, needs_fda:true}` (never the
+  240 s default; `wait_satisfied` is true, so the service returns the current values immediately;
+  `needs_fda` still reports Full Disk Access without any prompt). The guide panel refreshes with
+  the same immediate probe every 0.5 s only while visible. The dashboard permissions summary is
+  bound to live `status.get` permissions. The dashboard "Grant permissions" row calls
+  `PanelPresenter.beginPermissionGuide(from:)` (explicit start: hides the main panel, opens the
+  first unmet pane and shows the guide panel); the onboarding card action
+  (`settings-accessibility-toggle`) explicitly opens the guide pane and starts the guide panel;
+  closing the guide restores the remembered route and Done closes it. The Computer apps route opens
+  the Screen Recording and Full Disk Access panes directly (`HostActions.openPane(.screenRecording)`
+  / `.fullDiskAccess`) and asks `permissions.guide` for the OS-aware Accessibility pane.
 - **Onboarding order** — Accessibility first (the core capability), then Screen Recording. Input
   Monitoring is advisory only (`not_required`); Full Disk Access is never prompted and never a waiter
   condition, and the user is guided to the Full Disk Access pane just in time when Safari automation
@@ -530,16 +567,23 @@ re-runs the action; there is no retry loop and no escalation.
   self-signed identity (spike 07's throwaway cert), or reset and re-grant after each rebuild. This is
   the single most common false alarm.
 - **G-2 — Screen Recording was granted and capture still fails.** The process predates the grant. Fix:
-  relaunch the app. The onboarding card must say so; do not retry the capture in a loop.
+  relaunch the app. The guide panel and onboarding card must say so; do not retry the capture in a
+  loop.
 - **G-3 — no prompt ever appears when a permission is missing.** By design: the code calls no TCC
   prompt API. `permissions.ensure` polls silently and `permissions.guide` returns the pane the shell
-  opens in System Settings. Fix: use the guide (onboarding or the "Grant permissions" row), grant the
-  permission manually, and re-run `permissions.ensure`; never add a request API call to the service.
+  opens in System Settings. Fix: use the guide panel (explicitly started from the onboarding card or
+  the "Grant permissions" row), grant the permission manually, and re-run `permissions.ensure`;
+  never add a request API call to the service.
 - **G-4 — the guide pane opens without a user action, or the onboarding card reappears every launch.**
   `HostActions.openPane` must be called only from an explicit guide/panel action; `autoOpenIfNeeded`
   may show the onboarding card only while `onboarding.completed` is unset and a required permission
-  is missing. Fix: do not call `openPane` at launch; complete onboarding once the grants are on; never
-  call a prompt API from a timer or launch path.
+  is missing, and that first-run card-only open never opens System Settings. **Guide-transition
+  amendment (2026-12-31):** once the user has explicitly started the guide, the visible guide panel
+  may open the next required System Settings pane when the current permission flips to granted
+  (Accessibility → Screen Recording); `openPane` is still never called at launch, from the
+  card-only first run, or while the guide panel is hidden, and no TCC prompt API is ever called from
+  a timer, launch path or transition. Fix: do not call `openPane` at launch; complete onboarding
+  once the grants are on; keep the transition bound to a user-started, visible guide panel.
 - **G-5 — the Computer apps toggle is off, and the app blames TCC.** Desktop access is a separate app
   setting, not a TCC grant. Fix: read `desktop-access.json` and return `desktop_access_denied`; the
   panel points at the toggle, not at System Settings.
@@ -675,9 +719,16 @@ launchctl bootout  "gui/$(id -u)/io.github.mbuckaway.anton-cu.service"
 **Onboarding / panel changes**
 
 - [ ] Every probe is no-prompt (`AXIsProcessTrustedWithOptions` prompt false; `CGPreflightScreenCaptureAccess`);
-      `permissions.guide` returns the OS-aware pane token (legacy Accessibility pane below macOS 27.3;
-      `privacy_and_security_root` fallback on macOS 27.3+, per §1a) and the shell opens it only from a
-      user action.
+      `permissions.guide` returns the OS-aware pane token (modern
+      `x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility`
+      for Accessibility below macOS 27.3 and for `system_app_protection_override` on macOS 27.3+;
+      `privacy_and_security_root` only as the fallback when the modern URL fails to open, per §1a
+      and record 28) and the shell opens it only from a user action; the card-only first run never
+      opens Settings, and once the guide is user-started and visible the Accessibility → Screen
+      Recording transition may open the next required pane; no TCC prompt API is ever called.
+- [ ] The flow is guidance only: the user performs every grant; no programmatic grant, `TCC.db` access,
+      `sudo`, private API or Bypass System Protections; on macOS 27.3+ the guide instructs `+` →
+      **Choose App** for the signed app.
 - [ ] Screen Recording includes the relaunch step.
 - [ ] "Granted" is re-probed before it is displayed as granted.
 - [ ] Input Monitoring is reported as advisory `not_required`; no probe or guide is invented.

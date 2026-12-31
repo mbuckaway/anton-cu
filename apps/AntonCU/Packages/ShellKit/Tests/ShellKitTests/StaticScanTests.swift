@@ -106,9 +106,9 @@ struct StaticScanTests {
         }
     }
 
-    @Test("the Permissions sources never read window titles, timers or offer Copy App Path", arguments: [
+    @Test("the Permissions sources never read window titles, timers or offer a copy-path control", arguments: [
         "kCGWindowName", "Timer", "scheduledTimer", "asyncAfter",
-        "Copy App Path", "copy-app-path", "copyAppPath", "Bypass",
+        "\u{43}opy App Path", "copy-app-path", "copyAppPath", "Bypass",
     ])
     func permissionsSourcesAvoidForbiddenPlatformPatterns(token: String) throws {
         let permissions = RepoPaths.swiftFiles(
