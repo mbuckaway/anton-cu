@@ -23,8 +23,10 @@ PR #44 (squash `76b0823`). Tag `v0.9.1` on `ed7fcd0` (PR #45) ran `Release` run 
 `guard`/`build-sign` green, `publish` green on attempt 2 after enabling GitHub Actions PR creation
 (cask PR #46, closed) but `round-trip` failed on a missing `--repo` in `gh release download`
 (`v0.9.1` marked pre-release); fix PR #47 (squash `3d5a6ba`). PR #48 (squash `151e749`) bumped
-`0.9.2`. **Next: owner installs and tests `0.9.2` (cask/PKG install needs admin); then `RT174`–`RT176`
-(`1.0.0` bump PR, `v1.0.0` tag, closeout) pending owner tag go-ahead.**
+`0.9.2`. **2026-12-29:** the mockup UI rebuild merged via PR #51 (squash `21f9e75`), and the
+`0.9.3` version-bump PR is on `topic/re13-rt173-version-0-9-3`; next tag `v0.9.3`. **Next: owner
+installs and tests `0.9.x` (cask/PKG install needs admin); then `RT174`–`RT176` (`1.0.0` bump PR,
+`v1.0.0` tag, closeout) pending owner tag go-ahead.**
 The `tcc-integration` lane is live on the
 self-hosted `anton-tcc-arm64` runner `markmacmini-2` (online since 2026-12-27) and green on `main`
 (CI run `52227710399`, push, head `edfed53`; PR #39 squash `edfed53`); `RT163` merged in `PR #41`
