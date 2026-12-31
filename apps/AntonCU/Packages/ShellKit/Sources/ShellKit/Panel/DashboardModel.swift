@@ -61,6 +61,30 @@ final class DashboardModel {
         snapshot?.desktopAccess ?? .unknown
     }
 
+    let permissionSummaryKey = "panel.permissions.summary"
+
+    /// Variant index of `panel.permissions.summary` for the live `status.get` permissions.
+    /// 0 both granted, 1 Screen Recording missing, 2 Accessibility missing, 3 both missing,
+    /// 4 checking before the reply, 5 unavailable or unknown values.
+    var permissionSummaryVariant: Int {
+        guard let snapshot else {
+            return statusError == nil ? 4 : 5
+        }
+        let accessibility = snapshot.permissions.accessibility
+        let screenRecording = snapshot.permissions.screenRecording
+        guard accessibility != .unknown, screenRecording != .unknown else { return 5 }
+        if accessibility == .granted, screenRecording == .granted {
+            return 0
+        }
+        if accessibility == .granted {
+            return 1
+        }
+        if screenRecording == .granted {
+            return 2
+        }
+        return 3
+    }
+
     var agentRows: [AgentRowState] {
         snapshot?.agents ?? []
     }

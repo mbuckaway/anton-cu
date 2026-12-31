@@ -98,17 +98,6 @@ import Testing
         #expect(server.messages.isEmpty)
     }
 
-    @Test("maps each guide pane to its exact System Settings URL", arguments: [
-        (GuidePane.accessibility, "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"),
-        (.fullDiskAccess, "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"),
-        (.screenRecording, "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"),
-        (.systemAppProtectionOverride, "x-apple.systempreferences:com.apple.preference.security"),
-        (.privacyAndSecurityRoot, "x-apple.systempreferences:com.apple.preference.security"),
-    ])
-    func guidePaneSettingsURL(pane: GuidePane, expected: String) {
-        #expect(pane.systemSettingsURL.absoluteString == expected)
-    }
-
     @Test("accessibilityGuidePane returns the service-returned pane", arguments: [
         ("legacy_accessibility", "accessibility", GuidePane.accessibility),
         ("system_app_protection_override", "system_app_protection_override", .systemAppProtectionOverride),

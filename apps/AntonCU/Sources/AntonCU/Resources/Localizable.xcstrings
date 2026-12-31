@@ -1692,7 +1692,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Screen Recording is missing. Accessibility is granted."
+            "value": "Accessibility and Screen Recording are granted. / Screen Recording is missing. Accessibility is granted. / Accessibility is missing. Screen Recording is granted. / Accessibility and Screen Recording are missing. / Checking permissions… / Permissions could not be checked."
           }
         }
       }

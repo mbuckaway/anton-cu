@@ -266,13 +266,13 @@ struct DashboardView: View {
                                     .font(.antonRowTitle)
                                     .foregroundStyle(Color.antText)
                             }
-                            CopyText(key: "panel.permissions.summary")
+                            VariantCopyText(key: model.permissionSummaryKey, variant: model.permissionSummaryVariant)
                                 .font(.antonRowSub)
                                 .foregroundStyle(Color.antSecondaryText)
                         }
                         Spacer(minLength: 0)
                         SpecButton(spec: controls.spec("grant-permissions"), variant: .primary, small: true) {
-                            presenter.raiseOnboarding(from: .dashboard)
+                            Task { await presenter.beginPermissionGuide(from: .dashboard) }
                         }
                     }
                     HStack(spacing: Size.securityLineGap) {

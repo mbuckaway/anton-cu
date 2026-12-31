@@ -22,7 +22,7 @@ struct PresenterTests {
     }
 
     @Test("ui10_presenter_and_status_item")
-    func ui10_presenter_and_status_item() {
+    func ui10_presenter_and_status_item() async {
         let presenter = makePresenter()
 
         #expect(presenter.statusItemCount == 1)
@@ -44,7 +44,7 @@ struct PresenterTests {
         #expect(presenter.pop() == .dashboard)
 
         presenter.push(.computerApps)
-        presenter.raiseOnboarding(from: .computerApps)
+        await presenter.raiseOnboarding(from: .computerApps)
         #expect(presenter.isOnboardingVisible)
         #expect(presenter.rememberedDestination == .computerApps)
         #expect(presenter.dismissOnboarding() == .computerApps)
@@ -151,5 +151,93 @@ struct PresenterTests {
         #expect(!PanelWindowStyle.collectionBehavior.contains(.canJoinAllSpaces))
         #expect(!PanelWindowStyle.hidesOnDeactivate)
         #expect(!PanelWindowStyle.isReleasedWhenClosed)
+    }
+
+    @Test("opens the modern pane URL without a fallback when System Settings accepts it")
+    func openPaneUsesModernURLWhenItSucceeds() {
+        var opened: [URL] = []
+
+        let result = HostActions.openPane(.screenRecording) { url in
+            opened.append(url)
+            return true
+        }
+
+        #expect(result)
+        #expect(opened.map(\.absoluteString) == [
+            "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_ScreenCapture",
+        ])
+    }
+
+    @Test("opens the legacy Settings URL only after the modern URL fails to open")
+    func openPaneFallsBackToLegacyURL() {
+        var opened: [URL] = []
+
+        let result = HostActions.openPane(.accessibility) { url in
+            opened.append(url)
+            return opened.count > 1
+        }
+
+        #expect(result)
+        #expect(opened.map(\.absoluteString) == [
+            "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility",
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
+        ])
+    }
+
+    @Test("does not retry a pane that has no legacy fallback URL")
+    func openPaneWithoutLegacyFallbackReportsFailure() {
+        var opened: [URL] = []
+
+        let result = HostActions.openPane(.privacyAndSecurityRoot) { url in
+            opened.append(url)
+            return false
+        }
+
+        #expect(result == false)
+        #expect(opened.map(\.absoluteString) == [
+            "x-apple.systempreferences:com.apple.preference.security",
+        ])
+    }
+
+    @Test("relaunch opens a new bundle instance and then terminates the current app")
+    func relaunchOpensNewInstanceThenTerminates() async {
+        let bundle = URL(fileURLWithPath: "/Applications/AntonCU.app", isDirectory: true)
+        var opened: [URL] = []
+        var terminated = 0
+
+        await HostActions.relaunch(
+            bundleURL: bundle,
+            open: { url in
+                opened.append(url)
+                return true
+            },
+            terminate: { terminated += 1 }
+        )
+
+        #expect(opened == [bundle])
+        #expect(terminated == 1)
+    }
+
+    @Test("relaunch keeps the current app running when the new instance fails to open")
+    func relaunchSkipsTerminateWhenOpenFails() async {
+        let bundle = URL(fileURLWithPath: "/Applications/AntonCU.app", isDirectory: true)
+        var terminated = 0
+
+        await HostActions.relaunch(
+            bundleURL: bundle,
+            open: { _ in false },
+            terminate: { terminated += 1 }
+        )
+
+        #expect(terminated == 0)
+    }
+
+    @Test("terminate runs the host termination action")
+    func terminateInvokesInjectedAction() {
+        var terminated = 0
+
+        HostActions.terminate { terminated += 1 }
+
+        #expect(terminated == 1)
     }
 }

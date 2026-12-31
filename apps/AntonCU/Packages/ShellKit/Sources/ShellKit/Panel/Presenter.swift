@@ -20,23 +20,86 @@ public enum HostActions {
         NSApplication.shared.terminate(nil)
     }
 
+    @MainActor
+    public static func terminate() {
+        terminate { NSApplication.shared.terminate(nil) }
+    }
+
+    @MainActor
+    static func terminate(_ perform: @MainActor () -> Void) {
+        perform()
+    }
+
+    /// Open a fresh instance of this app, then stop the current one.
+    @MainActor
+    public static func relaunch() async {
+        await relaunch(
+            bundleURL: Bundle.main.bundleURL,
+            open: { url in
+                await withCheckedContinuation { continuation in
+                    let configuration = NSWorkspace.OpenConfiguration()
+                    configuration.createsNewApplicationInstance = true
+                    NSWorkspace.shared.openApplication(at: url, configuration: configuration) { app, _ in
+                        continuation.resume(returning: app != nil)
+                    }
+                }
+            },
+            terminate: terminate
+        )
+    }
+
+    @MainActor
+    static func relaunch(
+        bundleURL: URL,
+        open: @MainActor (URL) async -> Bool,
+        terminate: @MainActor () -> Void
+    ) async {
+        guard await open(bundleURL) else { return }
+        terminate()
+    }
+
     public static func openPane(_ pane: GuidePane) {
-        NSWorkspace.shared.open(pane.systemSettingsURL)
+        _ = openPane(pane) { NSWorkspace.shared.open($0) }
+    }
+
+    @discardableResult
+    static func openPane(_ pane: GuidePane, open: (URL) -> Bool) -> Bool {
+        if open(pane.systemSettingsURL) {
+            return true
+        }
+        guard let legacyURL = pane.legacySystemSettingsURL else { return false }
+        return open(legacyURL)
     }
 }
 
 extension GuidePane {
+    /// The modern Privacy & Security extension deep link (spike 28).
     var systemSettingsURL: URL {
+        // Every branch is a constant, percent-valid System Settings URL; force-unwrapping is safe.
+        switch self {
+        case .accessibility, .systemAppProtectionOverride:
+            URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility")!
+        case .screenRecording:
+            URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_ScreenCapture")!
+        case .fullDiskAccess:
+            URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!
+        case .privacyAndSecurityRoot:
+            URL(string: "x-apple.systempreferences:com.apple.preference.security")!
+        }
+    }
+
+    /// The legacy pane URL, opened only when the modern URL fails to open.
+    var legacySystemSettingsURL: URL? {
         // Every branch is a constant, percent-valid System Settings URL; force-unwrapping is safe.
         switch self {
         case .accessibility:
             URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
-        case .fullDiskAccess:
-            URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!
+        case .systemAppProtectionOverride:
+            URL(string: "x-apple.systempreferences:com.apple.preference.security")!
         case .screenRecording:
             URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!
-        case .systemAppProtectionOverride, .privacyAndSecurityRoot:
-            URL(string: "x-apple.systempreferences:com.apple.preference.security")!
+        case .fullDiskAccess, .privacyAndSecurityRoot:
+            nil
         }
     }
 }
@@ -129,6 +192,7 @@ public final class PanelPresenter {
         var attempts = 0
         while attempts < 8 {
             if await onboarding.autoOpenIfNeeded() {
+                await onboarding.loadGuide()
                 setOnboardingVisible(true)
                 navigation.remember(.dashboard)
                 return
@@ -184,19 +248,47 @@ public final class PanelPresenter {
         return navigation.current
     }
 
-    func raiseOnboarding(from origin: Route) {
+    func raiseOnboarding(from origin: Route) async {
         setOnboardingVisible(true)
         navigation.remember(origin)
+        await onboarding.loadGuide()
+    }
+
+    /// Show the permission guide for an explicit user action.
+    ///
+    /// Loads the guide and opens the first unmet System Settings pane. This never runs at launch.
+    /// Phase 3 extends this method to show the floating guide panel; the pane-open step stays.
+    public func beginPermissionGuide(from origin: Route) async {
+        await raiseOnboarding(from: origin)
+        openPane(firstUnmetPermissionPane())
+    }
+
+    private func firstUnmetPermissionPane() -> GuidePane {
+        let permissions = onboarding.permissions
+        if permissions.accessibility != .granted {
+            return onboarding.guidePane ?? .accessibility
+        }
+        if permissions.screenRecording != .granted {
+            return .screenRecording
+        }
+        return onboarding.guidePane ?? .accessibility
     }
 
     public func handleOnboardingAction(_ testID: String) async {
         await onboarding.handle(testID)
-        if testID == "settings-accessibility-toggle", let pane = onboarding.guidePane {
-            openPane(pane)
+        if testID == "settings-accessibility-toggle" {
+            await openOnboardingGuidePane()
         }
         if testID == "close-onboarding" || (testID == "permissions-finish" && onboarding.step == .applied) {
             _ = dismissOnboarding()
         }
+    }
+
+    private func openOnboardingGuidePane() async {
+        if onboarding.guidePane == nil {
+            await onboarding.loadGuide()
+        }
+        openPane(onboarding.guidePane ?? .accessibility)
     }
 
     func handleComputerAppsAction(_ testID: String) async {

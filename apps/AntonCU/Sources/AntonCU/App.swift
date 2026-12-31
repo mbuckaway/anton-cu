@@ -82,7 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if environment["ANTON_CU_UI_ONBOARDING"] == "1" {
             Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .seconds(1))
-                self?.panelHost?.openOnboarding()
+                await self?.panelHost?.openOnboarding()
             }
         }
         if environment["ANTON_CU_UI_HUD"] == "1" {

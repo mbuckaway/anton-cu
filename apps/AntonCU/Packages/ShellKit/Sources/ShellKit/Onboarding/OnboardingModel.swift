@@ -91,7 +91,13 @@ final class OnboardingModel {
     }
 
     var errorKeys: [String] {
-        lastError.map { [$0.copyKey] } ?? []
+        if let lastError {
+            return [lastError.copyKey]
+        }
+        if case let .unavailable(error) = guideState {
+            return [error.copyKey]
+        }
+        return []
     }
 
     func shouldAutoOpen(permissionMissing: Bool) -> Bool {
@@ -118,6 +124,7 @@ final class OnboardingModel {
                 lastError = nil
             case let .failure(error):
                 guideState = .unavailable(error)
+                lastError = error
             }
         } catch {
             guideState = .unavailable(error)
@@ -125,11 +132,16 @@ final class OnboardingModel {
         }
     }
 
+    /// Probe the current values without waiting.
+    ///
+    /// `needs_ax:false, needs_screen:false` makes the service's `wait_satisfied` true on the
+    /// first probe, so the reply returns immediately instead of waiting up to the 240 s default.
+    /// The service remains the permission authority; this only reads its probe result.
     @discardableResult
     func ensurePermissions() async -> Bool {
         do {
             let args: [String: JSONValue] = [
-                "needs_ax": .bool(true), "needs_screen": .bool(true), "needs_fda": .bool(true),
+                "needs_ax": .bool(false), "needs_screen": .bool(false), "needs_fda": .bool(true),
             ]
             let reply = try await client.admin(op: "permissions.ensure", args: args)
             guard let value = reply.value else {

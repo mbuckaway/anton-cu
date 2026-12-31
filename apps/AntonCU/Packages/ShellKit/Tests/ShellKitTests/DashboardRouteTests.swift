@@ -54,6 +54,8 @@ import Testing
         #expect(model.controls.count == 27)
         #expect(server.adminRequestCount(op: "status.get") == 1)
 
+        #expect(model.permissionSummaryKey == "panel.permissions.summary")
+        #expect(model.permissionSummaryVariant == 1)
         let securityLine = try #require(model.controls.first { $0.testID == "security-line" })
         #expect(securityLine.copyKey == "panel.security-line")
         let securityCopy = try #require(try CatalogFixture.value(for: "panel.security-line"))

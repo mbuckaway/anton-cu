@@ -344,7 +344,7 @@ Panel titles and the `.title` control keys are in §3; this section covers every
 | `panel.note.send-setup` | Send the MCP setup instructions to another agent. | Note under the agent card |
 | `panel.section.permissions` | Permissions | Section title |
 | `panel.permissions.title` | Permissions required | Card heading |
-| `panel.permissions.summary` | Screen Recording is missing. Accessibility is granted. | Card subtitle; names the actual missing permission |
+| `panel.permissions.summary` | Accessibility and Screen Recording are granted. / Screen Recording is missing. Accessibility is granted. / Accessibility is missing. Screen Recording is granted. / Accessibility and Screen Recording are missing. / Checking permissions… / Permissions could not be checked. | Card subtitle; variants in order: both granted / Screen Recording missing / Accessibility missing / both missing / loading / unavailable |
 | `panel.permissions.note` | Screen capture stays on this Mac. | Note under the card |
 | `panel.restart-safari-dialog.body` | The setting is saved, but Safari only reads it when it starts. In Safari, choose Safari ▸ Quit Safari (⌘Q), then open Safari again. | Dialog body |
 | `common.footer.version` | v%@ | Version footer, left, on 01, 02, 04 and 05. `%@` is the version string, e.g. `v0.1.0-dev` |

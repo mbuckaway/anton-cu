@@ -59,8 +59,8 @@ public final class PanelHostController: NSObject, NSWindowDelegate {
         presenter.show(route)
     }
 
-    public func openOnboarding() {
-        presenter.raiseOnboarding(from: presenter.currentRoute)
+    public func openOnboarding() async {
+        await presenter.raiseOnboarding(from: presenter.currentRoute)
     }
 
     private func openSettings() {
@@ -165,6 +165,9 @@ public final class OnboardingWindowController {
 
     private func setVisible(_ visible: Bool) {
         if visible {
+            Task { [weak presenter] in
+                await presenter?.onboarding.panelDidOpen()
+            }
             hosting.layoutSubtreeIfNeeded()
             let fitting = hosting.fittingSize
             let size = CGSize(

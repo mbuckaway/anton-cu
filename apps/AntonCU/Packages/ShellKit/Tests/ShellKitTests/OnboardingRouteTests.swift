@@ -171,7 +171,7 @@ import Testing
     }
 
     @Test("returns to the route that raised the onboarding card")
-    func returnsToOriginRoute() throws {
+    func returnsToOriginRoute() async throws {
         let environment = try TestEnvironment()
         defer { environment.cleanup() }
         let configuration = UDSClientConfiguration(
@@ -182,7 +182,7 @@ import Testing
         let presenter = PanelPresenter(client: UDSClient(configuration: configuration), defaults: makeDefaults())
         presenter.show(.dashboard)
         presenter.push(.computerApps)
-        presenter.raiseOnboarding(from: .computerApps)
+        await presenter.raiseOnboarding(from: .computerApps)
 
         let returned = presenter.dismissOnboarding()
 
@@ -208,6 +208,7 @@ import Testing
         await model.panelDidOpen()
 
         #expect(model.guideState == .unavailable(.unexpected(code: "invalid_guide")))
+        #expect(model.errorKeys == ["error.unexpected"])
         #expect(model.guidePane == nil)
         #expect(model.variantIndex == 0)
     }
