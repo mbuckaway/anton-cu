@@ -118,7 +118,7 @@ struct RouteRegistryTests {
         let catalogKeys = try CatalogFixture.allKeys()
 
         #expect(Set(CopyKeys.all) == Set(catalogKeys))
-        #expect(CopyKeys.all.count == 313)
+        #expect(CopyKeys.all.count == 318)
     }
 
     @Test("registers the Quit entry point as the 121st control with a spoken label")

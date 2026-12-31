@@ -30,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItemController: StatusItemController?
     private var panelHost: PanelHostController?
     private var onboardingController: OnboardingWindowController?
+    private var permissionGuideController: PermissionGuidePanelController?
     private var previewController: PreviewWindowController?
     private var hudWindow: RecordingHudWindow?
 
@@ -56,6 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             status?.setIcon(icon)
         }
         onboardingController = OnboardingWindowController(presenter: presenter)
+        permissionGuideController = PermissionGuidePanelController(presenter: presenter)
         previewController = PreviewWindowController(presenter: presenter)
         let window = RecordingHudWindow(model: presenter.hud)
         hudWindow = window
@@ -83,6 +85,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .seconds(1))
                 await self?.panelHost?.openOnboarding()
+            }
+        }
+        if environment["ANTON_CU_UI_GUIDE"] == "1" {
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(1))
+                await self?.panelHost?.openPermissionGuide()
             }
         }
         if environment["ANTON_CU_UI_HUD"] == "1" {

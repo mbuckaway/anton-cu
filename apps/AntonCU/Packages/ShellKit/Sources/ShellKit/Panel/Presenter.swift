@@ -122,15 +122,24 @@ public final class PanelPresenter {
     let security: SecurityModel
     let preview: PreviewModel
     public let hud: RecordingHudModel
+    let guide: PermissionGuideModel
+    private(set) var isGuideVisible = false
+    @ObservationIgnored var guideHiddenMainPanel = false
     @ObservationIgnored var onRouteChanged: ((Route) -> Void)?
     @ObservationIgnored var onPanelVisibilityChanged: ((Bool) -> Void)?
     @ObservationIgnored var onOnboardingVisibilityChanged: ((Bool) -> Void)?
+    @ObservationIgnored var onGuideVisibilityChanged: ((Bool) -> Void)?
     @ObservationIgnored public var onMenuBarIconChanged: ((MenuBarIcon) -> Void)?
 
     public init(
         client: UDSClient,
         defaults: UserDefaults = .standard,
-        openPane: @escaping (GuidePane) -> Void = HostActions.openPane
+        openPane: @escaping (GuidePane) -> Void = HostActions.openPane,
+        relaunch: @escaping @MainActor () async -> Void = { await HostActions.relaunch() },
+        guideSleep: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+        guideRunTask: @escaping @MainActor (@escaping @MainActor () async -> Void) -> Task<Void, Never>? = { body in
+            Task { await body() }
+        }
     ) {
         self.client = client
         self.defaults = defaults
@@ -144,8 +153,16 @@ public final class PanelPresenter {
         security = SecurityModel(client: client)
         preview = PreviewModel(client: client)
         hud = RecordingHudModel(client: client)
+        guide = PermissionGuideModel(client: client, sleep: guideSleep, runTask: guideRunTask)
         settings.onMenuBarIconChanged = { [weak self] icon in
             self?.onMenuBarIconChanged?(icon)
+        }
+        guide.onOpenPane = { [weak self] pane in
+            self?.openPane(pane)
+        }
+        guide.onApply = relaunch
+        guide.onDone = { [weak self] in
+            self?.closePermissionGuide()
         }
     }
 
@@ -223,16 +240,20 @@ public final class PanelPresenter {
     }
 
     private func hideState() {
-        isPanelVisible = false
+        collapseMainPanel()
         setOnboardingVisible(false)
         navigation.reset()
+        onPanelVisibilityChanged?(false)
+    }
+
+    private func collapseMainPanel() {
+        isPanelVisible = false
         dashboard.panelDidHide()
         computerApps.panelDidHide()
         agentConnections.panelDidHide()
         settings.panelDidHide()
         security.panelDidHide()
         preview.panelDidHide()
-        onPanelVisibilityChanged?(false)
     }
 
     func push(_ route: Route) {
@@ -254,33 +275,18 @@ public final class PanelPresenter {
         await onboarding.loadGuide()
     }
 
-    /// Show the permission guide for an explicit user action.
-    ///
-    /// Loads the guide and opens the first unmet System Settings pane. This never runs at launch.
-    /// Phase 3 extends this method to show the floating guide panel; the pane-open step stays.
-    public func beginPermissionGuide(from origin: Route) async {
-        await raiseOnboarding(from: origin)
-        openPane(firstUnmetPermissionPane())
-    }
-
-    private func firstUnmetPermissionPane() -> GuidePane {
-        let permissions = onboarding.permissions
-        if permissions.accessibility != .granted {
-            return onboarding.guidePane ?? .accessibility
-        }
-        if permissions.screenRecording != .granted {
-            return .screenRecording
-        }
-        return onboarding.guidePane ?? .accessibility
-    }
-
     public func handleOnboardingAction(_ testID: String) async {
         await onboarding.handle(testID)
         if testID == "settings-accessibility-toggle" {
             await openOnboardingGuidePane()
+            startGuideSession()
         }
         if testID == "close-onboarding" || (testID == "permissions-finish" && onboarding.step == .applied) {
-            _ = dismissOnboarding()
+            if isGuideVisible || guide.isUserStarted {
+                closePermissionGuide()
+            } else {
+                _ = dismissOnboarding()
+            }
         }
     }
 
@@ -315,5 +321,78 @@ public final class PanelPresenter {
         guard isOnboardingVisible != visible else { return }
         isOnboardingVisible = visible
         onOnboardingVisibilityChanged?(visible)
+    }
+}
+
+extension PanelPresenter {
+    /// Show the permission guide for an explicit user action.
+    ///
+    /// Loads the guide, hides the main panel, opens the first unmet System Settings pane, and
+    /// shows the floating guide panel. This never runs at launch.
+    public func beginPermissionGuide(from origin: Route) async {
+        let panelWasVisible = isPanelVisible
+        if panelWasVisible {
+            collapseMainPanel()
+            onPanelVisibilityChanged?(false)
+        }
+        guideHiddenMainPanel = panelWasVisible
+        await raiseOnboarding(from: origin)
+        openPane(firstUnmetPermissionPane())
+        startGuideSession()
+    }
+
+    /// Close the guide panel, restore the remembered route and show the panel when it was hidden.
+    public func closePermissionGuide() {
+        setGuideVisible(false)
+        guide.endSession()
+        _ = dismissOnboarding()
+        if guideHiddenMainPanel {
+            guideHiddenMainPanel = false
+            isPanelVisible = true
+            onPanelVisibilityChanged?(true)
+        }
+        onRouteChanged?(navigation.current)
+    }
+
+    public func handleGuideAction(_ testID: String) async {
+        switch testID {
+        case "guide-close":
+            closePermissionGuide()
+        case "permissions-apply":
+            await guide.apply()
+        default:
+            break
+        }
+    }
+
+    private func startGuideSession() {
+        guide.begin(
+            variant: onboarding.guideVariant ?? .legacyAccessibility,
+            pane: onboarding.guidePane,
+            permissions: onboarding.permissions
+        )
+        setGuideVisible(true)
+    }
+
+    private func setGuideVisible(_ visible: Bool) {
+        guard isGuideVisible != visible else { return }
+        isGuideVisible = visible
+        if visible {
+            guide.panelDidShow()
+        } else {
+            guide.panelDidHide()
+        }
+        onGuideVisibilityChanged?(visible)
+    }
+
+    private func firstUnmetPermissionPane() -> GuidePane {
+        let permissions = onboarding.permissions
+        if permissions.accessibility != .granted {
+            return onboarding.guidePane ?? .accessibility
+        }
+        if permissions.screenRecording != .granted {
+            return .screenRecording
+        }
+        return onboarding.guidePane ?? .accessibility
     }
 }

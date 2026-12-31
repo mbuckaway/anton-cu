@@ -85,6 +85,49 @@ struct StaticScanTests {
         #expect(ScanRule.promptViolations(in: axPrompt) == ["AXIsProcess" + "TrustedWithOptions"])
     }
 
+    @Test("the Permissions sources are covered by the prompt and private-API scan")
+    func permissionsSourcesAreScanned() throws {
+        let permissions = RepoPaths.swiftFiles(
+            under: "apps/AntonCU/Packages/ShellKit/Sources/ShellKit/Permissions"
+        )
+        let names = Set(permissions.map(\.lastPathComponent))
+        #expect(names.contains("PermissionGuideModel.swift"))
+        #expect(names.contains("PermissionGuidePanel.swift"))
+        #expect(names.contains("PermissionGuideView.swift"))
+        #expect(names.contains("SettingsWindowTracker.swift"))
+        #expect(names.contains("AppDragSourceView.swift"))
+        let sources = try ScanRule.productionSources()
+        let production = Set(sources.map(\.0))
+        #expect(names.isSubset(of: production))
+        for file in permissions {
+            let text = try String(contentsOf: file, encoding: .utf8)
+            #expect(ScanRule.promptViolations(in: text).isEmpty, "\(file.lastPathComponent)")
+            #expect(ScanRule.violations(in: text).isEmpty, "\(file.lastPathComponent)")
+        }
+    }
+
+    @Test("the Permissions sources never read window titles, timers or offer Copy App Path", arguments: [
+        "kCGWindowName", "Timer", "scheduledTimer", "asyncAfter",
+        "Copy App Path", "copy-app-path", "copyAppPath", "Bypass",
+    ])
+    func permissionsSourcesAvoidForbiddenPlatformPatterns(token: String) throws {
+        let permissions = RepoPaths.swiftFiles(
+            under: "apps/AntonCU/Packages/ShellKit/Sources/ShellKit/Permissions"
+        )
+        #expect(!permissions.isEmpty)
+        for file in permissions {
+            let text = try String(contentsOf: file, encoding: .utf8)
+            #expect(!text.contains(token), "\(file.lastPathComponent) contains \(token)")
+        }
+    }
+
+    @Test("every prompt and private token is caught by the scan", arguments: ScanRule.promptAndPrivateTokens)
+    func plantedPromptTokensFail(token: String) {
+        let planted = "let value = " + token
+
+        #expect(ScanRule.promptViolations(in: planted) == [token])
+    }
+
     @Test("chrome ids are host-owned and the theme toggle is never a screen control")
     func chromeHostOwned() throws {
         let registry = try RegistryFixture.load()

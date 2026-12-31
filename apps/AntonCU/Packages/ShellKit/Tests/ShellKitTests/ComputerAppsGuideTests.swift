@@ -52,6 +52,8 @@ import Testing
         await presenter.handleComputerAppsAction("open-accessibility-settings")
 
         #expect(opened == [expected])
+        #expect(!presenter.isGuideVisible)
+        #expect(!presenter.isOnboardingVisible)
         let request = try #require(server.adminRequest(op: "permissions.guide"))
         let args = try #require(request["args"] as? [String: Any])
         #expect(args["kind"] as? String == "accessibility")
@@ -75,6 +77,7 @@ import Testing
         await presenter.handleComputerAppsAction(testID)
 
         #expect(opened == [expected])
+        #expect(!presenter.isGuideVisible)
         #expect(server.adminRequestCount(op: "permissions.guide") == 0)
         #expect(server.messages.isEmpty)
     }

@@ -1287,6 +1287,26 @@
         }
       }
     },
+    "onboarding.guide.choose-app": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+ → Choose App"
+          }
+        }
+      }
+    },
+    "onboarding.guide.done": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
+          }
+        }
+      }
+    },
     "onboarding.guide.drag": {
       "localizations": {
         "en": {
@@ -1303,6 +1323,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "In the Accessibility list, turn on the switch for Anton-CU. If it isn't listed, drag Anton-CU into the list, then turn it on. / In System Settings ▸ Privacy & Security ▸ System & App Protection Override, choose + and Choose App, select Anton-CU, and enable it."
+          }
+        }
+      }
+    },
+    "onboarding.guide.screen-recording.hint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In the Screen Recording list, turn on the switch for Anton-CU. If it isn't listed, drag Anton-CU into the list, then turn it on. Then choose Finish & apply to relaunch Anton-CU. / In Settings ▸ Privacy & Security ▸ Screen Recording, choose + and Choose App, select Anton-CU, and turn it on. Then choose Finish & apply to relaunch Anton-CU."
+          }
+        }
+      }
+    },
+    "onboarding.guide.screen-recording.on": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screen Recording is on. Choose Finish & apply to relaunch Anton-CU."
+          }
+        }
+      }
+    },
+    "onboarding.guide.screen-recording.waiting": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for the Screen Recording switch to be turned on. / Waiting for Anton-CU to be enabled in Screen Recording."
           }
         }
       }

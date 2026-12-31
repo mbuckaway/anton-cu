@@ -249,4 +249,33 @@ import Testing
             #expect(!value.localizedCaseInsensitiveContains(forbidden))
         }
     }
+
+    @Test("the card's settings toggle starts the guide panel and closing restores the route")
+    func settingsToggleStartsGuidePanel() async throws {
+        let environment = try TestEnvironment()
+        defer { environment.cleanup() }
+        let server = try makeServer(environment, admin: [
+            "permissions.guide": [.ok(guideJSON(
+                variant: "legacy_accessibility", pane: "accessibility", accessibility: false, screen: false
+            ))],
+        ])
+        defer { server.stop() }
+        var opened: [GuidePane] = []
+        let presenter = PanelPresenter(
+            client: environment.client(), defaults: makeDefaults(), openPane: { opened.append($0) },
+            relaunch: {}, guideSleep: { _ in }, guideRunTask: { _ in nil }
+        )
+        await presenter.raiseOnboarding(from: .dashboard)
+
+        await presenter.handleOnboardingAction("settings-accessibility-toggle")
+        #expect(opened == [.accessibility])
+        #expect(presenter.isGuideVisible)
+        #expect(presenter.guide.phase == .accessibility)
+
+        await presenter.handleGuideAction("guide-close")
+        #expect(!presenter.isGuideVisible)
+        #expect(!presenter.isOnboardingVisible)
+        #expect(presenter.currentRoute == .dashboard)
+        #expect(presenter.rememberedDestination == nil)
+    }
 }

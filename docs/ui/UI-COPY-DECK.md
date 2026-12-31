@@ -394,6 +394,11 @@ for it, and the separator between version and state is the middle dot from §2.
 | `onboarding.guide.status.on` | Accessibility is on. / Anton-CU is enabled in System & App Protection Override. | Guide status line, below macOS 27.3 / macOS 27.3 and later |
 | `onboarding.guide.status.waiting` | Waiting for the Accessibility switch to be turned on. / Waiting for Anton-CU to be enabled in System & App Protection Override. | Guide status line while polling, below macOS 27.3 / macOS 27.3 and later |
 | `onboarding.caption.card` | Card — the onboarding prompt explains the benefit and advances through two steps. | (annotation) gallery caption, not shipped |
+| `onboarding.guide.choose-app` | + → Choose App | Guide row badge on macOS 27.3 and later naming the Settings add-app control |
+| `onboarding.guide.done` | Done | Guide step indicator label and Done phase |
+| `onboarding.guide.screen-recording.hint` | In the Screen Recording list, turn on the switch for Anton-CU. If it isn't listed, drag Anton-CU into the list, then turn it on. Then choose Finish & apply to relaunch Anton-CU. / In Settings ▸ Privacy & Security ▸ Screen Recording, choose + and Choose App, select Anton-CU, and turn it on. Then choose Finish & apply to relaunch Anton-CU. | Guide body row in the Screen Recording phase, below macOS 27.3 / macOS 27.3 and later |
+| `onboarding.guide.screen-recording.on` | Screen Recording is on. Choose Finish & apply to relaunch Anton-CU. | Guide status line in the Screen Recording phase |
+| `onboarding.guide.screen-recording.waiting` | Waiting for the Screen Recording switch to be turned on. / Waiting for Anton-CU to be enabled in Screen Recording. | Guide status line while polling in the Screen Recording phase, below macOS 27.3 / macOS 27.3 and later |
 | `onboarding.caption.guide` | Guiding — Anton-CU opens the service-returned System Settings pane (on macOS 27.3+ the Privacy & Security root; the copy names System & App Protection Override) and polls until the switch is on. | (annotation) gallery caption, not shipped |
 
 **macOS 27.3+ guide variants.** The ` / ` order in the onboarding rows above is **below macOS 27.3 /

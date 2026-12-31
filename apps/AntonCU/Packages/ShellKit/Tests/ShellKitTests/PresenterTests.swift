@@ -240,4 +240,62 @@ struct PresenterTests {
 
         #expect(terminated == 1)
     }
+
+    private func guideJSON(
+        variant: String, pane: String, accessibility: Bool, screen: Bool
+    ) -> String {
+        """
+        {"ok":true,"variant":"\(variant)","pane":"\(pane)",
+         "permissions":{"accessibility":\(accessibility),"screen_recording":\(screen),
+           "input_monitoring":"not_required","full_disk_access":"optional"}}
+        """
+    }
+
+    private func ensureJSON(accessibility: Bool, screen: Bool) -> String {
+        """
+        {"ok":true,"accessibility":\(accessibility),"screen_recording":\(screen),
+         "input_monitoring":"not_required","full_disk_access":"optional"}
+        """
+    }
+
+    private func makeServer(
+        _ environment: TestEnvironment, admin: [String: [FakeAdminReply]]
+    ) throws -> FakeRuntimeServer {
+        var configuration = FakeRuntimeConfiguration()
+        configuration.adminReplies = admin
+        let server = try FakeRuntimeServer(environment: environment, configuration: configuration)
+        server.start()
+        return server
+    }
+
+    @Test("grant-permissions hides the main panel, opens the first unmet pane and shows the guide panel")
+    func grantPermissionsShowsGuidePanel() async throws {
+        let environment = try TestEnvironment()
+        defer { environment.cleanup() }
+        let server = try makeServer(environment, admin: [
+            "permissions.guide": [.ok(guideJSON(
+                variant: "legacy_accessibility", pane: "accessibility", accessibility: false, screen: false
+            ))],
+            "permissions.ensure": [.ok(ensureJSON(accessibility: false, screen: false))],
+        ])
+        defer { server.stop() }
+        var opened: [GuidePane] = []
+        let presenter = PanelPresenter(
+            client: environment.client(), defaults: makeDefaults(), openPane: { opened.append($0) },
+            relaunch: {}, guideSleep: { _ in }, guideRunTask: { _ in nil }
+        )
+        presenter.show(.dashboard)
+        presenter.push(.computerApps)
+
+        await presenter.beginPermissionGuide(from: .computerApps)
+
+        #expect(!presenter.isPanelVisible)
+        #expect(presenter.isOnboardingVisible)
+        #expect(presenter.isGuideVisible)
+        #expect(presenter.guide.isVisible)
+        #expect(presenter.guide.isUserStarted)
+        #expect(presenter.guide.phase == .accessibility)
+        #expect(presenter.rememberedDestination == .computerApps)
+        #expect(opened == [.accessibility])
+    }
 }

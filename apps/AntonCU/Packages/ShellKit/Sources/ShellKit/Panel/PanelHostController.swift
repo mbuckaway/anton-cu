@@ -8,7 +8,7 @@ import SwiftUI
 public final class PanelHostController: NSObject, NSWindowDelegate {
     private let presenter: PanelPresenter
     private let statusItem: NSStatusItem
-    private let window: PanelWindow
+    let window: PanelWindow
     private let hosting: NSHostingView<PanelContentView>
     private var screenObserver: NSObjectProtocol?
 
@@ -61,6 +61,10 @@ public final class PanelHostController: NSObject, NSWindowDelegate {
 
     public func openOnboarding() async {
         await presenter.raiseOnboarding(from: presenter.currentRoute)
+    }
+
+    public func openPermissionGuide() async {
+        await presenter.beginPermissionGuide(from: presenter.currentRoute)
     }
 
     private func openSettings() {
@@ -141,7 +145,7 @@ final class FloatingPanel: NSPanel {
 @MainActor
 public final class OnboardingWindowController {
     private let presenter: PanelPresenter
-    private let panel: FloatingPanel
+    let panel: FloatingPanel
     private let hosting: NSHostingView<OnboardingCard>
 
     public init(presenter: PanelPresenter) {
@@ -194,7 +198,7 @@ public final class OnboardingWindowController {
 @MainActor
 public final class PreviewWindowController {
     private let presenter: PanelPresenter
-    private let panel: FloatingPanel
+    let panel: FloatingPanel
     private let hosting: NSHostingView<PreviewWindow>
 
     public init(presenter: PanelPresenter) {

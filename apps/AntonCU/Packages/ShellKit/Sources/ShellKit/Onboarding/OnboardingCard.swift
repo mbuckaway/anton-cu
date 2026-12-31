@@ -1,6 +1,7 @@
 //
 // Copyright (c) 2026. All rights reserved.
 //
+import AppKit
 import SwiftUI
 
 struct OnboardingCard: View {
@@ -191,9 +192,18 @@ struct OnboardingCard: View {
                 }
                 .padding(Inset.settingsPaneRow)
             }
-            HStack(alignment: .top, spacing: Space.sm) {
-                IconView(name: .grip, size: Size.securityIcon)
-                    .foregroundStyle(Color.antSecondaryText)
+            HStack(alignment: .top, spacing: Size.settingsPaneRowGap) {
+                if variant == 0 {
+                    AppIconDragView(size: Size.statusIcon)
+                        .frame(width: Size.statusIcon, height: Size.statusIcon)
+                } else {
+                    Image(nsImage: AppDragSourceView.iconImage(size: Size.statusIcon))
+                        .resizable()
+                        .frame(width: Size.statusIcon, height: Size.statusIcon)
+                    BadgeView(tone: .primary) {
+                        CopyText(key: "onboarding.guide.choose-app")
+                    }
+                }
                 VariantCopyText(key: "onboarding.guide.drag", variant: variant)
                     .font(.antonTiny)
                     .foregroundStyle(Color.antSecondaryText)

@@ -62,6 +62,8 @@ public enum CopyKeys {
     onboarding.screen-recording.subtitle onboarding.full-disk-access.subtitle onboarding.note.permissions
     onboarding.step-1 onboarding.step-2 onboarding.result.checked onboarding.result.applied onboarding.guide.hint
     onboarding.guide.drag onboarding.guide.status.on onboarding.guide.status.waiting onboarding.caption.card
+    onboarding.guide.choose-app onboarding.guide.done onboarding.guide.screen-recording.hint
+    onboarding.guide.screen-recording.on onboarding.guide.screen-recording.waiting
     onboarding.caption.guide browser-bridge.subtitle browser-bridge.segment.a11y
     browser-bridge.state.not-installed.body browser-bridge.install.note browser-bridge.safari-support.subtitle
     browser-bridge.safari-support.badge browser-bridge.safari-support.note browser-bridge.safari-support.isolation
