@@ -838,6 +838,163 @@
           "enabledWhen": "step-checked",
           "action": "permissions.finish",
           "copyKey": "onboarding.finish"
+        },
+        {
+          "id": "permissions-onboarding.guide-close",
+          "testid": "guide-close",
+          "a11y": "anton-cu.permissions-onboarding.guide-close",
+          "role": "button",
+          "kind": "icon-button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "dismiss",
+          "copyKey": "onboarding.close"
+        },
+        {
+          "id": "permissions-onboarding.guide-step-accessibility",
+          "testid": "guide-step-accessibility",
+          "a11y": "anton-cu.permissions-onboarding.guide-step-accessibility",
+          "role": "status",
+          "kind": "step",
+          "owner": "screen",
+          "origin": "structure",
+          "default": "current",
+          "states": [
+            "pending",
+            "current",
+            "complete"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "onboarding.accessibility"
+        },
+        {
+          "id": "permissions-onboarding.guide-step-screen-recording",
+          "testid": "guide-step-screen-recording",
+          "a11y": "anton-cu.permissions-onboarding.guide-step-screen-recording",
+          "role": "status",
+          "kind": "step",
+          "owner": "screen",
+          "origin": "structure",
+          "default": "pending",
+          "states": [
+            "pending",
+            "current",
+            "complete"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "onboarding.screen-recording"
+        },
+        {
+          "id": "permissions-onboarding.guide-step-done",
+          "testid": "guide-step-done",
+          "a11y": "anton-cu.permissions-onboarding.guide-step-done",
+          "role": "status",
+          "kind": "step",
+          "owner": "screen",
+          "origin": "structure",
+          "default": "pending",
+          "states": [
+            "pending",
+            "current",
+            "complete"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "onboarding.guide.done"
+        },
+        {
+          "id": "permissions-onboarding.guide-hint",
+          "testid": "guide-hint",
+          "a11y": "anton-cu.permissions-onboarding.guide-hint",
+          "role": "status",
+          "kind": "text",
+          "owner": "screen",
+          "origin": "structure",
+          "default": "In the Accessibility list, turn on the switch for Anton-CU. If it isn't listed, drag Anton-CU into the list, then turn it on.",
+          "states": [
+            "accessibility",
+            "screen-recording",
+            "done"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "onboarding.guide.hint"
+        },
+        {
+          "id": "permissions-onboarding.guide-app-drag",
+          "testid": "guide-app-drag",
+          "a11y": "anton-cu.permissions-onboarding.guide-app-drag",
+          "role": "button",
+          "kind": "drag-row",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": "legacy-phase-not-done",
+          "enabledWhen": null,
+          "action": "drag",
+          "copyKey": "onboarding.guide.drag"
+        },
+        {
+          "id": "permissions-onboarding.guide-app-choose",
+          "testid": "guide-app-choose",
+          "a11y": "anton-cu.permissions-onboarding.guide-app-choose",
+          "role": "status",
+          "kind": "row",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": "modern-phase-not-done",
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "onboarding.guide.drag"
+        },
+        {
+          "id": "permissions-onboarding.guide-status",
+          "testid": "guide-status",
+          "a11y": "anton-cu.permissions-onboarding.guide-status",
+          "role": "status",
+          "kind": "text",
+          "owner": "screen",
+          "origin": "structure",
+          "default": "Waiting for the Accessibility switch to be turned on.",
+          "states": [
+            "accessibility-waiting",
+            "accessibility-on",
+            "screen-recording-waiting",
+            "screen-recording-on",
+            "done"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "onboarding.guide.status.waiting"
+        },
+        {
+          "id": "permissions-onboarding.permissions-apply",
+          "testid": "permissions-apply",
+          "a11y": "anton-cu.permissions-onboarding.permissions-apply",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "structure",
+          "default": null,
+          "states": [],
+          "visibleWhen": "phase-screen-recording",
+          "enabledWhen": "phase-screen-recording",
+          "action": "host:relaunch",
+          "copyKey": "onboarding.finish"
         }
       ]
     },

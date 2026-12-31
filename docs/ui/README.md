@@ -50,8 +50,10 @@ generated [`UI-INVENTORY.md`](UI-INVENTORY.md) and the JSON both come from it. E
 
 [`../runbooks/mockups-to-mac-app.md`](../runbooks/mockups-to-mac-app.md) is the process companion for taking a frozen mockup set to a signed Mac app; it sits outside the frozen ten and is not counted in the review walk.
 
-**Freeze (2026-12-26).** The ten documents above and the control registry are frozen at **9 screens,
-120 controls** (`node scripts/gen-ui-registry.mjs --check`); the dated trace-matrix freeze line lives
+**Freeze (2026-12-26; count superseded).** The ten documents above and the control registry were
+frozen at **9 screens, 120 controls** at the RE11 freeze (`node scripts/gen-ui-registry.mjs
+--check`); RE12 `RT164` added `panel-dashboard.quit` (121) and the permission-guide controls on
+screen 03 bring the registry to **9 screens, 130 controls**. The dated trace-matrix freeze line lives
 in [`../PROJECTPLAN.md`](../PROJECTPLAN.md) §2.3 (the authoritative count), and the freeze commit is
 the RE11 squash-merge commit of PR #35 on `main` (branch deleted).
 

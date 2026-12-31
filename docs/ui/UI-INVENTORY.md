@@ -9,14 +9,14 @@ This is the complete, ordered control inventory for the SwiftUI shell. It is gen
 [`UI-CONTRACT.md`](../UI-CONTRACT.md); behaviour, copy, geometry and data binding live in the
 sibling documents linked from [`README.md`](README.md).
 
-9 screens, **121 controls**. Roles are VoiceOver roles; owners are
+9 screens, **130 controls**. Roles are VoiceOver roles; owners are
 `screen` (the route renders it) or `host` (the shell or a floating surface owns it).
 
 | Screen | Route | Surface | Controls |
 |---|---|---|---|
 | Menu-bar panel | `01-panel-dashboard` | panel | 27 |
 | Computer apps | `02-computer-apps` | route | 11 |
-| Permissions onboarding | `03-permissions-onboarding` | floating | 9 |
+| Permissions onboarding | `03-permissions-onboarding` | floating | 18 |
 | Browser bridge | `04-browser-bridge` | route | 19 |
 | Agent connections | `05-agent-connections` | route | 16 |
 | Recording HUD | `06-recording-hud` | hud | 7 |
@@ -78,7 +78,7 @@ Route `#/02-computer-apps` · surface `route` · origin **structure** · 11 cont
 
 ## 03 — Permissions onboarding
 
-Route `#/03-permissions-onboarding` · surface `floating` · origin **structure** · 9 controls.
+Route `#/03-permissions-onboarding` · surface `floating` · origin **structure** · 18 controls.
 
 | # | Control | testid | a11y | Role | Kind | Owner | Origin | Default | States | Visible when | Enabled when | Action | Copy key |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -91,6 +91,15 @@ Route `#/03-permissions-onboarding` · surface `floating` · origin **structure*
 | 7 | permissions-onboarding.settings-accessibility-toggle | `settings-accessibility-toggle` | `anton-cu.permissions-onboarding.settings-accessibility-toggle` | button | row | host | structure | Granted | Granted, Missing | — | — | `host:system-settings` | `onboarding.settings-toggle` |
 | 8 | permissions-onboarding.permissions-turned-on | `permissions-turned-on` | `anton-cu.permissions-onboarding.permissions-turned-on` | button | button | screen | structure | — | idle, checked | — | step-idle | `permissions.ensure` | `onboarding.turned-on` |
 | 9 | permissions-onboarding.permissions-finish | `permissions-finish` | `anton-cu.permissions-onboarding.permissions-finish` | button | button | screen | structure | — | checked, applied | — | step-checked | `permissions.finish` | `onboarding.finish` |
+| 10 | permissions-onboarding.guide-close | `guide-close` | `anton-cu.permissions-onboarding.guide-close` | button | icon-button | screen | structure | — | — | — | — | `dismiss` | `onboarding.close` |
+| 11 | permissions-onboarding.guide-step-accessibility | `guide-step-accessibility` | `anton-cu.permissions-onboarding.guide-step-accessibility` | status | step | screen | structure | current | pending, current, complete | — | — | `none` | `onboarding.accessibility` |
+| 12 | permissions-onboarding.guide-step-screen-recording | `guide-step-screen-recording` | `anton-cu.permissions-onboarding.guide-step-screen-recording` | status | step | screen | structure | pending | pending, current, complete | — | — | `none` | `onboarding.screen-recording` |
+| 13 | permissions-onboarding.guide-step-done | `guide-step-done` | `anton-cu.permissions-onboarding.guide-step-done` | status | step | screen | structure | pending | pending, current, complete | — | — | `none` | `onboarding.guide.done` |
+| 14 | permissions-onboarding.guide-hint | `guide-hint` | `anton-cu.permissions-onboarding.guide-hint` | status | text | screen | structure | In the Accessibility list, turn on the switch for Anton-CU. If it isn't listed, drag Anton-CU into the list, then turn it on. | accessibility, screen-recording, done | — | — | `none` | `onboarding.guide.hint` |
+| 15 | permissions-onboarding.guide-app-drag | `guide-app-drag` | `anton-cu.permissions-onboarding.guide-app-drag` | button | drag-row | screen | structure | — | — | legacy-phase-not-done | — | `drag` | `onboarding.guide.drag` |
+| 16 | permissions-onboarding.guide-app-choose | `guide-app-choose` | `anton-cu.permissions-onboarding.guide-app-choose` | status | row | screen | structure | — | — | modern-phase-not-done | — | `none` | `onboarding.guide.drag` |
+| 17 | permissions-onboarding.guide-status | `guide-status` | `anton-cu.permissions-onboarding.guide-status` | status | text | screen | structure | Waiting for the Accessibility switch to be turned on. | accessibility-waiting, accessibility-on, screen-recording-waiting, screen-recording-on, done | — | — | `none` | `onboarding.guide.status.waiting` |
+| 18 | permissions-onboarding.permissions-apply | `permissions-apply` | `anton-cu.permissions-onboarding.permissions-apply` | button | button | screen | structure | — | — | phase-screen-recording | phase-screen-recording | `host:relaunch` | `onboarding.finish` |
 
 ## 04 — Browser bridge
 

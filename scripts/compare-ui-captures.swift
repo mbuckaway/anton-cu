@@ -163,7 +163,7 @@ for route in routes {
             }
             if let second = measurement(route: route, theme: theme, selector: ".onboarding-card", index: 1) {
                 compare("03 guide", route: route, theme: theme, captureURL: captureURL,
-                        captureCrop: CGRect(x: 454, y: 0, width: 430, height: 246), mockup: second)
+                        captureCrop: CGRect(x: 454, y: 0, width: 430, height: 366), mockup: second)
             }
         case "07-operation-preview":
             if let primary = measurement(route: route, theme: theme, selector: ".preview", index: 0) {

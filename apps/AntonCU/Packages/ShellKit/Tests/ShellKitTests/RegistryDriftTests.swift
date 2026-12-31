@@ -24,7 +24,9 @@ struct RegistryDriftTests {
             #expect(controls.map(\.copyKey) == screen.controls.map(\.copyKey))
             total += controls.count
         }
-        #expect(total == 121)
+        #expect(total == 130)
+        let onboarding = try #require(registry.screens.first { $0.route == "03-permissions-onboarding" })
+        #expect(onboarding.controls.count == 18)
     }
 
     @Test("a renamed or added id cannot match the registry")

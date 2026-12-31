@@ -216,8 +216,9 @@ The plan deliverables — the specification this port is executed from:
 - [`docs/UI-CONTRACT.md`](docs/UI-CONTRACT.md) — routes, states, and the frozen UI test ids.
 - [`docs/ui/README.md`](docs/ui/README.md) — the Mac-app UI build contract: the ten-document set
   (README, UI-INVENTORY, UI-DATA-MAP, UI-BEHAVIOUR, UI-DESIGN-SYSTEM, UI-COPY-DECK, UI-GEOMETRY,
-  UI-LOCALISATION, UI-GAP-REGISTER, UI-PLATFORM-SEAM) covering the 121-control inventory over nine
-  screens (the 121st control is the Dashboard Quit button `panel-dashboard.quit`), all derived from
+  UI-LOCALISATION, UI-GAP-REGISTER, UI-PLATFORM-SEAM) covering the 130-control inventory over nine
+  screens (the 121st control is the Dashboard Quit button `panel-dashboard.quit`; the permission
+  guide adds nine controls on screen 03), all derived from
   [`mockups/src/screens/control-spec.json`](mockups/src/screens/control-spec.json).
 - [`docs/source-inventory.md`](docs/source-inventory.md) — the reverse-engineering inventory the
   design cites.

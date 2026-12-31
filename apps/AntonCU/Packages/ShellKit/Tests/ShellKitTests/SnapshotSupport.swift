@@ -18,6 +18,25 @@ private func dummyDefaults(_ name: String) -> UserDefaults {
 
 @MainActor
 enum RouteControls {
+    private static func onboardingColumns() -> [[ControlSpec]] {
+        let onboarding = OnboardingModel(
+            client: dummyClient(), defaults: dummyDefaults("onboarding")
+        )
+        let guide = PermissionGuideModel(client: dummyClient())
+        return [onboarding.controls, guide.controls]
+    }
+
+    /// Controls per rendered panel in control-spec order. Every route renders one panel except
+    /// route 03, which renders the onboarding card and the permission guide side by side.
+    static func columns(for route: Route) -> [[ControlSpec]] {
+        switch route {
+        case .permissionsOnboarding:
+            return onboardingColumns()
+        default:
+            return [controls(for: route)]
+        }
+    }
+
     static func controls(for route: Route) -> [ControlSpec] {
         switch route {
         case .dashboard:
@@ -25,7 +44,7 @@ enum RouteControls {
         case .computerApps:
             return ComputerAppsModel(client: dummyClient()).controls
         case .permissionsOnboarding:
-            return OnboardingModel(client: dummyClient(), defaults: dummyDefaults("onboarding")).controls
+            return onboardingColumns().flatMap { $0 }
         case .browserBridge:
             return BrowserBridgeModel(client: dummyClient()).controls
         case .agentConnections:
@@ -58,7 +77,11 @@ enum RouteHost {
             return AnyView(ComputerAppsView(model: presenter.computerApps, presenter: presenter))
         case .permissionsOnboarding:
             let model = OnboardingModel(client: client, defaults: defaults)
-            return AnyView(OnboardingCard(model: model) { await model.handle($0) })
+            let guide = PermissionGuideModel(client: client)
+            return AnyView(HStack(alignment: .top, spacing: Space.xl) {
+                OnboardingCard(model: model, showsInlineGuide: false) { await model.handle($0) }
+                PermissionGuideView(model: guide) { _ in }
+            })
         case .browserBridge:
             return AnyView(BrowserBridgeView(model: presenter.browserBridge, presenter: presenter))
         case .agentConnections:
@@ -77,39 +100,9 @@ enum RouteHost {
     }
 }
 
-struct SnapshotNode: Equatable {
-    let identifier: String
-    let role: String
-    let x: Int
-    let y: Int
-    let width: Int
-    let height: Int
-
-    var goldenLine: String {
-        "\(identifier)|\(role)"
-    }
-
-    var frameLine: String {
-        "\(identifier)|\(role)|\(x),\(y),\(width),\(height)"
-    }
-}
-
-struct SnapshotLayout: Equatable {
-    let nodes: [SnapshotNode]
-    let contentHeight: Int
-    let clampedIdentifiers: Set<String>
-}
-
-enum SnapshotError: Error, Equatable {
-    case missingRegistryRole(String)
-    case missingMeasuredHeight(String)
-    case contentExceedsRouteHeight(route: String, contentHeight: Int, routeHeight: Int)
-    case accessibilityIDMismatch(expected: Set<String>, actual: Set<String>)
-}
-
 @MainActor
 enum SnapshotWalker {
-    private enum Layout {
+    enum Layout {
         static let padding = 12
         static let spacing = 8
     }
@@ -119,7 +112,7 @@ enum SnapshotWalker {
         let layout: SnapshotLayout?
     }
 
-    private struct Row {
+    struct Row {
         let identifier: String
         let role: String
         let height: Int
@@ -221,6 +214,9 @@ enum SnapshotWalker {
     private static func measuredLayout(
         route: Route, controls: [ControlSpec], roles: [String: String]
     ) throws -> SnapshotLayout {
+        if route == .permissionsOnboarding {
+            return try measuredTwoColumnLayout(route: route, controls: controls, roles: roles)
+        }
         let visible = controls.filter(\.isVisible)
         let heights = Dictionary(uniqueKeysWithValues: visible.map {
             ($0.a11y, measureHeight(for: $0, routeWidth: route.width))
@@ -316,44 +312,36 @@ enum SnapshotWalker {
         let registry = try RegistryFixture.load(file: file)
         let screen = try #require(registry.screens.first { $0.route == route.slug })
         let registryRoles = Dictionary(uniqueKeysWithValues: screen.controls.map { ($0.a11y, $0.role) })
-        let registryIDs = Set(registryRoles.keys)
-        let width = max(1, Int(route.width.rounded()))
+        let width = layoutWidth(for: route)
         let height = max(1, Int(route.height.rounded()))
-        let contentWidth = max(1, width - Layout.padding * 2)
+        assertNodeIdentity(nodes, controls: controls, registryIDs: Set(registryRoles.keys), roles: registryRoles)
+        assertNodeBounds(nodes, width: width, height: height)
+        if let layout = walk.layout {
+            assertLayout(nodes, layout: layout, route: route, width: width, height: height)
+        }
+        let actual = nodes.map(\.goldenLine).joined(separator: "\n") + "\n"
+        try updateGoldenIfRequested(for: route, text: actual, file: file)
+        let golden = try String(contentsOf: goldenURL(for: route, file: file), encoding: .utf8)
+        #expect(actual == golden)
+    }
+
+    private static func assertNodeIdentity(
+        _ nodes: [SnapshotNode], controls: [ControlSpec], registryIDs: Set<String>,
+        roles: [String: String]
+    ) {
         let nodeIDs = nodes.map(\.identifier)
         #expect(Set(nodeIDs).count == nodeIDs.count)
         #expect(Set(nodeIDs) == Set(controls.map(\.a11y)))
         #expect(Set(nodeIDs).isSubset(of: registryIDs))
-        #expect(nodes.allSatisfy { registryRoles[$0.identifier] == $0.role })
+        #expect(nodes.allSatisfy { roles[$0.identifier] == $0.role })
+    }
+
+    private static func assertNodeBounds(_ nodes: [SnapshotNode], width: Int, height: Int) {
         for node in nodes {
             #expect(node.width > 0 && node.height > 0)
             #expect(node.x >= 0 && node.y >= 0)
             #expect(node.x + node.width <= width)
             #expect(node.y + node.height <= height)
         }
-        if let layout = walk.layout {
-            #expect(nodes.allSatisfy { $0.x == Layout.padding && $0.width == contentWidth })
-            let clamped = layout.clampedIdentifiers
-            let unclampedPairs = zip(nodes, nodes.dropFirst()).filter { pair in
-                !clamped.contains(pair.0.identifier) && !clamped.contains(pair.1.identifier)
-            }
-            #expect(unclampedPairs.allSatisfy { pair in
-                pair.0.y <= pair.1.y && pair.0.y + pair.0.height <= pair.1.y
-            })
-            if !route.overflows, route.surface != .hud {
-                #expect(layout.contentHeight <= height)
-                #expect(clamped.isEmpty)
-            }
-            if route.surface == .hud {
-                #expect(!clamped.isEmpty)
-            }
-            if route.overflows {
-                #expect(nodes.allSatisfy { $0.y >= 0 && $0.y + $0.height <= height })
-            }
-        }
-        let actual = nodes.map(\.goldenLine).joined(separator: "\n") + "\n"
-        try updateGoldenIfRequested(for: route, text: actual, file: file)
-        let golden = try String(contentsOf: goldenURL(for: route, file: file), encoding: .utf8)
-        #expect(actual == golden)
     }
 }

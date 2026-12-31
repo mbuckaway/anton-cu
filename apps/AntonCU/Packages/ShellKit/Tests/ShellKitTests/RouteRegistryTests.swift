@@ -44,7 +44,7 @@ struct RouteRegistryTests {
         #expect(Route.securityLocalOnly.title == "Security & privacy")
     }
 
-    @Test("maps all 121 registered controls to their frozen accessibility identifiers")
+    @Test("maps all 130 registered controls to their frozen accessibility identifiers")
     func allControlIdentifiersMatchHelper() throws {
         let registry = try RegistryFixture.load()
         var count = 0
@@ -56,8 +56,20 @@ struct RouteRegistryTests {
                 count += 1
             }
         }
-        #expect(count == 121)
+        #expect(count == 130)
         #expect(registry.version == 2)
+    }
+
+    @Test("route 03 carries nine onboarding card controls followed by nine guide controls")
+    func permissionsOnboardingControlCount() throws {
+        let registry = try RegistryFixture.load()
+        let screen = try #require(registry.screens.first { $0.route == "03-permissions-onboarding" })
+
+        #expect(screen.controls.count == 18)
+        #expect(Array(screen.controls.map(\.testid).suffix(9)) == [
+            "guide-close", "guide-step-accessibility", "guide-step-screen-recording", "guide-step-done",
+            "guide-hint", "guide-app-drag", "guide-app-choose", "guide-status", "permissions-apply",
+        ])
     }
 
     @Test("route geometry matches the frozen geometry table and route identity")
@@ -121,7 +133,7 @@ struct RouteRegistryTests {
         #expect(CopyKeys.all.count == 318)
     }
 
-    @Test("registers the Quit entry point as the 121st control with a spoken label")
+    @Test("registers the Quit entry point as the last dashboard control with a spoken label")
     @MainActor
     func quitEntryPointRegistered() throws {
         let registry = try RegistryFixture.load()

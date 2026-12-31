@@ -5,6 +5,13 @@ import Foundation
 @testable import ShellKit
 import Testing
 
+private enum OnboardingRouteFixtures {
+    static let guideControlIDs = [
+        "guide-close", "guide-step-accessibility", "guide-step-screen-recording", "guide-step-done",
+        "guide-hint", "guide-app-drag", "guide-app-choose", "guide-status", "permissions-apply",
+    ]
+}
+
 @MainActor
 @Suite(.serialized) struct OnboardingRouteTests {
     private func makeDefaults() -> UserDefaults {
@@ -38,6 +45,12 @@ import Testing
         return server
     }
 
+    private func routeControls(
+        onboarding: OnboardingModel, guide: PermissionGuideModel
+    ) -> [ControlSpec] {
+        onboarding.controls + guide.controls
+    }
+
     @Test("ui03_permissions_onboarding")
     func ui03_permissions_onboarding() async throws {
         let environment = try TestEnvironment()
@@ -54,12 +67,15 @@ import Testing
         let model = OnboardingModel(client: environment.client(), defaults: makeDefaults())
 
         await model.panelDidOpen()
+        let guide = PermissionGuideModel(client: environment.client())
+        let controls = routeControls(onboarding: model, guide: guide)
         let registry = try RegistryFixture.load()
         let screen = try #require(registry.screens.first { $0.route == "03-permissions-onboarding" })
-        #expect(model.controls.map(\.a11y) == screen.controls.map(\.a11y))
-        #expect(model.controls.map(\.role) == screen.controls.map(\.role))
-        #expect(model.controls.map(\.copyKey) == screen.controls.map(\.copyKey))
-        #expect(model.controls.count == 9)
+        #expect(controls.map(\.a11y) == screen.controls.map(\.a11y))
+        #expect(controls.map(\.role) == screen.controls.map(\.role))
+        #expect(controls.map(\.copyKey) == screen.controls.map(\.copyKey))
+        #expect(controls.count == 18)
+        #expect(Array(controls.map(\.testID).suffix(9)) == OnboardingRouteFixtures.guideControlIDs)
         #expect(server.adminRequestCount(op: "permissions.guide") == 1)
         #expect(server.adminRequestCount(op: "permissions.ensure") == 1)
         let guideArgs = try #require(server.adminRequest(op: "permissions.guide")?["args"] as? [String: Any])
@@ -227,9 +243,10 @@ import Testing
 
         await model.panelDidOpen()
 
+        let guide = PermissionGuideModel(client: environment.client())
         #expect(model.guideState == .unavailable(.unavailable(op: "permissions.guide")))
         #expect(model.guidePane == nil)
-        #expect(model.controls.count == 9)
+        #expect(routeControls(onboarding: model, guide: guide).count == 18)
     }
 
     @Test("never uses a timer or sleep loop and never instructs the Bypass path")

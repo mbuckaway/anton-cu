@@ -52,7 +52,7 @@ conditional `choose-language` row appears); the default `languages=en` omits the
 
 ## Screens
 
-The nine screens carry **120 registered controls** in total (01=26, 02=11, 03=9, 04=19, 05=16,
+The nine screens carry **130 registered controls** in total (01=27, 02=11, 03=18, 04=19, 05=16,
 06=7, 07=8, 08=11, 09=13). The ordered source of truth is
 [`src/screens/control-spec.json`](src/screens/control-spec.json); `src/screens/registry.ts`
 binds each spec slug to its component and derives the `testIds` from it. [`../docs/ui/`](../docs/ui/)
@@ -62,7 +62,7 @@ is the generated Mac-app build contract over the same spec.
 |---|---|---|---|---|
 | 01 | `01-panel-dashboard` | Menu-bar panel | computer apps on/off with route chevrons (`open-computer-apps`, `open-browser-bridge`); browser bridge not set up; **Use Safari MCP** toggle off/on with per-agent status (Claude Code, Codex, Gemini, Kimi Code); four detected agents; agent-connections link (`open-agent-connections`); Restart-Safari dialog open/closed (Later / Check Again / Open Safari); permissions required; local-only `security-line`; update check (`check-updates`) | evidence-backed structure |
 | 02 | `02-computer-apps` | Computer apps | route root (`computer-apps`); desktop access on; warning; Accessibility granted / Screen Recording missing (`permission-screen-recording`) / Input Monitoring not required / Full Disk Access needs action; capability list; local-only `security-line`; update check (`check-updates`) | evidence-backed |
-| 03 | `03-permissions-onboarding` | Permissions onboarding | card state and System Settings guide state side by side; onboarding permission rows for Accessibility / Screen Recording / Full Disk Access; drag-the-app hint; Finish & apply | evidence-backed |
+| 03 | `03-permissions-onboarding` | Permissions onboarding | card state and docked System Settings guide panel side by side; onboarding permission rows for Accessibility / Screen Recording / Full Disk Access; guide title bar with close (`guide-close`); step indicator Accessibility → Screen Recording → Done (`guide-step-accessibility`, `guide-step-screen-recording`, `guide-step-done`); phase hint (`guide-hint`); draggable app row below macOS 27.3 (`guide-app-drag`) or informational `+ → Choose App` row on macOS 27.3+ (`guide-app-choose`); live status line (`guide-status`); Finish & apply (`permissions-apply`); preview `?variant=modern` and `?phase=accessibility\|screen-recording-on\|done` | evidence-backed |
 | 04 | `04-browser-bridge` | Browser bridge | Not installed / Verifying / Connected / Failed; browser picker; static install/verify/pin copy; display-only Safari setup card (four steps); advanced loopback copy; local-only `security-line`; update check (`check-updates`) | evidence-backed structure; presentation only (RD-10) |
 | 05 | `05-agent-connections` | Agent connections | Detected / None; per-agent Copy setup buttons; copyable MCP stdio setup; Kimi Code config block; update check (`check-updates`) | evidence-backed structure |
 | 06 | `06-recording-hud` | Recording HUD | floating pill with timer, Stop, Discard; discard confirmation; consent and limits; starting a session is host/MCP-only, so the HUD has no start control | evidence-backed |
@@ -92,7 +92,7 @@ Restart-Safari dialog on route 01 carries the relaunch instruction.
 ## Test ids
 
 Every control carries a `data-testid`. The set is defined in `src/screens/control-spec.json` —
-120 controls across the nine screens — and `src/screens/registry.ts` derives each screen's
+130 controls across the nine screens — and `src/screens/registry.ts` derives each screen's
 `testIds` from it. The ids mirror the frozen `Action` / widget names for the Mac-app port
 (`anton-cu.<screen>.<testid>`), so a mockup assertion maps to a real control later.
 
@@ -105,7 +105,9 @@ Highlights:
   `permission-screen-recording`, `open-screen-recording-settings`, `permission-full-disk-access`
 - Onboarding: `onboarding-card`, `onboarding-guide`, `onboarding-permission-accessibility`,
   `onboarding-permission-screen-recording`, `onboarding-permission-full-disk-access`,
-  `permissions-finish`
+  `settings-accessibility-toggle`, `permissions-turned-on`, `permissions-finish`, `guide-close`,
+  `guide-step-accessibility`, `guide-step-screen-recording`, `guide-step-done`, `guide-hint`,
+  `guide-app-drag`, `guide-app-choose`, `guide-status`, `permissions-apply`
 - Browser bridge: `install-extension`, `bridge-state-connected`, `pin-extension`,
   `local-service-address`, `security-line`, `check-updates`
 - Agents: `toggle-agent-claude`, `toggle-agent-kimi`, `copy-mcp-command`, `copy-mcp-json`,

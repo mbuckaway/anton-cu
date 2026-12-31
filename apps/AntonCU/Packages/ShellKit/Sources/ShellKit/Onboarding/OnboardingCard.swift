@@ -6,12 +6,15 @@ import SwiftUI
 
 struct OnboardingCard: View {
     let model: OnboardingModel
+    var showsInlineGuide = true
     let onAction: (String) async -> Void
 
     var body: some View {
         HStack(alignment: .top, spacing: Space.xl) {
             card
-            guide
+            if showsInlineGuide {
+                guide
+            }
         }
         .task { await model.panelDidOpen() }
     }
