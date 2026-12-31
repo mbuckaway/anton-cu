@@ -1,11 +1,13 @@
 # TODO — Anton-CU
 
 ## Delivery
-- Current work (2026-12-29, UI rebuild): **`topic/ui-mockup-rebuild`** merged via PR #51 (squash
-  `21f9e75`): design-system tokens/assets/components, `NSStatusItem` + `NSPanel` host, floating
-  onboarding and preview surfaces, nine rebuilt screens, the listed functional fixes,
+- Current work (2026-12-30, v0.9.3 released): **`topic/ui-mockup-rebuild`** merged via PR #51
+  (squash `21f9e75`): design-system tokens/assets/components, `NSStatusItem` + `NSPanel` host,
+  floating onboarding and preview surfaces, nine rebuilt screens, the listed functional fixes,
   design-system tests, `scripts/visual-conformance.sh` and the app icon. The `0.9.3` version bump
-  is its own PR on `topic/re13-rt173-version-0-9-3`; next tag `v0.9.3`.
+  merged via PR #52 (squash `ff79291`); tag `v0.9.3` ran Release run `52894564334` fully green and
+  published the four assets; cask PR #53 (`chore/cask-0.9.3`) squash-merged `eb365a6`; 0.9.3
+  installed locally via the `mbuckaway/anton-cu` Homebrew tap.
 - Release work (2026-12-29): **RE13 — 0.9.0 → 1.0.0 releases is IN PROGRESS**.
   `RT172`/`RT173` are DONE via fix-forward to `v0.9.2`: PR #42 (squash `fe22af9`; `RT160`,
   `RT164`–`RT171`) merged to `main`; PR #43 (squash `5eec573`) bumped the workspace to `0.9.0`;
