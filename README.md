@@ -104,7 +104,7 @@ The porting oracle is **KimiCU 0.7.10** (Mach-O arm64, sha256
 `30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398`); its `hello` reply
 advertises **21 tools** and 14 capabilities. Captures are pinned under
 [`fixtures/kimicu-0.7.10/`](fixtures/kimicu-0.7.10/) (`manifest.json` carries the per-fixture
-hashes, 57 fixtures at RE10).
+hashes, 57 fixtures at RE10; 58 fixtures now, verified by `scripts/fixtures-verify.sh`).
 
 **RE1–RE11 are DONE and merged to `main`**: RE1 walking skeleton (PR #14), RE2 observation plane
 (PR #15), RE3 screenshots and attachments (PR #18, `1be4b58`; golden-host real-SCK conformance
@@ -174,6 +174,87 @@ PENDING owner tag go-ahead); `RT161`/`RT162` are on hold until the owner has ins
 `0.9.2`. See
 [`STATUS.md`](STATUS.md) and [`TODO.md`](TODO.md) for the current state.
 
+**2026-12-30 — `v0.9.3` is the current release** (supersedes the `v0.9.2` release state above):
+PR #51 merged the mockup UI rebuild (squash `21f9e75`), PR #52 bumped `0.9.2` → `0.9.3` (squash
+`ff79291`), tag `v0.9.3` ran `Release` run `52894564334` fully green with the four assets
+(`anton-cu-0.9.3-arm64.dmg`, `anton-cu-0.9.3-arm64.pkg`, `SHA256SUMS`, `SHA256SUMS.minisig`), and
+cask PR #53 squash-merged as `eb365a6` ([`Casks/anton-cu.rb`](Casks/anton-cu.rb) at `0.9.3`).
+
+**2027-01-01 — permission guide and identity/CLI/capture branch (`topic/permission-guide`,
+Phases 0–5 complete; branch tip `f9f400d` plus uncommitted working tree; not merged and not
+released).** The branch adds the guidance-only permission guide (a single floating guide docked
+left or right of System Settings inside the screen `visibleFrame`, never below; modern System
+Settings deep links; on macOS 27.4 the titles **System & App Protection Override** and **Screen &
+System Audio Recording**; probe-first short-circuit when both permissions are granted;
+user-started Accessibility → Screen Recording transition; first-run card only), the zero-FDA
+Safari automation design (Full Disk Access removed from the product: no FDA probe or field;
+`mcp.safari.check` is FDA-free; Safari automation is user-enabled in Safari Settings; the
+`/usr/bin/safaridriver --enable` guidance is copy-only and the app never opens Terminal, never runs
+`--enable`, and never uses `sudo`), the Anton identity (mark on the app icon, panel logo, status
+item, guide row and drag source; visible Proposal content removed from screens 08/09 with the
+`origin: proposal` metadata kept; the menu-bar icon chooser `choose-menu-bar-icon` removed and the
+`menu_bar_icon` wire field retained/ignored), the per-tool CLI subcommands, and own-code UI
+capture. The UI registry is **9 screens / 136 controls / 312 copy keys** (English only; superseding
+137/319). Route geometry (`Route.swift`): 01 420×736 (overflows, 84 hidden px), 02 560×683, 03
+430×367 floating, 04 560×736 (overflows, 25), 05 560×736 (overflows, 243), 06 319×42 hud, 07
+320×278 preview, 08 560×639, 09 560×676 — only routes 01, 04 and 05 overflow.
+`fixtures/kimicu-0.7.10/ui/panel-navigation.json` and the manifest entry are updated (manifest
+sha256 `e6ccef24de888ba11c00db53efc7c6699d956cbfdd450fbb4185bf4dd2b7d745`;
+`scripts/fixtures-verify.sh` OK, 58 fixtures). Latest live visual comparison: 14 PASS (deltas
+11.1–19.9), 6 REVIEW, overall PASS. The branch is not merged and not released; `RT162` (owner-run
+Safari Settings checkbox verification on 27.4) and the `v1.0.0` release steps remain open.
+
+## Command-line tool
+
+`anton-cu` is the service, the MCP stdio front-end, and a tool client in one binary:
+
+```sh
+anton-cu service                 # per-user daemon (UDS control plane + MCP server)
+anton-cu mcp                     # MCP stdio front-end (JSON-RPC, one JSON object per line)
+anton-cu update                  # prepared-update helper (one-line JSON result)
+anton-cu session                 # tool subcommands from stdin over one persistent UDS connection
+anton-cu list-apps --json        # one subcommand per MCP tool, kebab-case
+anton-cu get-app-state --app Safari
+```
+
+- Per-tool subcommands mirror the MCP tool names in kebab-case: **24** in the release build (20
+  invoke tools plus the four recording subcommands `event-stream-start`, `event-stream-status`,
+  `event-stream-stop`, `event-stream-start-task`), **25** with
+  `--features cu-service/debug-tap` (adds `debug-tap`).
+- Global flags: `--deadline-ms <MS>` (default `180000`), `--attachment-dir <DIR>` (writes returned
+  image attachments and adds `attachment_files` to the JSON reply), and `--json` (one-line JSON).
+- Recording starts require consent: an interactive TTY prompt or `--consent`. A non-TTY without
+  `--consent` denies consent and forwards nothing (`consent_denied`).
+- `get_app_state` reports the primary screenshot as `screenshot: W×H px`. When a UDS reply carries
+  attachments, the `anton-cu mcp` tool result carries the additive `attachments` array (including
+  `data_base64`).
+
+## UI capture and visual conformance
+
+The app captures its own surfaces in-process:
+`apps/AntonCU/Sources/AntonCU/WindowCapture.swift` renders the window view through
+`CALayer.render(in:)` for layer-backed views with a `cacheDisplay` fallback, so no
+`/usr/sbin/screencapture` and no subprocess is involved. Verification hooks are read from the
+environment: `ANTON_CU_UI_PREVIEW`, `ANTON_CU_UI_ROUTE`, `ANTON_CU_UI_ONBOARDING`,
+`ANTON_CU_UI_GUIDE`, `ANTON_CU_UI_HUD`, `ANTON_CU_UI_FLASH_PREVIEW`,
+`ANTON_CU_UI_APPEARANCE=light|dark`, and `ANTON_CU_CAPTURE_WINDOW=<png path>`. The guide hook
+(`ANTON_CU_UI_GUIDE=1`) uses the verification-only
+`PanelPresenter.showPermissionGuideForVerification` path (no probe, no System Settings pane).
+
+```sh
+scripts/capture-app.sh         # every route/theme from dist/AntonCU.app into build/ui-captures/
+scripts/visual-conformance.sh  # capture-app.sh, then compare-ui-captures.swift → report.md
+swift scripts/compare-ui-captures.swift --self-test
+```
+
+`capture-app.sh` writes `<slug>-<theme>.png` for routes 01, 02, 04–09 and `03-card-<theme>.png` /
+`03-guide-<theme>.png` for route 03. `compare-ui-captures.swift` accepts png/jpg/jpeg, normalizes
+Retina captures, splits route 03 into card and guide files with a host permission-state dimension
+mismatch reported as REVIEW, and compares the route 07 top-left primary-preview crop review-only.
+Service-backed guide data needs a Developer ID-signed app (the service enforces the app-identity
+peer gate); an unsigned local build still captures the non-service panels. Latest live comparison:
+14 PASS (deltas 11.1–19.9), 6 REVIEW, overall PASS (`build/ui-captures/report.md`).
+
 ## Documents
 
 - [`docs/ANTON-CU-DESIGN-AND-FLOW.md`](docs/ANTON-CU-DESIGN-AND-FLOW.md) — the Anton-CU design:
@@ -221,10 +302,11 @@ The plan deliverables — the specification this port is executed from:
 - [`docs/UI-CONTRACT.md`](docs/UI-CONTRACT.md) — routes, states, and the frozen UI test ids.
 - [`docs/ui/README.md`](docs/ui/README.md) — the Mac-app UI build contract: the ten-document set
   (README, UI-INVENTORY, UI-DATA-MAP, UI-BEHAVIOUR, UI-DESIGN-SYSTEM, UI-COPY-DECK, UI-GEOMETRY,
-  UI-LOCALISATION, UI-GAP-REGISTER, UI-PLATFORM-SEAM) covering the 137-control inventory over nine
-  screens (screen 01 carries the Safari setup dialog controls and the Dashboard Quit button
-  `panel-dashboard.quit`; screen 04 carries the optional driver-command controls; the permission
-  guide adds controls on screen 03), all derived from
+  UI-LOCALISATION, UI-GAP-REGISTER, UI-PLATFORM-SEAM) covering the 136-control inventory over nine
+  screens with 312 copy keys (English only; screen 01 carries the Safari setup dialog controls and
+  the Dashboard Quit button `panel-dashboard.quit`; screen 04 carries the optional driver-command
+  controls; the permission guide adds controls on screen 03; screen 08 and 09 render no visible
+  Proposal tag or policy line while keeping `origin: proposal` metadata), all derived from
   [`mockups/src/screens/control-spec.json`](mockups/src/screens/control-spec.json).
 - [`docs/source-inventory.md`](docs/source-inventory.md) — the reverse-engineering inventory the
   design cites.
@@ -247,8 +329,8 @@ docs/        Anton-CU design, original-system analysis, REA findings, runbooks
 mockups/     React + TypeScript UI mockups and review screenshots
 telemetry/   telemetry finding — summary, protocol, sender evidence
 artifacts/   protocol schema, tool schema, key-function address map
-fixtures/    pinned KimiCU 0.7.10 captures (`manifest.json`; subdirs `ax/`, `tools/`, `uds/`, `input/`, `mcp/`, `recording/`, `update/`)
-scripts/     env, decompile, mockup-capture and Safari-automation helpers
+fixtures/    pinned KimiCU 0.7.10 captures (`manifest.json`; 58 fixtures; subdirs `ax/`, `input/`, `mcp/`, `recording/`, `result/`, `screenshots/`, `tools/`, `uds/`, `ui/`, `update/`)
+scripts/     env, decompile, mockup/app capture (`capture-app.sh`, `compare-ui-captures.swift`, `visual-conformance.sh`) and Safari-automation helpers
 ```
 
 `scripts/enable-safari-mcp.sh` is a user-run helper for Safari automation setup: it explains the

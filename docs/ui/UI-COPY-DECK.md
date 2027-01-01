@@ -26,8 +26,9 @@ keys** (120 at the 1.0 lock; RE12 `RT164` adds `panel-dashboard.quit` with `pane
 the permission guide adds nine controls on screen 03, 2026-12-31, reusing existing keys; the Safari
 setup revision, 2026-12-31, removes four permission controls and adds eleven Safari setup controls;
 the Anton identity revision removes the `choose-menu-bar-icon` control and five menu-bar-icon keys,
-the two Proposal tags/notes, and adds the Screen Recording guide-title key `onboarding.guide.screen-recording`,
-leaving **312 copy keys** in total); every other key below is chrome, section, state, error or
+the three Proposal keys (`settings.proposal.tag`, `settings.proposal.note`, `security.proposal.note`),
+and adds the Screen Recording guide-title key `onboarding.guide.screen-recording`, leaving
+**312 copy keys** in total); every other key below is chrome, section, state, error or
 accessibility-label copy attached to a control that already exists.
 
 ## 1. How to read a row
@@ -190,7 +191,6 @@ than a runtime join.
 | `preview.paused` | Paused | `preview-paused` · toolbar tag; the title is `Safari — Paused` and the canvas copy is in §5.7 | — |
 | `settings.title` | Settings & About | `settings-updates` · panel heading and accessibility label | — |
 | `settings.launch-at-login` | Launch at login | `toggle-launch-at-login` · row title and switch label | — |
-| `settings.menu-bar-icon` | Choose | `choose-menu-bar-icon` · button label; accessibility label in §5.8 | — |
 | `settings.language` | Choose | `choose-language` · button label; accessibility label in §5.8 | — |
 | `settings.check-updates` | Check for updates / Download update / Apply update | `settings-check-updates` · the route's single multi-state action, one label per step in that order (§4.2). Never a second control for download or apply | — |
 | `settings.update-state` | Up to date · v%@ | `update-state` · badge; base value `Up to date`, version appended as ` · v%@`. Other states in §4.2 | `%@` = version string |
@@ -415,7 +415,9 @@ macOS 27.3 / macOS 27.3 and later**. The service selects the guide variant and p
 `permissions.guide` result; the shell renders the matching variant, decides no permission and adds no
 control, copy key or state name. On macOS 27.3 and later the guide names System Settings ▸ Privacy &
 Security ▸ System & App Protection Override and directs the user through `+` → **Choose App** to select
-Anton-CU and enable it. The broad machine-wide override is never instructed, requested or mentioned as
+Anton-CU and enable it; the 27.4 pane names are **System & App Protection Override** and **Screen &
+System Audio Recording** (the Screen Recording guide title carries the matching
+`onboarding.guide.screen-recording` variant). The broad machine-wide override is never instructed, requested or mentioned as
 a user path (RD-21, RD-22). The two gallery annotations are mockup captions and are not shipped.
 
 ### 5.4 `04-browser-bridge`
@@ -502,7 +504,7 @@ consented MCP request; the HUD is a consequence (contract §5.3).
 | `preview.card.body` | The preview is local. Frames never leave this Mac. | Caption card body |
 | `preview.card.stack` | Preview stack: top-right, capped, draggable. | (annotation) mockup caption; not shipped |
 
-### 5.8 `08-settings-updates` — proposal screen
+### 5.8 `08-settings-updates` — Anton-CU addition (`origin: proposal`)
 
 | Key | English value | Where |
 |---|---|---|
@@ -526,7 +528,7 @@ consented MCP request; the HUD is a consequence (contract §5.3).
 | `settings.privacy.security.a11y` | Open Security & privacy | Chevron button accessibility label |
 | `settings.about.build` | v%@ · MIT · local | About row trailing string; version interpolated |
 
-### 5.9 `09-security-local-only` — proposal screen
+### 5.9 `09-security-local-only` — Anton-CU addition (`origin: proposal`)
 
 | Key | English value | Where |
 |---|---|---|
@@ -647,7 +649,7 @@ Product names are never localised and never replaced with a different product na
    the spec, then this deck.
 4. Adding copy is additive. Changing a rendered English value is a copy change, not a contract
    change; changing a key, a control id or a state name is a contract break and needs a version note
-   (contract §7). Gate L1 (`docs/ui/UI-LOCALISATION.md` §8) extracts every key table in this deck (keys contain a dot) plus the §6 `error.*` keys (319 keys at this revision: the Safari setup revision adds twelve keys and removes eleven).
+   (contract §7). Gate L1 (`docs/ui/UI-LOCALISATION.md` §8) extracts every key table in this deck (keys contain a dot) plus the §6 `error.*` keys (**312 keys** at this revision: the Safari setup revision adds twelve keys and removes eleven, and the Anton identity revision removes the menu-bar-icon and Proposal keys and adds `onboarding.guide.screen-recording`).
 
 **Change process.** Change the spec first if the control list changes, then this deck, then regenerate
 the registry. Where a mockup string asserts a capability the app does not have — the browser-bridge

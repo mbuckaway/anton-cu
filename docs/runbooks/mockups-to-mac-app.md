@@ -15,10 +15,12 @@ protocol and the frozen ids/copy keys, not the AppKit code.
 > (`xcodegen generate` + unsigned `xcodebuild archive` + `ditto` to `dist/AntonCU.app`, then
 > inside-out signing), and the PR merge gate (`ci.yml` `swift`/`gate`) uses SwiftPM (`swift build`
 > and the two `swift test` runs) and never calls the release assembler. The shell host is
-> `NSStatusItem` + `NSPanel` (`PanelHostController`), with floating onboarding/HUD/preview surfaces;
-> the rebuilt screens use `DesignSystem/` components and the visual capture/comparison harness is
-> `scripts/visual-conformance.sh` + `scripts/compare-ui-captures.swift` (local/epic gate, not CI).
-> `CI-AND-RELEASE.md` §4 and §5 are the live contract; `O-14` is closed by the XcodeGen archive path.
+> `NSStatusItem` + `NSPanel` (`PanelHostController`) showing the Anton mark, with floating
+> onboarding-card/guide-panel/HUD/preview surfaces; the rebuilt screens use `DesignSystem/` components.
+> The visual conformance gate is own-code capture (`WindowCapture.swift` via `scripts/capture-app.sh`)
+> plus the comparator (`scripts/compare-ui-captures.swift`), driven by `scripts/visual-conformance.sh`
+> (local/epic gate, not CI; latest live run 14 PASS / 6 REVIEW, overall PASS). `CI-AND-RELEASE.md`
+> §4 and §5 are the live contract; `O-14` is closed by the XcodeGen archive path.
 
 ## 0. What "done" means
 
@@ -257,13 +259,50 @@ the release pipeline.
 **Capture commands (local/epic gate, not CI):**
 
 ```sh
-# Render the ShellKit route views to build/ui-captures/<route>-<theme>.png using the app bundle's
-# compiled strings and compare them with the mockup screenshots:
+# Capture every route/theme from the built app into build/ui-captures/, then compare with the
+# mockup screenshots and docs/ui/ui-measurements.json, writing build/ui-captures/report.md:
 ANTON_CU_APP=dist/AntonCU.app bash scripts/visual-conformance.sh
-# The script writes build/ui-captures/report.md; a missing capture is FAIL/OPEN, never PASS.
+# Individual steps:
+ANTON_CU_APP=dist/AntonCU.app bash scripts/capture-app.sh    # build/ui-captures/<slug>-<theme>.png,
+                                                             # 03-card-<theme>.png, 03-guide-<theme>.png
+swift scripts/compare-ui-captures.swift build/ui-captures mockups/screenshots \
+  docs/ui/ui-measurements.json build/ui-captures/report.md
+swift scripts/compare-ui-captures.swift --self-test         # comparator self-test
+# A missing capture is FAIL/OPEN, never PASS.
 ```
 
-**Gate:** every screen has a capture compared with its mockup, with the delta recorded. Then:
+**Capture is own-code, not `screencapture`.** `apps/AntonCU/Sources/AntonCU/WindowCapture.swift`
+captures the app's own windows in-process (`CALayer.render(in:)` for layer-backed views with a
+`cacheDisplay` fallback; no `/usr/sbin/screencapture`, no subprocess, no TCC grant). The
+verification hooks read from the environment in `AppVerification.swift` / `App.swift` are
+`ANTON_CU_UI_PREVIEW`, `ANTON_CU_UI_ROUTE`, `ANTON_CU_UI_ONBOARDING`, `ANTON_CU_UI_GUIDE`,
+`ANTON_CU_UI_HUD`, `ANTON_CU_UI_FLASH_PREVIEW`, `ANTON_CU_UI_APPEARANCE=light|dark` and
+`ANTON_CU_CAPTURE_WINDOW=<png path>`. Only visible `NSPanel` surfaces are captured (menu-bar
+status-item windows are excluded). `ANTON_CU_UI_GUIDE=1` goes through the verification-only
+`PanelPresenter.showPermissionGuideForVerification` path (no probe, no System Settings pane; it has
+no user-facing entry point). `scripts/capture-app.sh` launches the built app once per route/theme,
+polls for the PNG the app writes, and terminates the app; it writes
+`build/ui-captures/<slug>-<theme>.png` for routes 01, 02, 04, 05, 06, 07, 08 and 09 and separate
+`03-card-<theme>.png` / `03-guide-<theme>.png` files for route 03. `scripts/visual-conformance.sh`
+runs that capture and then `scripts/compare-ui-captures.swift` against `mockups/screenshots` and
+`docs/ui/ui-measurements.json` to write `build/ui-captures/report.md` (default mean-absolute RGB
+tolerance 45; `ANTON_CU_VISUAL_TOLERANCE` overrides). The comparator accepts png/jpg/jpeg images,
+normalizes Retina captures to the mockup scale, treats route 03 as separate card/guide files (a host
+permission-state dimension mismatch renders **REVIEW**, not FAIL), compares route 07's top-left
+primary-preview crop as **REVIEW** only (state differs in the mockup), and has a `--self-test` mode.
+
+**Signed-app caveat.** Service-backed guide data needs a Developer ID-signed app: the service
+enforces the app-identity peer gate, so an unsigned local build cannot fetch `permissions.guide` and
+captures only the non-service panels. Use a signed `AntonCU.app` for the route 03 guide capture.
+
+**Latest live run:** **14 PASS (deltas 11.1–19.9), 6 REVIEW, overall PASS** — the six REVIEW rows
+are route 03 card/guide in both themes (host permission state differs) and route 07 primary in both
+themes (state differs in the mockup).
+
+**Gate:** every screen has a capture compared with its mockup, with the delta recorded (latest live
+run **14 PASS (deltas 11.1–19.9), 6 REVIEW, overall PASS**; the six REVIEW rows are the route 03
+card/guide host permission-state mismatch and the route 07 primary mockup-state difference), and
+the comparator self-test passes. Then:
 `xcodegen generate`, unsigned archive, copy the archived app to `dist/AntonCU.app`, post-archive
 inside-out signing over that copy, notarize the app zip, staple, build/sign/notarize/staple the DMG
 and the required PKG (signed with the Developer ID Installer identity), and run the round-trip proof.
@@ -271,12 +310,14 @@ and the required PKG (signed with the Developer ID Installer identity), and run 
 **Pitfall:** keeping capture evidence and regression goldens in one folder. The goldens are the
 regression net; the captures are the approval evidence.
 
-**Host prerequisite — `playwright-cli`, not an npm dependency.** Geometry (gate D) and the capture
-comparison both drive `playwright-cli` through `scripts/measure-mockups.mjs` and
+**Host prerequisite — `playwright-cli`, not an npm dependency.** Geometry (gate D) and the mockup
+screenshot capture drive `playwright-cli` through `scripts/measure-mockups.mjs` and
 `scripts/capture-mockups.sh`. It is a host tool like Xcode or XcodeGen: installed on the machine,
 never listed in `mockups/package.json`, never supplied by `npm install`, and never version-pinned by
-the lockfile. Check it with `command -v playwright-cli` before a measuring or capture run. The host
-and version behind the frozen numbers are recorded in
+the lockfile. Check it with `command -v playwright-cli` before a measuring or mockup-capture run.
+The app-side visual conformance capture (`scripts/capture-app.sh` +
+`scripts/compare-ui-captures.swift`) is own-code and does not use `playwright-cli` or a TCC grant.
+The host and version behind the frozen numbers are recorded in
 [`../ui/UI-GEOMETRY.md`](../ui/UI-GEOMETRY.md) §1 — a different version is a different ruler, so
 re-measure and record the host rather than mixing two rulers.
 
@@ -476,8 +517,10 @@ alias. Install from the pinned artifact above, or from a checksummed mirror of t
   without any grant of its own: below macOS 27.3 the Privacy & Security → Accessibility pane
   (`x-apple.systempreferences:…Privacy_Accessibility`), and on macOS 27.3 and later Privacy &
   Security → System & App Protection Override with `+` → **Choose App** for the signed app (RD-21,
-  RD-22; the override pane deep link is unproven, `DESIGN.md` Q15, verified in RE7 `RT71` with a
-  Privacy & Security root fallback). It must not pretend to be the process that asks.
+  RD-22; the override pane deep link is verified — `override_pane_verified: true`, Q15 re-resolved
+  in spike 28 — with the legacy URL and Privacy & Security root as fallbacks only; the 27.4 copy
+  names the panes **System & App Protection Override** and **Screen & System Audio Recording**).
+  It must not pretend to be the process that asks.
 
 ## 5. What CI can and cannot verify
 
@@ -486,12 +529,13 @@ alias. Install from the pinned artifact above, or from a checksummed mirror of t
 | Build, warnings-as-errors, formatting | A real TCC prompt or grant in a hosted runner |
 | Swift package tests and app snapshot tests | A GUI session for XCUITest accessibility audits |
 | Registry/spec/inventory drift, copy-key coverage | The manual markup ↔ registry review (**gate E**): a `data-testid` the spec never mentions. `grep` per screen at review time; no job reads the mockup markup |
-| Link and id integrity, naming scan | Visual approval — capture ↔ mockup is human-recorded |
+| Link and id integrity, naming scan | Visual conformance — `scripts/capture-app.sh` + `scripts/compare-ui-captures.swift` is own-code and a **local/epic gate**, not a merge-gate step; no CI job runs it. Latest live run: 14 PASS / 6 REVIEW, overall PASS; final approval of the REVIEW rows (route 03 host permission state, route 07 mockup state) is human |
 | Rust clippy, tests, coverage, deny | Geometry: `measure-mockups --check` is a **local/epic gate** (gate D), not a merge-gate step — no CI job runs it |
 | | Localisation (English ships; picker when >1 localization): **gate L0** (catalog scope — `en` only in this project, and the picker appears only when more than one localization exists), **gate L1** (static catalog keys vs deck keys) and **gate L2** (runtime key resolution in the app-hosted tests) are epic gates; no workflow runs either today |
 | | A notarization round trip until the release workflow runs |
 | | Native menus, Dock restore, the status item under space pressure |
 | | Cross-renderer text anti-aliasing |
+| | Service-backed guide capture on an unsigned local build: the service enforces the app-identity peer gate, so a Developer ID-signed `AntonCU.app` is needed for route 03 guide data |
 
 Record the manual pass explicitly. "CI is green" is not "the app looks right" — and it is not "the
 geometry matches" either: geometry is measured locally, graded, and its result cited in the PR. That

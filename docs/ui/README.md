@@ -53,11 +53,13 @@ generated [`UI-INVENTORY.md`](UI-INVENTORY.md) and the JSON both come from it. E
 **Freeze (2026-12-26; count superseded).** The ten documents above and the control registry were
 frozen at **9 screens, 120 controls** at the RE11 freeze (`node scripts/gen-ui-registry.mjs
 --check`); RE12 `RT164` added `panel-dashboard.quit` (121), the permission-guide controls on screen
-03 brought the registry to 130, and the 2026-12-31 zero-FDA Safari setup revision brings the
-registry to **9 screens, 137 controls** (`01` 35, `02` 9, `03` 17, `04` 22, `05` 16, `06` 7, `07` 8,
-`08` 11, `09` 12) and `CopyKeys` to **319**. The dated trace-matrix freeze line lives in
-[`../PROJECTPLAN.md`](../PROJECTPLAN.md) §2.3 (the authoritative count), and the freeze commit is the
-RE11 squash-merge commit of PR #35 on `main` (branch deleted).
+03 brought the registry to 130, and the 2026-12-31 zero-FDA Safari setup revision brought it to 137.
+The 2027-01-01 Anton identity revision removes the `choose-menu-bar-icon` control (with its copy
+keys) and the visible Proposal blocks; the registry is **9 screens, 136 controls** (`01` 35, `02` 9,
+`03` 17, `04` 22, `05` 16, `06` 7, `07` 8, `08` 10, `09` 12) and `CopyKeys` holds **312** keys
+(English only). Screen `08` and `09` keep `origin: proposal` registry metadata. The dated
+trace-matrix freeze line lives in [`../PROJECTPLAN.md`](../PROJECTPLAN.md) §2.3 (the authoritative
+count), and the freeze commit is the RE11 squash-merge commit of PR #35 on `main` (branch deleted).
 
 ## Referenced by
 
@@ -119,7 +121,15 @@ node scripts/gen-ui-registry.mjs --check     # spec ↔ JSON ↔ inventory, plus
 cd mockups && npm run typecheck && npm run build
 bash scripts/capture-mockups.sh              # 18 screenshots, zero console errors
 node scripts/measure-mockups.mjs --check     # geometry matches the recorded measurement
+bash scripts/visual-conformance.sh           # local/epic: own-code capture + comparator → report.md
 ```
+
+The visual conformance gate captures the built app's own surfaces in-process
+(`WindowCapture.swift`; no `screencapture`, no subprocess) through `scripts/capture-app.sh` and
+compares them with the approved mockups through `scripts/compare-ui-captures.swift`, writing
+`build/ui-captures/report.md`. It is a local/epic gate, not a CI job; the workflow is recorded in
+[`../runbooks/mockups-to-mac-app.md`](../runbooks/mockups-to-mac-app.md) Phase 9 and
+[`../runbooks/local-development.md`](../runbooks/local-development.md) §2.1.
 
 A control may be disabled or hidden at runtime, but it keeps its identifier. Adding a control is
 additive; renaming or removing one is a contract break and needs a version note.
@@ -131,7 +141,8 @@ The mockups were not captured from a running original app. Each screen and contr
 
 - `evidence` — structure or behaviour recovered from the original binary, assets or Swift metadata.
 - `structure` — the structure is recovered; labels and exact copy are design.
-- `proposal` — an Anton-CU addition with no original equivalent (screens 08 and 09).
+- `proposal` — the screen or control is an Anton-CU addition with no original equivalent (screens
+  08 and 09 keep this metadata as provenance; they render no visible Proposal tag or note).
 - `port` — an Anton-CU extension of a recovered pattern (for example the fourth detected agent).
 
 Do not present a design decision as recovered evidence.

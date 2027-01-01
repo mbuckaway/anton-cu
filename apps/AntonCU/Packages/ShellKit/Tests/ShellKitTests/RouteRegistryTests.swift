@@ -84,16 +84,16 @@ struct RouteRegistryTests {
             .operationPreview: 320, .settingsUpdates: 560, .securityLocalOnly: 560,
         ]
         let heights: [Route: CGFloat] = [
-            .dashboard: 736, .computerApps: 714, .permissionsOnboarding: 367,
+            .dashboard: 736, .computerApps: 683, .permissionsOnboarding: 367,
             .browserBridge: 736, .agentConnections: 736, .recordingHud: 42,
-            .operationPreview: 278, .settingsUpdates: 714, .securityLocalOnly: 736,
+            .operationPreview: 278, .settingsUpdates: 639, .securityLocalOnly: 676,
         ]
         for route in Route.allCases {
             #expect(route.width == widths[route])
             #expect(route.height == heights[route])
         }
         #expect(Route.allCases.filter(\.overflows).map(\.slug) == [
-            "01-panel-dashboard", "04-browser-bridge", "05-agent-connections", "09-security-local-only",
+            "01-panel-dashboard", "04-browser-bridge", "05-agent-connections",
         ])
         #expect(Route.allCases.filter(\.isFloating).map(\.slug) == [
             "03-permissions-onboarding", "06-recording-hud", "07-operation-preview",

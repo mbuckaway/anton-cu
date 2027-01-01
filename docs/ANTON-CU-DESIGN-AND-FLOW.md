@@ -81,8 +81,11 @@ One product, several roles:
   panel, status, and the update UI;
 - a per-user **service daemon** (`anton-cu service`) that owns the tool engine and accepts
   authenticated local clients on one Unix-domain socket;
-- **front-ends** — an MCP stdio server and local agents — that are `ANTON-CU-UDS-1` clients of the
-  service; the menu-bar app is one too (RD-2).
+- **front-ends** — an MCP stdio server, a local CLI client (`anton-cu <tool>` subcommands and
+  `anton-cu session`, built with `clap` 4.6.10; 24 tool subcommands in release, 25 with
+  `debug-tap`; global `--deadline-ms` default 180000, `--attachment-dir`, `--json`; recording
+  consent via a TTY prompt or `--consent`) and local agents — that are `ANTON-CU-UDS-1` clients
+  of the service; the menu-bar app is one too (RD-2).
 
 The original's browser **bridge** — extension plus local bridge daemon — is **not** shipped
 (RD-10). It is excluded, not deferred: there is no extension, no daemon, no installer and no
@@ -259,7 +262,9 @@ Unix socket.
 - **Error codes:** `unauthorized`, `invalid_request`, `invalid_menu_owner`, `duplicate_request`,
   `request_not_found`, `deadline_exceeded`, `approval_required`, `cancelled`.
 - **Attachment delivery:** results can carry attachments (MIME type, byte length, SHA-256, and
-  optional base64 payload). This is how screenshots and PDFs reach a client.
+  optional base64 payload). This is how screenshots and PDFs reach a client; the MCP front-end
+  exposes the envelope's attachments additively on its tool result under `attachments` and omits
+  the key when empty.
 - **Observation semantics:** actions bind a snapshot id + element index + screenshot id
   (+ optional window id). **Snapshot entries are cached per pid without a TTL**; the **60 s**
   expiry applies to the saved accessibility *page lease*, and an expired lease yields the
@@ -278,7 +283,20 @@ MCP host reaches the tool engine through a separate process over `ANTON-CU-UDS-1
 
 Anton-CU does not bundle a vendor agent kernel. A third-party agent connects through the MCP
 front-end or speaks `ANTON-CU-UDS-1` directly. The MCP surface contains the same 21 tools as the
-UDS surface.
+UDS surface. MCP tool results expose the UDS envelope's attachments additively under `attachments`
+(including `data_base64` when the reply carries attachment bytes) and omit the key when empty.
+
+### 4.3A Local CLI client
+
+The same binary is also a local tool client built with `clap` 4.6.10: per-tool subcommands mirror
+the MCP tool names in kebab-case — 24 in a release build (20 invoke tools plus the 4 recording
+tools) and 25 with the `cu-service/debug-tap` feature. Global flags are `--deadline-ms` (default
+180000), `--attachment-dir` (writes returned image attachments as files and adds
+`attachment_files` to `--json` output) and `--json`. `anton-cu session` reads tool subcommand lines
+from stdin over one persistent UDS connection so snapshot-bound sequences share one session.
+Recording subcommands require consent from a TTY prompt or the explicit `--consent` flag and
+forward nothing otherwise. Tool and admin dispatch reuses the same `UdsClient` paths as the MCP
+front-end and adds no admin op.
 
 ### 4.4 Menu-bar app and control panel
 
@@ -312,14 +330,20 @@ The panel is a compact, translucent, self-sizing window with a route stack and a
   there is no detecting or failed state.
 - **Permissions onboarding** — a separate floating surface, not a route: the first-run card plus
   the user-started guide panel (§4.5).
-- **Settings & updates** (panel heading "Settings & About") — version, user-initiated update
-  check, provenance/licenses.
+- **Settings & updates** (panel heading "Settings & About") — version, launch at login, the
+  conditional language picker, user-initiated update check, privacy status, provenance/licenses and
+  About; the Anton mark is the app identity, there is no menu-bar icon chooser (the wire
+  `menu_bar_icon` field is retained server-side and ignored by the shell), and no Proposal block is
+  shown (the registry keeps `origin: proposal` as provenance).
 - **Security & privacy** — a read-only view of the local-only guarantees (loopback-only, no
-  telemetry, no cloud, permission state). An Anton-CU addition; the original has no equivalent.
+  telemetry, no cloud, permission state). An Anton-CU addition; the original has no equivalent, the
+  registry keeps `origin: proposal` as provenance, and the mockup renders no Proposal block.
 
 The panel is a design surface, not a fixed asset: route heights are frozen in
 [`ui/UI-GEOMETRY.md`](ui/UI-GEOMETRY.md) from the measured mockups, not chosen per route at runtime.
 The screen inventory, states, test ids, and visual references are in [`../mockups/README.md`](../mockups/README.md).
+The Anton mark is the single product identity across the app icon, panel header logo, status item,
+guide app row, drag source and menu-bar status item.
 
 ### 4.5 Permissions and desktop access
 
@@ -343,9 +367,11 @@ Terminal, never runs `--enable`, never uses `sudo`, and never asks for or stores
 - **probe/ensure** — check both permissions without prompting; if satisfied, complete
   immediately; otherwise start a waiter that polls (about 0.5 s) until granted or a timeout
   (about 240 s) is reached. A timeout returns the current values, not an error.
-- **guide** — guidance only: open the relevant System Settings pane, show the non-activating
-  floating guide panel docked beneath the System Settings window, and poll while the panel is
-  visible. The service produces the guide variant and pane token (`permissions.guide`) and the
+- **guide** — guidance only: open the relevant System Settings pane, show the single
+  non-activating floating guide panel docked 16 pt to the left or right of the System Settings
+  window within the visible frame (never below), and poll while the panel is visible. An explicit
+  user start probes first and short-circuits when both required permissions are already granted
+  (nothing opens). The service produces the guide variant and pane token (`permissions.guide`) and the
   shell renders them: below macOS 27.3 the pane is Privacy & Security → Accessibility
   (`x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility`)
   and the panel offers a draggable app icon for the TCC list; on macOS 27.3 and later the service
@@ -365,14 +391,20 @@ Terminal, never runs `--enable`, never uses `sudo`, and never asks for or stores
 - **First run shows the card only.** The onboarding card auto-opens at launch (once per install,
   while a required permission is missing) and never opens System Settings.
 - **The guide is user-started.** Dashboard **Grant permissions** (or the card's Open Settings/Allow
-  action) opens the first unmet required pane — Accessibility, then Screen Recording — and shows
-  the guide panel; the dashboard action hides the main panel while the guide is shown.
-- **Guide panel.** A non-activating floating panel (clear, rounded, shadowed; floating/modal-panel
-  level) docked 16 pt beneath the System Settings window. It tracks Settings by window owner
-  process whose bundle id is `com.apple.systempreferences` and by window bounds only — it never
-  reads the window title, so tracking needs no Accessibility or Screen Recording grant. It clamps
-  to the screen edges, centers on the main screen when Settings is absent, and re-docks when
-  Settings closes and reopens (round-trip).
+  action) probes first and short-circuits when both required permissions are already granted
+  (nothing opens — no panel, no System Settings); otherwise it opens the first unmet required pane
+  — Accessibility, then Screen Recording — and shows the guide panel; the dashboard action hides
+  the main panel while the guide is shown.
+- **Guide panel.** A single non-activating floating panel (clear, rounded, shadowed; floating/modal-panel
+  level) docked 16 pt to the left or right of the System Settings window — whichever side has more
+  room inside the screen `visibleFrame`, top-aligned with Settings, clamped within the visible frame
+  and never below it. It tracks Settings by window owner process whose bundle id is
+  `com.apple.systempreferences` and by window bounds only — it never reads the window title, so
+  tracking needs no Accessibility or Screen Recording grant. It centers on the main screen when
+  Settings is absent and re-docks when Settings closes and reopens (round-trip). The first-run card
+  is the separate first-run surface, not part of the guide panel; starting the guide probes first and
+  short-circuits when both required permissions are already granted (nothing opens). The 27.4 copy
+  names System & App Protection Override and Screen & System Audio Recording.
 - **Live refresh.** While visible it runs an immediate `permissions.ensure` probe (waiter
   conditions off, `needs_ax:false, needs_screen:false`) and then every 0.5 s; it does not poll while
   hidden. The service remains the permission probe authority.
@@ -530,7 +562,22 @@ object tracks capture stages. Window previews are driven by a separate stream.
 **Delivery:** image bytes reach the caller as UDS **attachments** on the invoke response (MIME
 type, byte length, SHA-256, optional base64) — the observation/action loop's "what did I see"
 half. `get_app_state` caps capture time, attaches a bounded number of extra window screenshots,
-and warns when a window is barely on screen.
+and warns when a window is barely on screen. When the primary capture succeeds it populates the
+screenshot dimensions (`- screenshot: W×H px` in the rendered text and `screenshot_width`/
+`screenshot_height` on the result); a capture failure keeps the D-38 typed-failure path.
+
+**Own-code verification capture.** The service's screenshots use ScreenCaptureKit; the app's own
+visual-conformance captures are separate and own-code: `scripts/capture-app.sh` launches the built
+app with a verification hook (`ANTON_CU_UI_PREVIEW`, `ANTON_CU_UI_ROUTE`,
+`ANTON_CU_UI_ONBOARDING`, `ANTON_CU_UI_GUIDE`, `ANTON_CU_UI_HUD`, `ANTON_CU_UI_FLASH_PREVIEW`,
+`ANTON_CU_UI_APPEARANCE=light|dark`, `ANTON_CU_CAPTURE_WINDOW=<png path>`) and `WindowCapture`
+renders the window in-process (`CALayer` render primary for layer-backed views, `cacheDisplay`
+fallback), with no `/usr/sbin/screencapture` or subprocess and no TCC grant.
+`scripts/visual-conformance.sh` runs the capture then `scripts/compare-ui-captures.swift` (png/jpg,
+retina normalization, route 03 card/guide, route 07 top-left crop review-only, `--self-test`). The
+latest live comparison: 14 PASS (deltas 11.1–19.9), 6 REVIEW (03 card/guide = host permission state
+differs; 07 primary = state differs in the mockup), overall PASS. The guide capture uses the
+presenter-only `showPermissionGuideForVerification` path (no probe, no System Settings pane).
 
 On Windows and Linux the same contract is implemented by the platform layer; the protocol and
 attachment shape do not change.
@@ -542,8 +589,11 @@ attachment shape do not change.
 Recording is an **opt-in, visible, local** feature. It never starts without consent.
 
 - **Control surface:** start/stop/status are exposed as the `recording.*` `admin` ops on the UDS
-  plane (RD-4A, app-identity peers only) and through a record/replay MCP front-end whose
-  `elicitation/create` asks for consent. The UDS handshake can attach a `recording_task_id` to a
+  plane (RD-4A, app-identity peers only), through a record/replay MCP front-end whose
+  `elicitation/create` asks for consent, and through the CLI recording subcommands
+  (`event-stream-start`, `event-stream-start-task`, `event-stream-status`, `event-stream-stop`),
+  which require an interactive TTY prompt or explicit `--consent` and otherwise print
+  `recording consent denied` and forward nothing. The UDS handshake can attach a `recording_task_id` to a
   session so tool activity is attributed to a recording. The recording HUD is the user's
   stop/discard control.
 - **Pipeline:** capture sources emit normalised events; a normaliser/projector turns them into a
@@ -621,7 +671,7 @@ the frozen states `checking`, `available`, `verifying`, `applying`, `failed` and
 2. **Prepare (press 2):** once a release is available, the label becomes `Download update`; the
    press sends `update.prepare` with the cached version, asset URL, expected SHA-256 and
    signature URL. The service re-verifies the signature and digest, downloads the DMG, verifies
-   its SHA-256, stages it under `$TMPDIR/kimi-cu-upgrade-<UUID>` (mode 0700), verifies the app
+   its SHA-256, stages it under `$TMPDIR/anton-cu-upgrade-<UUID>` (mode 0700), verifies the app
    signature, bundle id and version, and writes the `update-recovery.json` journal. A signature
    or checksum mismatch aborts typed before any state or staging write. The reply carries the
    additive `staged: true` field and the label becomes `Apply update`.
@@ -654,6 +704,7 @@ both consume the same four published assets (`.dmg`, `.pkg`, `SHA256SUMS`, `SHA2
 |---|---|---|
 | `anton-cu` app + service | Rust + platform layer | menu-bar UI, onboarding, permissions, tool engine, IPC, recording control |
 | MCP stdio front-end | Rust | JSON-RPC over stdio; UDS client of the service |
+| CLI tool client | Rust | `clap` 4.6.10 per-tool subcommands (`anton-cu <tool>`) and `session` stdin loop; same `UdsClient` paths as MCP; recording consent via TTY prompt or `--consent` |
 
 There is no browser-bridge daemon and no browser extension: the bridge is excluded (RD-10), and
 only the `Browser bridge` panel route is carried, presentation only (§10).
@@ -694,12 +745,16 @@ following are design requirements, not aspirations.
   is OS-aware: Privacy & Security → Accessibility below macOS 27.3, and on macOS 27.3 and later
   the pane titled System & App Protection Override (`pane` `system_app_protection_override`,
   opened with the modern Privacy & Security extension URL; Q15 re-resolved 2026-12-31, record 28)
-  with `+` → **Choose App** per-app scoping for the signed Anton-CU app (RD-21, RD-22). The guide
+  with `+` → **Choose App** per-app scoping for the signed Anton-CU app (RD-21, RD-22), with the
+  27.4 copy names System & App Protection Override and Screen & System Audio Recording. The guide
   is guidance only: the user performs every toggle, first-run launch shows the card only and never
-  opens System Settings, and only an explicitly user-started, visible guide may open the next
-  required pane on a permission flip (runbook rules 3/4 and G-4 amendment). **Bypass System
-  Protections** is never instructed, requested, required or relied on (RD-22). Grants follow the
-  LaunchServices-launched signed bundle identity rather than a shell child (RD-20).
+  opens System Settings, the guide panel is a single non-activating floating panel docked 16 pt
+  left or right of the System Settings window within the visible frame (never below), and starting
+  it probes first and short-circuits when both required permissions are already granted; only an
+  explicitly user-started, visible guide may open the next required pane on a permission flip
+  (runbook rules 3/4 and G-4 amendment). **Bypass System Protections** is never instructed,
+  requested, required or relied on (RD-22). Grants follow the LaunchServices-launched signed bundle
+  identity rather than a shell child (RD-20).
 - **Capability:** input is posted to a target pid (no global events); observation and screenshots
   are bounded; stale references are rejected before input; a screenshot without permission fails
   immediately and does not prompt behind the user's back.
@@ -733,6 +788,13 @@ cancellation returns a typed failure.
 tool, args, and a positive deadline → the runtime resolves the tool, enqueues it, and replies
 with the result and optional attachments. Failure paths: `unauthorized`, duplicate request id,
 `approval_required` when policy demands it, and `deadline_exceeded`.
+
+**A tool call (CLI).** `anton-cu <tool>` connects, handshakes, sends one `invoke` with the global
+`--deadline-ms` default (180000) and exits; `anton-cu session` keeps one UDS connection across
+subcommand lines and remembers the recording session id, and `--attachment-dir` writes returned
+image attachments (adding `attachment_files` to `--json` output). Recording subcommands require a
+TTY prompt or `--consent`; without consent they print `recording consent denied` and forward
+nothing.
 
 **Observe → act → verify.** `get_app_state` returns a rendered tree plus a snapshot id; a
 `click`/`type_text`/`set_value` references that snapshot and is verified by readback or

@@ -293,12 +293,13 @@ where the CSS says 700; body copy is regular.
 | Tiny / helper | `10.5px` / 400 | `.footnote` | Consent copy, hints, footers |
 | Code / address | `10px` / 400 mono | `.system(.caption, design: .monospaced)` | Code blocks, addresses, MCP config |
 | HUD timer | `13px` / 650 mono | `.system(.headline, design: .monospaced)` + `.monospacedDigit()` | `mm:ss`; tabular numerals |
-| Proposal tag | `9.5px` / 700 uppercase | `.caption.weight(.bold)` | Raised to the 10 pt minimum |
+| Proposal tag *(removed)* | `9.5px` / 700 uppercase | — | Not rendered: screens 08 and 09 no longer show a Proposal tag/note; the 9.5 px value is history only |
 
 Rules:
 
 - **Semibold titles, regular body, 10 pt floor.** Do not use `.bold()` on paragraphs or `.ultraLight`
-  anywhere. The proposal tag's `9.5px` is the only sub-10 value in the mockups and must be raised.
+  anywhere. (The retired Proposal tag's `9.5px` was the only sub-10 value in the mockups; the tag is
+  no longer rendered, and any future sub-10 mockup value must be raised to the 10 pt floor.)
 - **No Dynamic Type audit on macOS.** There is no iOS-style audit to run. Use relative text styles,
   then test manually at the largest text size and display scaling: no clipped rows, no truncated
   button labels, no control below 28 × 28.
@@ -350,13 +351,15 @@ happily accept a symbol that macOS 14 lacks. Therefore:
    non-zero glyph frame, so a silent empty image fails the suite.
 2. `IconView` resolves the `NSImage` first and falls back to the `Icon<Name>` asset when nil.
 
-### 5.3 Menu-bar icon
+### 5.3 Menu-bar item and Anton identity
 
-The status item uses a **template symbol** from the settings allow-list (default `checkmark.shield`):
-`.renderingMode(.template)`, no baked colour, so macOS tints it for light/dark, the menu-bar
-appearance and Increase Contrast. Never use the app icon or a colour logo as the status item. The
-`choose-menu-bar-icon` control persists the choice through `settings.set`; an unknown value falls
-back to the default.
+The Anton mark is the single identity across the product: the app icon (dark tile), the in-app panel
+logo, the status-item template image, the guide app row and the drag source. The status item renders
+`AntonMarkAsset.templateImage` (the Anton mark as a template image, `.renderingMode(.template)`, no
+baked colour) so macOS tints it for light/dark, the menu-bar appearance and Increase Contrast. There
+is **no icon chooser**: `choose-menu-bar-icon` and the `settings.menu-bar-icon*` copy keys are
+removed, screens 08 and 09 render no visible Proposal tag or note, and the wire `menu_bar_icon`
+field is retained server-side and ignored by the shell.
 
 ### 5.4 The 34-icon map
 
@@ -364,7 +367,7 @@ back to the default.
 |---|---|---|---|
 | `computer` | `desktopcomputer` | `IconComputer` | Computer apps row, desktop access, launch at login, Input Monitoring |
 | `browser` | `globe` | `IconBrowser` | Browser bridge row, Chrome/Edge pick, Safari card |
-| `shield` | `shield` | `IconShield` | Menu-bar icon row |
+| `shield` | `shield` | `IconShield` | Defined in the closed set; no product surface maps it now that the menu-bar icon chooser is removed |
 | `shield-check` | `checkmark.shield` | `IconShieldCheck` | Local-only lines, security rows, verify step, preview |
 | `gear` | `gearshape` | `IconGear` | Panel settings action, System Settings guide |
 | `chevron-left` | `chevron.left` | `IconChevronLeft` | Back affordance |

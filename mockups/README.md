@@ -1,8 +1,9 @@
 # Anton-CU UI mockups
 
 React 19 + TypeScript + Vite mockups for the Anton-CU control surface. They are **design review
-artifacts**, not production UI code: the product is a Rust app, and these screens exist to settle
-layout, states, copy, and the local-only security posture before implementation.
+artifacts**, not production UI code: the product is a Rust service plus a SwiftUI shell, and these
+screens exist to settle layout, states, copy, and the local-only security posture before
+implementation.
 
 The design they illustrate is [`../docs/ANTON-CU-DESIGN-AND-FLOW.md`](../docs/ANTON-CU-DESIGN-AND-FLOW.md).
 The screen structure is grounded in the reverse-engineering evidence (the original app's panel

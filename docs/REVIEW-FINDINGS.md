@@ -1110,3 +1110,99 @@ remain open.
 SwiftLint and SwiftFormat clean; `node scripts/gen-ui-registry.mjs --check` → 9 screens, 137 controls
 and copy keys OK; `node scripts/measure-mockups.mjs --check` → 22 route/theme measurements match.
 Pre-existing Swift view/glue coverage baselines remain (no new exclusion added).
+
+## Round — 2027-01-01 permission-guide review closures, Anton identity, own-code capture and CLI/MCP parity (topic/permission-guide working tree)
+
+**Scope and status.** The branch `topic/permission-guide` (Phases 0–5 complete, plus the Anton
+identity revision and uncommitted working-tree changes; **not merged and not released**) closes the
+four UI review findings left open by the 2026-12-31 zero-FDA round and lands the Anton identity,
+own-code UI capture, and CLI/MCP parity. This round supersedes the 2026-12-31 counts (137 controls /
+319 copy keys) with **9 screens, 136 controls** (01=35, 02=9, 03=17, 04=22, 05=16, 06=7, 07=8,
+08=10, 09=12) and **312 copy keys** (English only).
+
+**Closed findings.**
+- **Guide docking side — closed.** `SettingsWindowTracker.computeDock` docks the single floating
+  guide panel 16 pt to the left or right of the System Settings window (whichever side has more room
+  inside that screen's `visibleFrame`), top-aligned with the Settings window and clamped inside
+  `visibleFrame`; it never docks below the Settings window, and it centers in the main screen's
+  visible frame when no Settings window is found. Matching tests are in
+  `SettingsWindowTrackerTests` / `PermissionGuidePanelTests`.
+- **Duplicate dialogs — closed.** The guide and onboarding card are mutually exclusive:
+  `PanelPresenter.presentPermissionGuide` hides the onboarding card and collapses the main panel
+  before showing the guide; `raiseOnboarding` closes the guide session before raising the card. The
+  first-run launch shows the onboarding card only and never opens System Settings or the guide
+  panel.
+- **Accessibility copy — closed.** The macOS 27.3+ copy variants use **System & App Protection
+  Override** and `+` → **Choose App** for the signed app, replacing the below-27.3 drag/switch
+  instructions; the guide title, hint, drag/choose row, status lines and onboarding note in
+  `Localizable.xcstrings` and `docs/ui/UI-COPY-DECK.md` carry both variants. English remains the
+  only language shipped.
+- **27.4 Settings pane naming — closed.** On macOS 27.4 `Privacy_Accessibility` opens **System &
+  App Protection Override** and `Privacy_ScreenCapture` opens **Screen & System Audio Recording**;
+  the Screen Recording guide title uses the new `onboarding.guide.screen-recording` key
+  (`System Settings · Privacy & Security · Screen Recording` below 27.3 / `… Screen & System Audio
+  Recording` on 27.3+), and `onboarding.guide` carries the Accessibility / System & App Protection
+  Override variants.
+- **Full Disk Access removal — closed (zero-FDA, recorded 2026-12-31 and re-verified here).** No
+  FDA probe, no `needs_fda`, no `full_disk_access` field; `mcp.safari.enable` and the
+  `webdriver_plist_denied` / `safari_restart_required` codes are removed; `mcp.safari.check` is
+  FDA-free; Safari automation is user-enabled in Safari Settings (Advanced → Show features for web
+  developers; Developer → Allow remote automation and external agents; quit and reopen); the
+  `/usr/bin/safaridriver --enable` guidance is copy-only and the app never opens Terminal, never
+  runs `--enable`, and never uses `sudo`.
+- **Own-code capture — closed.** `apps/AntonCU/Sources/AntonCU/WindowCapture.swift` captures
+  windows in-process (`CALayer.render(in:)` for layer-backed views with a `cacheDisplay` fallback;
+  no `/usr/sbin/screencapture` and no subprocess). Verification hooks in `AppVerification.swift`:
+  `ANTON_CU_UI_PREVIEW`, `ANTON_CU_UI_ROUTE`, `ANTON_CU_UI_ONBOARDING`, `ANTON_CU_UI_GUIDE`,
+  `ANTON_CU_UI_HUD`, `ANTON_CU_UI_FLASH_PREVIEW`, `ANTON_CU_UI_APPEARANCE=light|dark`,
+  `ANTON_CU_CAPTURE_WINDOW=<png path>`. `ANTON_CU_UI_GUIDE=1` uses the verification-only
+  `PanelPresenter.showPermissionGuideForVerification` (no probe, no Settings pane); the user-facing
+  `beginPermissionGuide` probes first and short-circuits when both permissions are granted.
+  `scripts/capture-app.sh` captures every route/theme into `build/ui-captures/`
+  (`<slug>-<theme>.png`, `03-card-<theme>.png`, `03-guide-<theme>.png`);
+  `scripts/visual-conformance.sh` runs capture-app then `scripts/compare-ui-captures.swift` →
+  `build/ui-captures/report.md`. The comparator supports png/jpg/jpeg, normalizes Retina captures,
+  splits route 03 into card/guide files (host permission-state dimension mismatch is REVIEW),
+  compares route 07's top-left primary preview crop review-only, and has `--self-test` (PASS, 0
+  failures). Latest live comparison: **14 PASS (deltas 11.1–19.9), 6 REVIEW, overall PASS**.
+  Service-backed guide data needs a Developer ID-signed app (the service enforces the app-identity
+  peer gate); unsigned local builds still capture the non-service panels.
+- **CLI/MCP parity — closed.** `anton-cu` now has per-tool kebab-case subcommands mirroring the MCP
+  tool names: 24 in the release build (20 invoke + 4 recording) and 25 with
+  `--features cu-service/debug-tap`, plus `session` (stdin loop over one persistent UDS connection),
+  `service`, `mcp`, and `update`; global `--deadline-ms` (default 180000), `--attachment-dir`, and
+  `--json`; recording consent via an interactive TTY prompt or `--consent` (non-TTY without
+  `--consent` denies and forwards nothing); `get_app_state` reports `screenshot: W×H px`; MCP tool
+  results carry the additive `attachments` array (including `data_base64`) when the UDS reply
+  returns attachments. `scripts/uds-probe.sh` defaults are fixed to
+  `~/Library/Application Support/AntonCU/runtime.sock` and `ANTON-CU-UDS-1`. Naming cleanup: no
+  `KIMI_CU_*` environment variables remain (only `ANTON_CU_*`); update staging prefix
+  `anton-cu-upgrade-`; `debug_tap` log prefix `/tmp/anton-cu-pidtap-`.
+- **Anton identity — recorded.** The Anton mark replaces the earlier iconography on the app icon,
+  the panel logo, the status item, the guide row and the drag source; screens 08 and 09 render no
+  visible Proposal tag or policy line while their `origin: proposal` registry metadata stays; the
+  menu-bar icon chooser (`choose-menu-bar-icon` and five copy keys) is removed and the
+  `menu_bar_icon` wire field is retained and ignored by the shell.
+
+**Route geometry and fixture.** `Route.swift` heights: 01 420×736 (overflows, 84 hidden px), 02
+560×683, 03 430×367 floating, 04 560×736 (overflows, 25), 05 560×736 (overflows, 243), 06 319×42
+hud, 07 320×278 preview, 08 560×639, 09 560×676; only routes 01, 04 and 05 overflow.
+`fixtures/kimicu-0.7.10/ui/panel-navigation.json` is updated to the same geometry and
+`fixtures/kimicu-0.7.10/manifest.json` records sha256
+`e6ccef24de888ba11c00db53efc7c6699d956cbfdd450fbb4185bf4dd2b7d745`; `scripts/fixtures-verify.sh`
+reports OK (58 fixtures).
+
+**Verification and open items.** Recorded on the branch: Rust workspace tests pass (default and
+feature-on), Swift 60 app / 397 ShellKit tests pass, mockup Vitest passes (32 tests), `node
+scripts/gen-ui-registry.mjs --check` OK (9 screens, 136 controls and copy keys),
+`node scripts/measure-mockups.mjs --check` OK (22 measurements), `scripts/fixtures-verify.sh` OK
+(58 fixtures), `compare-ui-captures.swift --self-test` PASS, visual conformance PASS (14 PASS /
+6 REVIEW). Still open: `RT162` (owner-run Safari Settings checkbox verification on 27.4); the
+pre-existing Swift view/glue coverage baselines (no new exclusion added); the branch is not merged
+or released, and `RT174`–`RT176` (`1.0.0`) wait on owner tag go-ahead. Phase 5 documentation
+reconciliation (same 2027-01-01 round) closed the earlier follow-up: the retired
+`settings.menu-bar-icon` row is removed from `docs/ui/UI-COPY-DECK.md` (Gate L1 deck-vs-catalog
+diff empty, 312 keys each), and `docs/ui/UI-BEHAVIOUR.md`, `UI-DATA-MAP.md`, `UI-GAP-REGISTER.md`,
+`UI-DESIGN-SYSTEM.md`, `docs/PARITY.md`, and `docs/UI-CONTRACT.md` now describe the Anton identity
+without a menu-bar icon chooser; remaining `choose-menu-bar-icon` mentions there are explicit
+removal/provenance notes.

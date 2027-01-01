@@ -92,16 +92,17 @@ column, never hand-edited in Xcode. `node scripts/gen-ui-registry.mjs --check` n
 control's `copyKey` has no deck row, so adding a control is a two-file change: the spec, then the
 deck.
 
-**Current key set (2026-12-31).** The deck and the generated catalog hold **319 keys** — the
-`CopyKeys.all` count is 319 after the zero-FDA Safari setup revision (the revision adds twelve keys
-and removes eleven relative to the permission guide's 318). The permission guide had added five `03`
-keys (`onboarding.guide.done`, `onboarding.guide.choose-app`,
-`onboarding.guide.screen-recording.hint`, `onboarding.guide.screen-recording.on`,
-`onboarding.guide.screen-recording.waiting`) and their variants; the deck's Key column remains the
-single source and every new guide key uses the `onboarding.` namespace, while the Safari setup keys
-use the `panel.`, `computer-apps.`, `browser-bridge.` and `error.` namespaces. English only; the
-catalog contains only `en`, and Gate L1 diffs the deck keys against the catalog keys with an empty
-diff.
+**Current key set (2027-01-01).** The deck and the generated catalog hold **312 keys** — the
+`CopyKeys.all` count is 312 after the Anton identity revision (it removes the five menu-bar-icon
+keys, the three Proposal keys `settings.proposal.tag`, `settings.proposal.note` and
+`security.proposal.note`, and adds `onboarding.guide.screen-recording`, leaving 312 from the
+zero-FDA Safari setup revision's 319). History: the permission guide had added five `03` keys
+(`onboarding.guide.done`, `onboarding.guide.choose-app`, `onboarding.guide.screen-recording.hint`,
+`onboarding.guide.screen-recording.on`, `onboarding.guide.screen-recording.waiting`) and their
+variants; the deck's Key column remains the single source and every new guide key uses the
+`onboarding.` namespace, while the Safari setup keys use the `panel.`, `computer-apps.`,
+`browser-bridge.` and `error.` namespaces. English only; the catalog contains only `en`, and Gate L1
+diffs the deck keys against the catalog keys with an empty diff.
 
 ## 3. API rules
 
@@ -276,7 +277,7 @@ French resources are needed for the test. A later approved language adds its cat
 `<locale>.lproj` and updates the release-scope assertion while keeping the picker tests.
 
 **Gate L1 — static: the catalog's keys equal the deck's keys.** `xcrun xcstringstool print` emits the
-catalog's keys, one per line (319 at 2026-12-31 on both sides). The extraction covers every deck key
+catalog's keys, one per line (312 on both sides at 2027-01-01). The extraction covers every deck key
 table (its keys contain a dot) plus
 the §6 `error.*` keys and excludes the §6 wire-code column. Diff the two key lists, both `LC_ALL=C sort -u`;
 an empty diff is the pass, and every output line is a key to add or delete:

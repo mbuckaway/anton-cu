@@ -11,8 +11,8 @@
 
 set -uo pipefail
 
-DEFAULT_SOCKET="${HOME}/Library/Application Support/KimiCU/runtime.sock"
-DEFAULT_PROTOCOL="KimiCU-UDS-1"
+DEFAULT_SOCKET="${HOME}/Library/Application Support/AntonCU/runtime.sock"
+DEFAULT_PROTOCOL="ANTON-CU-UDS-1"
 readonly DEFAULT_SOCKET DEFAULT_PROTOCOL
 
 usage() {

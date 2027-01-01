@@ -155,6 +155,36 @@ import Testing
         #expect(presenter.currentRoute == .computerApps)
     }
 
+    @Test("verification guide hook shows the guide when both permissions are granted")
+    func verificationGuideShowsWhenGranted() async throws {
+        let environment = try TestEnvironment()
+        defer { environment.cleanup() }
+        let server = try makeServer(environment, admin: [
+            "permissions.guide": [.ok(guideJSON(
+                variant: "system_app_protection_override", pane: "system_app_protection_override",
+                accessibility: true, screen: true
+            ))],
+            "permissions.ensure": [.ok(ensureJSON(accessibility: true, screen: true))],
+        ])
+        defer { server.stop() }
+        var opened: [GuidePane] = []
+        let presenter = PanelPresenter(
+            client: environment.client(), defaults: makeDefaults(), openPane: { opened.append($0) },
+            relaunch: {}, guideSleep: { _ in }, guideRunTask: { _ in nil }
+        )
+        presenter.show(.dashboard)
+
+        await presenter.beginPermissionGuide(from: .dashboard)
+        #expect(!presenter.isGuideVisible)
+        #expect(opened.isEmpty)
+
+        await presenter.showPermissionGuideForVerification(from: .dashboard)
+
+        #expect(presenter.isGuideVisible)
+        #expect(presenter.guide.variant == .systemAppProtectionOverride)
+        #expect(opened.isEmpty)
+    }
+
     @Test("permissions apply relaunches for the Screen Recording step")
     func permissionsApplyRelaunches() async throws {
         let environment = try TestEnvironment()

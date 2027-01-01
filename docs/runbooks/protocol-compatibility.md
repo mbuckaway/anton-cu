@@ -8,7 +8,15 @@ update error codes, `settings.get`/`settings.set`, the four recording MCP tools,
 app/onboarding, RE7 lifecycle, RE8 record/replay, RE9 distribution/update via PR #31, squash `68391f9`; RE10 parity closure via PR #33, squash `e6e56aa`; RE11 UI contract conformance via PR #35, squash
 `240b4ab`), and RE12 is in progress (`RT148`–`RT163` DONE; `RT160` and `RT164`–`RT171` DONE in the closeout PR; `RT161` is closed as superseded by the 2026-12-31 zero-FDA Safari setup design and `RT162` remains owner-run copy-only verification, no longer on the product path). The admin set drops `mcp.safari.enable` (2026-12-31) and the Safari error codes `webdriver_plist_denied` and `safari_restart_required` are removed. Field-by-field shapes and the
 `match`/`fixed` disposition of every wire element are owned by `PARITY.md`; this runbook owns
-the **compatibility rules** and the pin.
+the **compatibility rules** and the pin. **Updated 2027-01-01 (`topic/permission-guide`, uncommitted
+working tree; not merged and not released):** the `anton-cu` tool client gained per-tool kebab-case
+subcommands mirroring the MCP tool names (24 in the release build: 20 invoke + 4 recording; 25 with
+`--features cu-service/debug-tap`), a `session` loop over one persistent UDS connection, global
+`--deadline-ms`/`--attachment-dir`/`--json` flags, and recording consent via a TTY prompt or
+`--consent`; MCP tool results carry additive `attachments` (including `data_base64`) when the UDS
+reply returns attachments; `get_app_state` reports `screenshot: W×H px` (§1.6, §1.9).
+`scripts/uds-probe.sh` defaults to `~/Library/Application Support/AntonCU/runtime.sock` and
+`ANTON-CU-UDS-1`.
 
 **Decides:** RD-2 (one authenticated UDS control plane, no NSXPC — a deliberate `fixed` divergence),
 RD-4 (capability in the service, front-ends orchestrate), RD-5 (observation contract), RD-7 (loopback
@@ -18,8 +26,9 @@ correction.
 
 **Applies to:** `crates/cu-service` (the server), the MCP stdio front-end (`anton-cu mcp`, whose
 `tools/list` advertises the observation tools and the four recording tools; the recording tools are
-implemented in `cu-service::mcp::recording` and appended by `mcp::server::tools_list`), the SwiftUI
-shell's UDS client, and any third-party same-user agent that speaks the protocol directly.
+implemented in `cu-service::mcp::recording` and appended by `mcp::server::tools_list`), the
+`anton-cu` tool client and `anton-cu session` loop (§1.9), the SwiftUI shell's UDS client, and any
+third-party same-user agent that speaks the protocol directly.
 
 **Companions:** `DESIGN.md` §4.2 and §6 (the frozen data contract), `PARITY.md` (the wire matrix
 and the oracle pin), `docs/CI-AND-RELEASE.md` §4 step 10 (registry drift) and §4 step 4 (the suite that
@@ -240,6 +249,14 @@ A result may carry attachments with `id`, `screenshot_id`, optional `window_id`,
 `byte_length`, `data_base64`, and `sha256` (`DESIGN.md` §6.3). `sha256` is computed over the decoded
 bytes, not the base64 text. Attachment bytes are data; the framing body cap still applies. A client
 that does not expect an attachment ignores it; it never treats a missing payload as an empty file.
+When a UDS reply carries attachments, the `anton-cu mcp` tool result adds the additive
+`attachments` array (including `data_base64`) to an object value, or wraps a non-object value as
+`{"value": ..., "attachments": [...]}` (`crates/cu-service/src/mcp/result.rs`); a reply without
+attachments keeps the value unchanged. The `anton-cu` CLI with `--attachment-dir <DIR>` writes
+returned image attachments into `<DIR>` and adds `attachment_files` (the written paths) to the JSON
+reply instead of inlining the base64 payload (`crates/cu-service/src/cli/dispatch.rs`).
+`get_app_state` reports its primary screenshot as `screenshot: W×H px` in the rendered observation
+text (`crates/cu-core/src/observation/render.rs`).
 
 ### 1.7 MCP stdio front-end
 
@@ -311,6 +328,32 @@ nothing.
   failures).
 - Both update ops return the same failure envelope on a typed error; clients treat the code as
   additive and apply rule 6's unknown-code mapping.
+
+### 1.9 CLI tool client and session
+
+`anton-cu` (the same binary as `anton-cu service` / `anton-cu mcp`) is also a UDS client of the
+version-1 protocol; every subcommand uses the same frame, handshake and result-envelope rules as
+the other clients.
+
+- Per-tool subcommands mirror the MCP tool names in kebab-case: 24 in the release build (20 invoke
+  tools + the four recording subcommands `event-stream-start`, `event-stream-status`,
+  `event-stream-stop`, `event-stream-start-task`) and 25 with `--features cu-service/debug-tap`
+  (adds `debug-tap`). The verb subcommands are `service`, `mcp`, `update`, and `session`.
+- `anton-cu session` reads one tool (or recording) subcommand per line from stdin until EOF over a
+  single persistent UDS connection; `service`, `mcp`, `update` and `session` are rejected as
+  session lines. Recording state (the last started session id) is remembered across session lines.
+- Global flags: `--deadline-ms <MS>` (default `180000`), `--attachment-dir <DIR>` (writes returned
+  image attachments into `<DIR>` and adds `attachment_files` to the JSON reply), and `--json`
+  (one-line JSON output).
+- Recording starts (`event-stream-start`, `event-stream-start-task`) require consent: an
+  interactive TTY prompt, or `--consent` to grant consent without a prompt. A non-TTY without
+  `--consent` returns the `consent_denied` error and forwards nothing to the service; the service
+  still enforces `consent:true` on `recording.start`.
+- `get_app_state` reports the primary screenshot as `screenshot: W×H px` in its rendered text. A
+  tool result with attachments becomes the `anton-cu mcp` additive `attachments` array (including
+  `data_base64`) when the UDS reply returns attachments (§1.6).
+- The `anton-cu update` helper keeps its one-line result contract (`{"ok":true}` or
+  `{"ok":false,"error_code":"update_..."}`, §1.8).
 
 ## 2. Changing the protocol
 
@@ -458,4 +501,5 @@ The gate proves the pin two ways: the fixture tests decode the committed artifac
 | The peer-identity policy | Rule 10, §2, and the `fixed` parity row that records the divergence |
 | An artifact's contents | §3 (bytes and SHA-256) in the same PR |
 | The MCP framing or the recording front-end | §1.7 and `DESIGN.md` §4.2 |
+| The CLI tool client, `session` loop, consent, or attachment mapping | §1.6, §1.9, `crates/cu-service/src/cli/`, `crates/cu-service/src/mcp/result.rs` |
 | The oracle pin | `PARITY.md` §Oracle pin; never only here |

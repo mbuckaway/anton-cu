@@ -45,9 +45,11 @@ persists across launches — because a drag has no keyboard path.
 
 `AntonCU.app` ships `LSUIElement=true`: no Dock icon, no app-switcher entry, one `NSStatusItem`
 (`docs/REQUIREMENTS.md` R-80, `docs/ARCHITECTURE.md:124`). The status item is host chrome outside the
-registry (`mockups/src/screens/control-spec.json:1922-1925`) with no screen-scoped id.
-`choose-menu-bar-icon` (`mockups/src/screens/08-settings-updates.tsx:65-77`) swaps the template image on
-that one item and never creates a second.
+registry (`mockups/src/screens/control-spec.json:1922-1925`) with no screen-scoped id. It shows the
+Anton mark as a template image (`AntonMarkAsset.templateImage`); there is no icon chooser anywhere
+(`choose-menu-bar-icon` is removed; the wire `menu_bar_icon` field is retained server-side and
+ignored by the shell). The Anton mark is the single identity on the app icon, panel logo, status
+item, guide app row and drag source.
 
 ### 2.2 Open: a panel, not a dropdown
 
@@ -141,7 +143,7 @@ footer do not.
 | 6 | `open-safari-setup` | Button | Return opens the Safari setup dialog (§5.1) |
 | 7-10 | `toggle-agent-claude`, `toggle-agent-codex`, `toggle-agent-gemini`, `toggle-agent-kimi` | Button | In that order; each copies that agent's MCP setup — announced `Copied`, or `Could not copy` — and writes nothing. |
 | 11 | `open-agent-connections` | Link | Return pushes `05` (`:219-226`). |
-| 12 | `grant-permissions` | Button | Hides the main panel, opens the first unmet System Settings pane (`permissions.guide` decides the pane; Accessibility / System & App Protection Override on macOS 27.3 and later, or Screen Recording when Accessibility is granted), raises the card surface and shows the floating guide panel; closing the guide restores this route and re-shows the panel. |
+| 12 | `grant-permissions` | Button | Probes first: when both required permissions are already granted nothing opens. Otherwise hides the main panel, opens the first unmet System Settings pane (`permissions.guide` decides the pane; Accessibility / System & App Protection Override on macOS 27.3 and later, or Screen Recording when Accessibility is granted) and shows the single floating guide panel (the onboarding card is the separate first-run surface); closing the guide restores this route and re-shows the panel. |
 | 13 | `open-settings` | Icon button | Drawn in the header (`:60`), tabs here after the body; `⌘,` is the fast path. |
 | 14 | `check-updates` | Button | Footer; disabled while an update is applying. |
 | 15 | `quit` | Button | Footer; Return sends `host:quit` and quits the app. VoiceOver label `Quit Anton-CU`; the accessibility identifier `anton-cu.panel-dashboard.quit` is not spoken. |
@@ -169,20 +171,25 @@ no TCC permission and is enabled in Safari Settings from the Dashboard.
 
 ### 3.3 Permissions onboarding — `03-permissions-onboarding` (floating)
 
-Route `03` has two surfaces: the first-run **card** (`onboarding-card`) and the separate non-activating
-**guide panel** (`PermissionGuidePanel`), which the mockup and capture show as the second card
-(`onboarding-guide`). The card is the only surface opened at first-run launch; the guide panel appears
-only on an explicit user action (`grant-permissions`, the card's `settings-accessibility-toggle`, or
-the Accessibility → Screen Recording transition while the guide is already user-started and visible).
-The service selects the guide variant and pane with `permissions.guide`; the shell renders the matching
-copy variant and opens the returned pane, and decides no permission. On macOS 27.3 and later the
-service returns variant `system_app_protection_override` and pane `system_app_protection_override`
+Route `03` has two surfaces: the first-run **card** (`onboarding-card`) and the separate
+non-activating **guide panel** (`PermissionGuidePanel`), the single guide surface; the route-03
+capture records them as separate files (`03-card-<theme>.png` and `03-guide-<theme>.png`). The card
+is the only surface opened at first-run launch; the guide panel appears only on an explicit user
+action (`grant-permissions`, the card's `settings-accessibility-toggle`, or the Accessibility →
+Screen Recording transition while the guide is already user-started and visible). Starting the guide
+from the dashboard (`grant-permissions`) probes first and short-circuits when both required
+permissions are already granted (nothing opens — no panel, no System Settings pane). The service
+selects the guide variant and pane with `permissions.guide`; the shell renders the matching copy
+variant and opens the returned pane, and decides no permission. On macOS 27.3 and later the service returns variant
+`system_app_protection_override` and pane `system_app_protection_override`
 (`override_pane_verified: true`); the pane opens through the modern
 `x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility` deep
-link, with the legacy `com.apple.preference.security?…` URL only as a fallback. Once the guide is
-user-started, the flip of Accessibility to granted opens the next required pane (Screen Recording,
-`…PrivacySecurity.extension?Privacy_ScreenCapture`) once. Guidance only: the user performs every
-grant; Anton-CU never prompts, never writes TCC, and never uses a private API, `TCC.db` or `sudo`.
+link, with the legacy `com.apple.preference.security?…` URL only as a fallback. The 27.4 copy names
+the panes **System & App Protection Override** and **Screen & System Audio Recording**. Once the
+guide is user-started, the flip of Accessibility to granted opens the next required pane (Screen
+Recording, `…PrivacySecurity.extension?Privacy_ScreenCapture`) once. Guidance only: the user performs
+every grant; Anton-CU never prompts, never writes TCC, and never uses a private API, `TCC.db` or
+`sudo`.
 
 **Card controls**
 
@@ -208,14 +215,17 @@ never tab stops. `guide-hint` and `guide-status` change with the live phase; the
 permission values every 0.5 s while visible with the immediate probe
 `permissions.ensure{needs_ax:false, needs_screen:false}`, so the step indicator and
 status line advance without user action. When both required permissions are granted, the panel shows
-Done and closes after a 1 s hold (design choice). The guide panel docks centred 16 pt below the System
-Settings window, clamped to the screen edges, with a centred fallback when Settings is not on screen
-(§8). Its tracking reads only the System Settings window owner and bounds (`CGWindowListCopyWindowInfo`
-owner PID plus `kCGWindowBounds`); `kCGWindowName` is never read, and the tracker needs no Accessibility
-or Screen Recording grant. On macOS 27.3 and later the copy directs
-the user to System Settings ▸ Privacy & Security ▸ System & App Protection Override, `+` → **Choose
-App**, select Anton-CU, and enable it; the broad machine-wide override is never instructed or
-mentioned as a user path. Non-activating exception in §3.10.
+Done and closes after a 1 s hold (design choice). The guide panel docks **16 pt to the left or right
+of the System Settings window** — whichever side has more room inside that screen's `visibleFrame` —
+top-aligned with the window and clamped inside the visible frame (never below), with a centred
+fallback in the main screen's visible frame when Settings is not on screen (§8). Its tracking reads
+only the System Settings window owner and bounds (`CGWindowListCopyWindowInfo` owner PID plus
+`kCGWindowBounds`); `kCGWindowName` is never read, and the tracker needs no Accessibility
+or Screen Recording grant. On macOS 27.3 and later the copy (the 27.4 pane names are **System & App
+Protection Override** and **Screen & System Audio Recording**) directs the user to System Settings ▸
+Privacy & Security ▸ System & App Protection Override, `+` → **Choose App**, select Anton-CU, and
+enable it; the broad machine-wide override is never instructed or mentioned as a user path.
+Non-activating exception in §3.10.
 
 **Keyboard path.** `guide-close`, and `permissions-apply` in the Screen Recording phase, are tab
 stops when the guide panel is key (user clicked it); pointer and VoiceOver remain available when it is
@@ -291,11 +301,13 @@ registered on `07` and is a container, so it is not a tab stop.
 |---|---|---|
 | 1 | `panel-back` | Pops to the pushing route. |
 | 2 | `toggle-launch-at-login` | Persists through `settings.set`. |
-| 3 | `choose-menu-bar-icon` | Opens the picker; the status item changes only on commit. |
-| 4 | `choose-language` | Opens the language menu; the chosen language applies immediately and is persisted. Present and focusable only when a second localization is available; otherwise skipped. |
-| 5 | `settings-check-updates` | One three-press action (§4.1): `Check for updates` → `Download update` → `Apply update`. Disabled while a check, download, verification or apply is running; enabled in `idle`, `available`, `up-to-date` and `failed`. The `available` reply caches the payload and shows `Download update`; the `update.prepare` reply's additive `staged:true` shows `Apply update`; the third press spawns the `anton-cu update` helper. A blocked helper result keeps the staged update and leaves the button enabled on `Apply update`. |
-| 6 | `open-security` | Return pushes `09`. |
+| 3 | `choose-language` | Opens the language menu; the chosen language applies immediately and is persisted. Present and focusable only when a second localization is available; otherwise skipped. |
+| 4 | `settings-check-updates` | One three-press action (§4.1): `Check for updates` → `Download update` → `Apply update`. Disabled while a check, download, verification or apply is running; enabled in `idle`, `available`, `up-to-date` and `failed`. The `available` reply caches the payload and shows `Download update`; the `update.prepare` reply's additive `staged:true` shows `Apply update`; the third press spawns the `anton-cu update` helper. A blocked helper result keeps the staged update and leaves the button enabled on `Apply update`. |
+| 5 | `open-security` | Return pushes `09`. |
 
+There is no menu-bar icon chooser (`choose-menu-bar-icon` is removed; the Anton mark is the fixed
+identity on the app icon, panel logo, status item, guide row and drag source, and the wire
+`menu_bar_icon` field is retained server-side and ignored by the shell).
 `update-state`, the three privacy rows and `provenance-row` are read-only. `choose-language` is
 present and focusable only when a second localization is available; with English only it is skipped.
 The route has no footer, so nothing follows `open-security`
@@ -310,24 +322,25 @@ the same copy (§6.3).
 | 1 | `panel-back` | Return pops to `08`. |
 
 Read-only (`docs/UI-CONTRACT.md` §5.5): eleven status rows are read, never focused, and Up/Down scroll
-the body when the root has focus. This is the one route where "no focusable control" is the right answer.
+the body when the root has focus. This is the one route where "no focusable control beyond
+`panel-back`" is the right answer.
 
 ### 3.10 Floating surfaces: initial focus and non-activating exceptions
 
 | Surface | Appears when | Initial focus | Activation | Keyboard reach |
 |---|---|---|---|---|
 | `03` card | First run, or `grant-permissions`/`settings-accessibility-toggle` when the guide starts | Card root | Non-activating; System Settings stays frontmost, which is the point of the guide | Tab only when the card is key (user clicked it); pointer and VoiceOver otherwise |
-| `03` guide panel | Explicit user action only: `grant-permissions`, the card's `settings-accessibility-toggle`, or the Accessibility → Screen Recording transition while the guide is user-started and visible | Panel root | Non-activating floating `NSPanel` (`styleMask` `[.borderless, .nonactivatingPanel]`, `level = .modalPanel`, `canBecomeKey = true`, `canBecomeMain = false`, `becomesKeyOnlyIfNeeded = true`, `hidesOnDeactivate = false`); System Settings stays frontmost | Tab only when the panel is key (user clicked it); pointer and VoiceOver otherwise; `guide-close` first, `permissions-apply` in the Screen Recording phase |
+| `03` guide panel | Explicit user action only: `grant-permissions`, the card's `settings-accessibility-toggle`, or the Accessibility → Screen Recording transition while the guide is user-started and visible; `grant-permissions` probes first and short-circuits when both required permissions are already granted (nothing opens) | Panel root | Non-activating floating `NSPanel` (`styleMask` `[.borderless, .nonactivatingPanel]`, `level = .modalPanel`, `canBecomeKey = true`, `canBecomeMain = false`, `becomesKeyOnlyIfNeeded = true`, `hidesOnDeactivate = false`); System Settings stays frontmost | Tab only when the panel is key (user clicked it); pointer and VoiceOver otherwise; `guide-close` first, `permissions-apply` in the Screen Recording phase |
 | `06` HUD | A consented start | HUD root | Non-activating; never steals focus (`docs/REQUIREMENTS.md` R-87) | Same; the discard confirmation additionally accepts no keys while the HUD is not key |
 | `07` preview | A frame request for the target | Preview root | Non-activating; must not pull focus from the app the agent drives | Same; `preview-close` stays pointer- and VoiceOver-reachable in every state |
 
 First-run launch shows the card only; it never opens System Settings or the guide panel. The guide
-panel docks centred 16 pt below the System Settings window, clamped to the screen edges, and falls
-back to the centred position on the main screen when Settings is not on screen; it never covers the
-Settings window in the normal case. The card docks beside the Settings window, never over it
-(`mockups/src/screens/03-permissions-onboarding.tsx:19-31`). The HUD's controls are the user's only
-stop/discard path, so the HUD stays reachable by pointer and VoiceOver while it is not key; it is not a
-keyboard-only surface.
+panel docks 16 pt to the left or right of the System Settings window (whichever side has more room
+inside the visible frame), top-aligned with it and clamped inside the visible frame — never below —
+and falls back to the centred position in the main screen's visible frame when Settings is not on
+screen; it never covers the Settings window. The card is the separate first-run surface and never
+covers the Settings window. The HUD's controls are the user's only stop/discard path, so the HUD
+stays reachable by pointer and VoiceOver while it is not key; it is not a keyboard-only surface.
 
 ### 3.11 Default focus and first Tab
 
@@ -601,7 +614,6 @@ in Swift.
 | 07 | `preview-paused` | Group | Paused preview | Paused | Registered on `07` (G-07); container only, not a tab stop |
 | 08 | `settings-updates` | Group | Settings & About | Anton-CU 0.1.0-dev | — |
 | 08 | `toggle-launch-at-login` | Switch | Launch at login | On / Off | Starts the menu-bar app when you sign in |
-| 08 | `choose-menu-bar-icon` | Button | Choose | A mark / Shield / Grid | Chooses the menu-bar icon |
 | 08 | `choose-language` | Button | Choose (accessibility label: Choose language) | English | Chooses the display language; appears only when more than one language is installed |
 | 08 | `settings-check-updates` | Button | Check for updates / Download update / Apply update | Idle / Checking… / Update available / Verifying / Applying / Failed / Up to date | One three-press action for check, prepare/download and apply (§4.1); the additive `staged:true` reply selects the `Apply update` label; nothing is downloaded without it |
 | 08 | `update-state` | Static text | Update status | Up to date / Checking… / Update available / Verifying / Applying / Failed / `state.update.blocked-recording` / `state.update.blocked-operation` | Also announced on change using the existing `state.update.*` copy (§6.3); the spoken label is `settings.update-state.a11y` |
@@ -670,7 +682,7 @@ count first ("Four agents checked. One conflict.") with detail on demand.
 
 **Floating surfaces.** The HUD persists its origin in `UserDefaults` under `recordingHud.origin.x` and `recordingHud.origin.y`, written after a nudge, a grip drag and a content-size change; on launch it restores the saved origin clamped to the visible frame via `RecordingHudGeometry.clamped` (with the anchor size), and when no origin is saved it anchors bottom-centre of `NSScreen.main.visibleFrame`. The preview stack anchors top-right of the display holding the target app's focused window, falls back to the main screen, offsets each additional preview by 4 pt, and is capped at 320 pt wide. Both clamp before ordering on screen and re-clamp on the same notifications as the panel, so neither can land entirely off-screen.
 
-**Guide panel tracking.** While the guide panel is visible, `SettingsWindowTracker` polls about 30 times a second (33 ms cadence, design choice) and repositions the panel on every tick. It finds the System Settings window from `CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)` by matching the window owner PID whose `NSRunningApplication.bundleIdentifier` is `com.apple.systempreferences`, and reads only `kCGWindowBounds`; it never reads `kCGWindowName` and requires no Accessibility or Screen Recording grant. The panel is centred horizontally on the Settings window, 16 pt below its bottom edge, clamped to the screen containing the window's centre (the primary screen drives the Core Graphics flip height); when no Settings window is on screen — or it is off every display — the panel is centred on the main screen. Tracking starts on show and stops on hide, close and Done.
+**Guide panel tracking.** While the guide panel is visible, `SettingsWindowTracker` polls about 30 times a second (33 ms cadence, design choice) and repositions the panel on every tick. It finds the System Settings window from `CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)` by matching the window owner PID whose `NSRunningApplication.bundleIdentifier` is `com.apple.systempreferences`, and reads only `kCGWindowBounds`; it never reads `kCGWindowName` and requires no Accessibility or Screen Recording grant. The panel docks 16 pt to the left or right of the Settings window — whichever side has more room inside that screen's `visibleFrame`, with a tie choosing the right — top-aligned with the window and clamped inside the visible frame (never below); the screen is the one containing the window's centre (the primary screen drives the Core Graphics flip height); when no Settings window is on screen — or it is off every display — the panel is centred in the main screen's visible frame. Tracking starts on show and stops on hide, close and Done.
 
 ## 9. Accessibility audit
 
@@ -724,13 +736,14 @@ For `UI-GAP-REGISTER.md`; none may be resolved by inventing a control.
 
 1. **Quit reachability — resolved (RT164, 2026-12-28).** The dashboard footer carries the registered
    `quit` button (control `panel-dashboard.quit`), added as the 121st control after `check-updates`
-   (the 2026-12-31 permission-guide controls later brought the registry to 130, and the zero-FDA
-   Safari setup revision later that day brought it to 137):
+   (the 2026-12-31 permission-guide controls later brought the registry to 130, the zero-FDA Safari
+   setup revision later that day brought it to 137, and the 2027-01-01 Anton identity revision
+   brought it to 136):
    role `button`, kind `button`, action `host:quit`, copy key `panel.quit`, VoiceOver label
    `Quit Anton-CU` (`a11yLabelKey` `panel.quit`; the identifier `anton-cu.panel-dashboard.quit` is not
    spoken). Pressing it calls `HostActions.quit()` → `NSApplication.shared.terminate(nil)`; it is not
-   an interception of `⌘Q`, which stays menu-only. `CopyKeys.all.count` is 319 and the registry is
-   9 screens / 137 controls (`01` has 35, `03` has 17 after the zero-FDA Safari setup revision).
+   an interception of `⌘Q`, which stays menu-only. `CopyKeys.all.count` is 312 and the registry is
+   9 screens / 136 controls (`01` has 35, `03` has 17, `08` has 10, `09` has 12).
    History: `⌘Q` is menu-only and the app is almost never
    active, so a keyboard-only user could not quit without a pointer; a fix needed a registered entry
    point, not an interception of `⌘Q`; decided 2026-12-27 for implementation in RE12 `RT164`.

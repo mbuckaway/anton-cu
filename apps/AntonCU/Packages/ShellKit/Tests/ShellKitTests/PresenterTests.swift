@@ -90,11 +90,14 @@ struct PresenterTests {
 
     @Test("keeps the shell free of service-state writes")
     func noServiceStateWrite() throws {
+        // `WindowCapture.swift` writes only the verification PNG path supplied by the
+        // `ANTON_CU_CAPTURE_WINDOW` env hook; it never writes service state.
+        let verificationOnly = Set(["WindowCapture.swift"])
         let files = RepoPaths.swiftFiles(under: "apps/AntonCU/Sources")
             + RepoPaths.swiftFiles(under: "apps/AntonCU/Packages/ShellKit/Sources")
         let writeTokens = [".write(to:", "createFile(", "createDirectory(", "removeItem("]
         var hits: [String] = []
-        for file in files {
+        for file in files where !verificationOnly.contains(file.lastPathComponent) {
             let text = try String(contentsOf: file, encoding: .utf8)
             for token in writeTokens where text.contains(token) {
                 hits.append("\(file.lastPathComponent):\(token)")

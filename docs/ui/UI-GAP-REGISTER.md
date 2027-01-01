@@ -96,10 +96,10 @@ Disk Access controls — `computer-apps.permission-full-disk-access`,
 `close-safari-setup`, `safari-setup-done`, `safari-automation-steps`, `open-safari-settings`,
 `safari-driver-optional`, `copy-safaridriver-enable`) and three on `04-browser-bridge`
 (`open-safari-settings`, `safari-driver-optional`, `copy-safaridriver-enable`, placed after
-`safari-setup-steps` around the existing `copy-safari-setup`). The registry is **9 screens, 137
-controls**: `01` 35, `02` 9, `03` 17, `04` 22, `05` 16, `06` 7, `07` 8, `08` 11, `09` 12.
-`CopyKeys.all.count` is **319** (the revision adds twelve keys and removes eleven); the deck and the
-generated catalog agree. `mcp.safari.enable` is removed, leaving 16 frozen admin ops; the error codes
+`safari-setup-steps` around the existing `copy-safari-setup`). The registry became 9 screens, 137
+controls (superseded: see the Anton identity entry below) and `CopyKeys.all.count` became 319 (the
+revision adds twelve keys and removes eleven); the deck and the generated catalog agree.
+`mcp.safari.enable` is removed, leaving 16 frozen admin ops; the error codes
 `webdriver_plist_denied` and `safari_restart_required` are removed; `toggle-safari-mcp` sends
 `mcp.safari.set` only; the Restart Safari dialog opens locally from `safari-setup-done`;
 `permissions.ensure` takes `{needs_ax, needs_screen, timeout_ms?}` and replies `{ok, accessibility,
@@ -108,7 +108,22 @@ screen_recording, input_monitoring:"not_required"}` (no `full_disk_access`);
 opens Terminal, never runs `/usr/bin/safaridriver --enable`, and never uses `sudo`; the optional
 command is copy-only. `PR-16` is closed as superseded (§4). The mockup, registry, inventory,
 measurements (02 9 controls 560 × 683 fit; 03 card 430 × 293; 04 22 controls 560 × 736 scroll 701;
-09 12 controls 560 × 695 fit), screenshots, snapshots and the UI documents move together.
+09 12 controls 560 × 695 fit), screenshots, snapshots and the UI documents move together. (The
+measurements in that dated line are historical; the 2027-01-01 reconciliation below carries the
+current geometry.)
+
+**2027-01-01 (Anton identity revision):** the Anton mark replaces the earlier iconography on the
+app icon, panel logo, status item, guide app row and drag source, and screens `08`/`09` render no
+visible Proposal tag or note (their `origin: proposal` metadata remains in the registry). The
+`choose-menu-bar-icon` control on `08` and its five menu-bar-icon copy keys are removed, the three
+Proposal keys (`settings.proposal.tag`, `settings.proposal.note`, `security.proposal.note`) are
+removed, and `onboarding.guide.screen-recording` is added. The registry is **9 screens, 136
+controls**: `01` 35, `02` 9, `03` 17, `04` 22, `05` 16, `06` 7, `07` 8, `08` 10, `09` 12.
+`CopyKeys.all.count` is **312**; the deck and the generated catalog agree (Gate L1 empty diff). The
+wire `menu_bar_icon` field is retained server-side and ignored by the shell. The route geometry is
+reconciled to the measured mockups: 02 560 × 683, 03 card 430 × 337 / guide 430 × 366, 04 560 × 736
+(frozen hidden-px policy 25; mockup scroll 701/612), 08 560 × 639, 09 560 × 676; only 01, 04 and 05
+overflow and scroll.
 
 The 19 added registrations split into **12 new-side registrations and 7 cross-screen testid
 reuses**:
@@ -148,7 +163,7 @@ inventory top to bottom — so each new row has a fixed place, not just a fixed 
 | `04` | 19 | `check-updates` | footer, last |
 | `05` | 16 | `check-updates` | footer, last |
 | `07` | 8 | `preview-paused` | after `preview-retry-paused`; the container `G-07` registers |
-| `08` | 4 | `choose-language` | immediately after `choose-menu-bar-icon`, before `settings-check-updates` |
+| `08` | 4 (now 3) | `choose-language` | immediately after `choose-menu-bar-icon`, before `settings-check-updates` at the 1.0 lock; after the 2027-01-01 removal of the icon chooser it sits directly after `toggle-launch-at-login` |
 | `08` | 10 | `provenance-row` | between `privacy-loopback` and `open-security` |
 | `08` | 11 | `open-security` | last, the Privacy card's exit to `09` |
 
@@ -166,7 +181,7 @@ existing text, not new decisions.
 | §5.4 item 4 | "Its container (`preview-paused`) is not in the frozen registry; the shell may reuse the preview window's identifiers." | `preview-paused` is registered; the shell must use it and must not alias the live preview. |
 | §6 shared-chrome row | Listed `security-line` among unregistered shared chrome. | Removed from that row; it is per-screen on `01`, `02` and `04` (`G-04`). The row keeps `menu-bar` and `panel-back`. |
 | §0 "machine-checked"; §2 schema | "The contract is machine-checked", schema `version: 1`. | Machine-checked for spec → JSON → inventory only; the prose and the mockup markup are not scanned, which is how §6 drifted. Schema is `version: 2`. |
-| `RE6` task sheet | RT59 prerequisite 4 (`registry.ts` as source, `version: 1`, 101 controls); RT61 nineteen, RT62 eight, RT63 seven, RT64 15, RT65 17 plus "19 tasks / 101 controls" and "route 04 still owns 17 ids"; RT66 "eight and twelve"; RT67 seven and "`preview-paused` … is not added". | 26 / 11 / 9 / 19 / 16 / 7 / 8 / 11 / 13 at the 1.0 lock (121 after RE12 `RT164` adds `panel-dashboard.quit` on `01`, 2026-12-28; 130 after the 2026-12-31 permission guide adds nine controls on `03`, which then had 18; **35 / 9 / 17 / 22 / 16 / 7 / 8 / 11 / 12 = 137** after the 2026-12-31 zero-FDA Safari setup revision); source is `control-spec.json`, schema 2. The task count is unchanged (19: RT59–RT68, RT107–RT115), and the `14 capability keys` figure in RT62 is a service capability count, not a UI count, so it stands. |
+| `RE6` task sheet | RT59 prerequisite 4 (`registry.ts` as source, `version: 1`, 101 controls); RT61 nineteen, RT62 eight, RT63 seven, RT64 15, RT65 17 plus "19 tasks / 101 controls" and "route 04 still owns 17 ids"; RT66 "eight and twelve"; RT67 seven and "`preview-paused` … is not added". | 26 / 11 / 9 / 19 / 16 / 7 / 8 / 11 / 13 at the 1.0 lock (121 after RE12 `RT164` adds `panel-dashboard.quit` on `01`, 2026-12-28; 130 after the 2026-12-31 permission guide adds nine controls on `03`, which then had 18; 137 after the 2026-12-31 zero-FDA Safari setup revision, when the split was 35 / 9 / 17 / 22 / 16 / 7 / 8 / 11 / 12; **35 / 9 / 17 / 22 / 16 / 7 / 8 / 10 / 12 = 136** after the 2027-01-01 Anton identity revision removes `choose-menu-bar-icon` on `08`); source is `control-spec.json`, schema 2. The task count is unchanged (19: RT59–RT68, RT107–RT115), and the `14 capability keys` figure in RT62 is a service capability count, not a UI count, so it stands. |
 | Protocol runbook §1.4 | 11 admin ops. | 16: adds `settings.get`, `settings.set`, `mcp.safari.get`, `mcp.safari.set`, `mcp.safari.check`, matching [`../ARCHITECTURE.md`](../ARCHITECTURE.md) §4.2. `mcp.safari.enable` was removed by the 2026-12-31 zero-FDA Safari setup revision (the count was 17 before it). |
 
 ## 4. Residual open items (not gaps)
@@ -230,7 +245,7 @@ or, for `RC-05`, the added registered control.
 | `RC-02` | Safari ownership conflict diff | **Decision:** no control. The diff renders inside `panel-dashboard.safari-mcp-status`, which already carries each agent's `absent` / `equivalent` / `conflict` state. | Cross-link: [`UI-DATA-MAP.md`](UI-DATA-MAP.md) §6 and §6.2 item 2. |
 | `RC-03` | Update download/apply | **Resolved:** `settings-updates.settings-check-updates` is the single three-press multi-state action (Check for updates → Download update → Apply update): press 1 sends `update.check`, press 2 (`update.prepare`) is the download press, and press 3 (the local `anton-cu update` helper) is the apply press, so no separate download or apply control exists. | Cross-link: [`UI-BEHAVIOUR.md`](UI-BEHAVIOUR.md) §4.1; [`UI-DATA-MAP.md`](UI-DATA-MAP.md) §2.1 and §3.8. |
 | `RC-04` | Restart-Safari and Safari-setup dialog close X | **Decision:** not a frozen control. The restart dialog's three buttons are the contract; the Safari setup dialog has the registered `close-safari-setup`. The shell must not add a silent extra close control. | Cross-link: [`UI-BEHAVIOUR.md`](UI-BEHAVIOUR.md) §10 item 4. |
-| `RC-05` | Quit reachability | **Resolved (RT164, 2026-12-28):** the dashboard footer carries the additive control `panel-dashboard.quit` (`quit`) on `01`, appended after `check-updates` and the 121st control; a11y id `anton-cu.panel-dashboard.quit`, role `button`, kind `button`, mockup action `host:quit`, copy key `panel.quit`, VoiceOver label `Quit Anton-CU` (`a11yLabelKey` `panel.quit`; the identifier is not spoken). `HostActions.quit()` calls `NSApplication.shared.terminate(nil)`, injected into `DashboardModel` (default `HostActions.quit`); `DashboardModel.handle("quit")` calls it, and `DashboardView` dispatches `quit` through the model. Copy key `panel.quit` is in `CopyKeys.swift` and the en catalog (`CopyKeys.all.count` 313 at that change; 318 after the 2026-12-31 permission guide; 319 after the zero-FDA Safari setup revision); the registry was 9 screens / 121 controls (`01` has 27; 130 after the permission guide; now 137 with `01` at 35, `03` at 17); the snapshot golden `01-panel-dashboard.txt` is updated; `RouteRegistryTests`, `RegistryDriftTests`, `AppShellTests`, `LocalisationTests` and `DashboardRouteTests` cover it; not an interception of `⌘Q`. Earlier wording (kept as history): open decision because `⌘Q` is menu-only and the accessory app is almost never active, so a keyboard-only user cannot quit; then decided 2026-12-27 for implementation in RT164. | Cross-link: [`UI-BEHAVIOUR.md`](UI-BEHAVIOUR.md) §10 item 1; [`../UI-CONTRACT.md`](../UI-CONTRACT.md) §6; RE12 `RT164`. |
+| `RC-05` | Quit reachability | **Resolved (RT164, 2026-12-28):** the dashboard footer carries the additive control `panel-dashboard.quit` (`quit`) on `01`, appended after `check-updates` and the 121st control; a11y id `anton-cu.panel-dashboard.quit`, role `button`, kind `button`, mockup action `host:quit`, copy key `panel.quit`, VoiceOver label `Quit Anton-CU` (`a11yLabelKey` `panel.quit`; the identifier is not spoken). `HostActions.quit()` calls `NSApplication.shared.terminate(nil)`, injected into `DashboardModel` (default `HostActions.quit`); `DashboardModel.handle("quit")` calls it, and `DashboardView` dispatches `quit` through the model. Copy key `panel.quit` is in `CopyKeys.swift` and the en catalog (`CopyKeys.all.count` 313 at that change; 318 after the 2026-12-31 permission guide; 319 after the zero-FDA Safari setup revision; **312** after the 2027-01-01 Anton identity revision); the registry was 9 screens / 121 controls (`01` has 27; 130 after the permission guide; 137 after the zero-FDA Safari setup revision; now **136** with `01` at 35, `03` at 17, `08` at 10, `09` at 12); the snapshot golden `01-panel-dashboard.txt` is updated; `RouteRegistryTests`, `RegistryDriftTests`, `AppShellTests`, `LocalisationTests` and `DashboardRouteTests` cover it; not an interception of `⌘Q`. Earlier wording (kept as history): open decision because `⌘Q` is menu-only and the accessory app is almost never active, so a keyboard-only user cannot quit; then decided 2026-12-27 for implementation in RT164. | Cross-link: [`UI-BEHAVIOUR.md`](UI-BEHAVIOUR.md) §10 item 1; [`../UI-CONTRACT.md`](../UI-CONTRACT.md) §6; RE12 `RT164`. |
 | `RC-06` | `hud-grip` keyboard move | **Resolved (RT165, 2026-12-28):** the arrow nudge is kept (8 pt per press, 1 pt with Shift) **and** the HUD origin persists across launches. `RecordingHudWindow` takes an injected `UserDefaults` (default `.standard`) and stores the origin under `recordingHud.origin.x` / `recordingHud.origin.y`; on init it restores the saved origin clamped to the visible frame via `RecordingHudGeometry.clamped` (anchor size), else anchors bottom-centre. The origin is persisted after nudge, `dragGrip` and `fitContent`; `RecordingHudOriginPersistenceTests` adds 6 tests. Earlier wording (kept as history): open decision because the arrow nudge is this document set's choice, not recovered behaviour; if rejected, the HUD position must persist instead; then decided 2026-12-27 for implementation in RT165. | Cross-link: [`UI-BEHAVIOUR.md`](UI-BEHAVIOUR.md) §10 item 2; RE12 `RT165`. |
 | `RC-07` | Accessibility mirror | **Resolved:** `settings-accessibility-toggle` is a button (role `button`, action `host:system-settings`) that opens Settings rather than flipping a grant, so no second switch exists. | Cross-link: [`UI-BEHAVIOUR.md`](UI-BEHAVIOUR.md) §10 item 3; [`UI-DATA-MAP.md`](UI-DATA-MAP.md) §3.3. |
 | `RC-08` | App-menu copy keys (**Settings…**, **Close Window**, **Quit Anton-CU**) | **Decision:** host chrome, not per-screen controls. If a menu item needs a copy key it is recorded here, never as a control. | Cross-link: [`../UI-CONTRACT.md`](../UI-CONTRACT.md) §1. |
@@ -254,7 +269,9 @@ onboarding copy and guide carry OS variants selected by the service and rendered
 control id changes; the permission guide adds nine additive controls on `03` (registry 130 controls,
 `CopyKeys` 318 at that change), adds no admin op, and keeps `admin_version` 1. The public trust probe
 does not report grant scope, so no scope-probe API is invented. The later zero-FDA Safari setup
-revision (2026-12-31) brings the registry to 137 controls and `CopyKeys` to 319; `permissions.guide`
+revision (2026-12-31) brought the registry to 137 controls and `CopyKeys` to 319; the 2027-01-01
+Anton identity revision brings them to **136 controls** and **312 keys**, and the 27.4 pane copy
+names System & App Protection Override and Screen & System Audio Recording. `permissions.guide`
 keeps the same three pane tokens plus screen_recording and the `permissions` object is `{state,
 accessibility, screen_recording, input_monitoring}` (no `full_disk_access`; panes: accessibility,
 system_app_protection_override, privacy_and_security_root, screen_recording).
@@ -275,7 +292,8 @@ row on macOS 27.3+ and no drag affordance). Decisions recorded here:
   Accessibility → Screen Recording transition while the guide is user-started and visible).
 - **Guide-only boundary:** the user performs every grant; the shell never prompts, never uses a
   private API, `TCC.db`, `tccutil`, `osascript` or `sudo`, and never adds Anton-CU to a permission
-  list itself.
+  list itself. A user-facing guide start probes first and short-circuits when both required
+  permissions are already granted (nothing opens).
 - **Live refresh amendment:** the earlier RT63 restriction on Swift timers/sleep/probe is replaced for
   the guide panel only — the 0.5 s refresh runs in `Permissions/PermissionGuideModel` only while the
   panel is visible and calls the immediate `permissions.ensure{needs_ax:false, needs_screen:false}`
@@ -349,12 +367,17 @@ Two limits worth stating plainly, because they are how the previous contract rot
   Full Disk Access controls removed by the 2026-12-31 zero-FDA Safari setup revision
   (`computer-apps.permission-full-disk-access`, `computer-apps.open-full-disk-access-settings`,
   `permissions-onboarding.onboarding-permission-full-disk-access`,
-  `security-local-only.permission-full-disk-access`) are removed and must not return.
+  `security-local-only.permission-full-disk-access`) are removed and must not return. The menu-bar
+  icon chooser (`08`'s `choose-menu-bar-icon`) is removed too and must not return; the Anton mark is
+  the single identity and the wire `menu_bar_icon` field is retained server-side and ignored.
 - **Some ids are absent on purpose.** There is no `start-recording` (recording starts from a
   consented action — `chrome.recording-start`), no `onboarding-open` (the card is opened by
   `grant-permissions` or the `G-13` first-run rule), no tenth screen, no control that mutates
-  state on `09`, no Full Disk Access control, and no Terminal-open control anywhere. The guide
-  panel is host-owned behaviour opened by explicit user action; its controls are the nine additive
-  `03` rows, and there is no separate copy-path control on the guide and no machine-wide override
-  instruction. The Safari setup dialog and Browser bridge card carry the copy-only
-  `copy-safaridriver-enable`; neither opens Terminal nor runs `/usr/bin/safaridriver --enable`.
+  state on `09`, no Full Disk Access control, no menu-bar icon chooser (`choose-menu-bar-icon` is
+  removed; the Anton mark is the fixed identity and the wire `menu_bar_icon` field is retained
+  server-side and ignored), and no Terminal-open control anywhere. The guide panel is host-owned
+  behaviour opened by explicit user action; its controls are the nine additive `03` rows, and there
+  is no separate copy-path control on the guide and no machine-wide override instruction. The Safari
+  setup dialog and Browser bridge card carry the copy-only `copy-safaridriver-enable`; neither opens
+  Terminal nor runs `/usr/bin/safaridriver --enable`. Screens `08` and `09` keep `origin: proposal`
+  metadata but render no visible Proposal tag or note.

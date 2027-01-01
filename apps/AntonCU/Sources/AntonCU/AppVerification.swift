@@ -52,10 +52,28 @@ enum AppVerification {
         return actions
     }
 
+    static func appearanceName(for environment: [String: String]) -> NSAppearance.Name? {
+        switch environment["ANTON_CU_UI_APPEARANCE"] {
+        case "light":
+            .aqua
+        case "dark":
+            .darkAqua
+        default:
+            nil
+        }
+    }
+
+    static func outputPath(_ path: String, index: Int, count: Int) -> String {
+        guard count > 1 else { return path }
+        let stem = path.hasSuffix(".png") ? String(path.dropLast(4)) : path
+        return "\(stem)-\(index).png"
+    }
+
+    @MainActor
     static func captureVisibleWindows(
         to path: String,
         targets: () -> [CaptureTarget],
-        run: (String, [String]) -> Int32,
+        capture: (Int, String) -> Bool,
         log: (String) -> Void
     ) {
         let windows = targets()
@@ -64,46 +82,52 @@ enum AppVerification {
             return
         }
         for (index, window) in windows.enumerated() {
-            let target = windows.count == 1 ? path : "\(path)-\(index).png"
-            let status = run(
-                "/usr/sbin/screencapture",
-                ["-x", "-l", "\(window.windowNumber)", target]
-            )
+            let target = outputPath(path, index: index, count: windows.count)
+            let status = capture(window.windowNumber, target) ? 0 : 1
             let bounds = window.frame
             let message = "capture: exit \(status) window \(window.windowNumber) bounds \(bounds)"
             log("\(message) target \(target)")
         }
     }
 
+    /// Visible Anton-CU surface panels. Every app surface is an `NSPanel`; plain `NSWindow`s such
+    /// as the menu-bar status-item windows are not capture targets.
     @MainActor
     static func visibleWindowTargets(windows: [NSWindow] = NSApp.windows) -> [CaptureTarget] {
         windows
-            .filter { $0.isVisible && $0.windowNumber > 0 && $0.frame.width > 0 }
+            .filter { $0 is NSPanel && $0.isVisible && $0.windowNumber > 0 && $0.frame.width > 0 }
             .map { CaptureTarget(windowNumber: $0.windowNumber, frame: String(describing: $0.frame)) }
     }
 
-    static func runScreencapture(_ executable: String, _ arguments: [String]) -> Int32 {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: executable)
-        process.arguments = arguments
-        do {
-            try process.run()
-            process.waitUntilExit()
-            return process.terminationStatus
-        } catch {
-            let message = "capture failed: \(error.localizedDescription)"
-            verificationLogger.error("\(message, privacy: .public)")
-            return -1
-        }
+    @MainActor
+    static func captureWindow(_ windowNumber: Int, _ path: String) -> Bool {
+        guard let window = NSApp.window(withWindowNumber: windowNumber) else { return false }
+        return WindowCapture.write(window: window, to: path)
     }
 
     @MainActor
     static func captureLaunch(
         _ path: String,
         targets: @MainActor () -> [CaptureTarget] = { visibleWindowTargets() },
-        run: (String, [String]) -> Int32 = runScreencapture,
+        capture: (Int, String) -> Bool = captureWindow,
         log: (String) -> Void = { verificationLogger.error("\($0, privacy: .public)") }
     ) {
-        captureVisibleWindows(to: path, targets: targets, run: run, log: log)
+        captureVisibleWindows(to: path, targets: targets, capture: capture, log: log)
+    }
+
+    @MainActor
+    static func run(
+        _ actions: [AppVerificationAction],
+        delay: Duration,
+        perform: @MainActor (AppVerificationAction) async -> Void
+    ) async {
+        for action in actions {
+            do {
+                try await Task.sleep(for: delay)
+            } catch {
+                return
+            }
+            await perform(action)
+        }
     }
 }

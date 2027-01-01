@@ -68,10 +68,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         environment: [String: String] = ProcessInfo.processInfo.environment,
         delay: Duration = .seconds(1)
     ) {
+        if let name = AppVerification.appearanceName(for: environment) {
+            NSApp.appearance = NSAppearance(named: name)
+        }
         let actions = AppVerification.actions(for: environment)
-        for action in actions {
-            Task { @MainActor [weak self] in
-                try? await Task.sleep(for: delay)
+        guard !actions.isEmpty else { return }
+        Task { @MainActor [weak self] in
+            await AppVerification.run(actions, delay: delay) { action in
                 await self?.perform(action)
             }
         }

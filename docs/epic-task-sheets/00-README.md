@@ -1,5 +1,7 @@
 # Epic task sheets — index and status board
 
+> **2027-01-01 reconciliation note (supersedes the counts, geometry and behaviour claims in the notes and status blocks below).** The `topic/permission-guide` working tree also holds the Anton identity, permission-guide closure, own-code UI-capture and CLI/MCP-parity work (uncommitted; **not merged and not released**). Where the 2026-12-31 note below or any status block in this file says **137 controls** / **319 copy keys** (08=11), read **9 screens, 136 controls** (01=35, 02=9, 03=17, 04=22, 05=16, 06=7, 07=8, **08=10**, 09=12) and **312 copy keys** (English only) in `Localizable.xcstrings` and `CopyKeys.swift`. Screen 08's menu-bar icon chooser (`choose-menu-bar-icon` plus five copy keys) is removed while the `menu_bar_icon` wire field stays server-side and is ignored by the shell, and screens 08/09 render no Proposal block while their `origin: proposal` provenance stays. Route geometry (`apps/AntonCU/Packages/ShellKit/Sources/ShellKit/Route.swift`): 01 420×736 (overflows, 84 hidden px), 02 560×683, 03 430×367 floating, 04 560×736 (overflows, 25), 05 560×736 (overflows, 243), 06 319×42 hud, 07 320×278 preview, 08 560×639, 09 560×676 — **only three routes overflow (01, 04, 05)**; 02/08/09 match the approved mockup panel heights, so the earlier 08 560×714 / 09 560×695 figures and the 03 card 430×293 figure (now 430×337, guide 430×366) are superseded. Permission guide: one floating guide panel (the onboarding card is the separate first-run surface) docked 16 pt left or right of the System Settings window inside that screen's `visibleFrame` and clamped, never below, centred in the main screen's visible frame when Settings is absent; probe-first (`beginPermissionGuide` short-circuits when both permissions are already granted) with the next pane opening on a user-started Accessibility → Screen Recording transition; macOS 27.4 panes are **System & App Protection Override** and **Screen & System Audio Recording** with the 27.3+ `+` → **Choose App** copy (drag copy stays below 27.3); the four UI review findings the 2026-12-31 note left open (guide docking side, duplicate dialogs, Accessibility copy, 27.4 pane naming) are **closed**; Full Disk Access stays removed. UI capture is own-code and in-process (`apps/AntonCU/Sources/AntonCU/WindowCapture.swift`: `CALayer` primary, `cacheDisplay` fallback; no `/usr/sbin/screencapture`), driven by `scripts/capture-app.sh` and `scripts/visual-conformance.sh` → `build/ui-captures/report.md` (latest live run 14 PASS / 6 REVIEW, overall PASS); verification hooks `ANTON_CU_UI_PREVIEW`, `ANTON_CU_UI_ROUTE`, `ANTON_CU_UI_ONBOARDING`, `ANTON_CU_UI_GUIDE`, `ANTON_CU_UI_HUD`, `ANTON_CU_UI_FLASH_PREVIEW`, `ANTON_CU_UI_APPEARANCE=light|dark`, `ANTON_CU_CAPTURE_WINDOW=<png path>`, only visible `NSPanel` surfaces captured, `showPermissionGuideForVerification` verification-only. The CLI mirrors the MCP tool names as kebab-case subcommands (24 release = 20 invoke + 4 recording / 25 with `--features cu-service/debug-tap`), adds `session` (stdin loop over one persistent UDS connection), global `--deadline-ms` (default 180000), `--attachment-dir` and `--json`, recording consent by TTY prompt or `--consent`; `get_app_state` reports `screenshot: W×H px`; MCP tool results carry the additive `attachments` array (including `data_base64`) when the UDS reply returns attachments; no `KIMI_CU_*` environment variables remain, update staging prefix `anton-cu-upgrade-`, `debug_tap` prefix `/tmp/anton-cu-pidtap-`, `scripts/uds-probe.sh` defaults `~/Library/Application Support/AntonCU/runtime.sock` and `ANTON-CU-UDS-1`. Fixture `fixtures/kimicu-0.7.10/ui/panel-navigation.json` carries the geometry above (manifest sha256 `e6ccef24de888ba11c00db53efc7c6699d956cbfdd450fbb4185bf4dd2b7d745`; `scripts/fixtures-verify.sh` OK, 58 fixtures). Verification on the working tree: Swift 60 app / 397 ShellKit tests pass (Swift coverage last verified at 94.56% line before the final capture edits; Rust tests/coverage last verified before the final naming edits — final gate runs pending); mockup Vitest passes; `gen-ui-registry --check` 9 screens / 136 controls + copy keys OK; `measure-mockups --check` 22 measurements match. Still open: `RT162` (owner-run Safari Settings checkbox verification) and `RT174`–`RT176` (1.0.0, owner tag go-ahead); the branch is not merged or released. Full record: `docs/REVIEW-FINDINGS.md` 2027-01-01.
+
 > **2026-12-31 zero-FDA update (supersession note).** Owner approved the mockup changes and the
 > zero-Full-Disk-Access Safari setup revision landed in the uncommitted working tree on
 > `topic/permission-guide` (not merged, not released). Full Disk Access is removed from the product:
@@ -379,3 +381,41 @@ ShellKit 359 tests / 57 suites; app 35 tests; SwiftLint and SwiftFormat clean; `
 --check` 137 controls + copy keys OK; `measure-mockups --check` 22 measurements match. `RE12`
 remains IN PROGRESS (only `RT162` open); `RE13` remains IN PROGRESS (`RT174`–`RT176` 1.0.0 PENDING
 owner tag go-ahead). See `docs/REVIEW-FINDINGS.md` 2026-12-31 (zero-FDA round).
+
+Status 2027-01-01 (`topic/permission-guide` working tree, uncommitted on top of `f9f400d`; not
+merged and not released): the Anton identity, the four permission-guide review closures, own-code
+UI capture and CLI/MCP parity landed. Registry **9 screens, 136 controls** (01=35, 02=9, 03=17,
+04=22, 05=16, 06=7, 07=8, **08=10**, 09=12) and **312 copy keys** (English only) — superseding the
+137 controls / 319 copy keys above. Screen 08's menu-bar icon chooser (`choose-menu-bar-icon` plus
+five copy keys) is removed; `menu_bar_icon` stays in the `settings.get`/`settings.set` contract and
+is ignored by the shell; screens 08/09 render no Proposal block while their `origin: proposal`
+provenance stays. Route geometry: 01 420×736 (overflows, 84 hidden px), 02 560×683, 03 430×367
+floating, 04 560×736 (overflows, 25), 05 560×736 (overflows, 243), 06 319×42 hud, 07 320×278
+preview, 08 560×639, 09 560×676 — **only three routes overflow (01, 04, 05)**; 02/08/09 match the
+approved mockup panel heights (the earlier 08 560×714 / 09 560×695 figures are superseded;
+`fixtures/kimicu-0.7.10/ui/panel-navigation.json` carries the new geometry, manifest sha256
+`e6ccef24de888ba11c00db53efc7c6699d956cbfdd450fbb4185bf4dd2b7d745`, `scripts/fixtures-verify.sh`
+OK 58 fixtures). Permission guide: one floating guide panel (the onboarding card is the separate
+first-run surface) docked 16 pt left or right of the System Settings window inside that screen's
+`visibleFrame` and clamped, never below, centred in the main screen's visible frame when Settings
+is absent; `beginPermissionGuide` probes first and short-circuits when both permissions are already
+granted; the next pane opens on a user-started Accessibility → Screen Recording transition;
+macOS 27.4 panes are **System & App Protection Override** and **Screen & System Audio Recording**
+with the 27.3+ `+` → **Choose App** copy (drag copy stays below 27.3); the four UI review findings
+the 2026-12-31 note listed as open are **closed**; Full Disk Access stays removed. UI capture is
+own-code (`apps/AntonCU/Sources/AntonCU/WindowCapture.swift`: `CALayer` primary, `cacheDisplay`
+fallback; no `/usr/sbin/screencapture`) via `scripts/capture-app.sh` and
+`scripts/visual-conformance.sh` → `build/ui-captures/report.md` (latest live run 14 PASS / 6
+REVIEW, overall PASS). CLI: per-tool kebab-case subcommands mirroring the MCP tool names (24 in the
+release build = 20 invoke + 4 recording; 25 with `--features cu-service/debug-tap`), `session`,
+global `--deadline-ms` (default 180000), `--attachment-dir`, `--json`, recording consent by TTY
+prompt or `--consent`; `get_app_state` reports `screenshot: W×H px`; MCP results carry the additive
+`attachments` array; no `KIMI_CU_*` environment variables remain, update staging prefix
+`anton-cu-upgrade-`, `debug_tap` prefix `/tmp/anton-cu-pidtap-`, `scripts/uds-probe.sh` defaults
+`~/Library/Application Support/AntonCU/runtime.sock` and `ANTON-CU-UDS-1`. Verification: Swift 60 app
+/ 397 ShellKit tests pass; Swift coverage last verified at 94.56% line before the final capture
+edits and Rust tests/coverage before the final naming edits (final gate runs pending); mockup
+Vitest passes; `gen-ui-registry --check` 9 screens / 136 controls + copy keys OK;
+`measure-mockups --check` 22 measurements match. `RE12` remains IN PROGRESS (only `RT162` — the
+owner-run Safari Settings checkbox verification — open); `RE13` remains IN PROGRESS (`RT174`–`RT176`
+1.0.0 PENDING owner tag go-ahead). See `docs/REVIEW-FINDINGS.md` 2027-01-01.

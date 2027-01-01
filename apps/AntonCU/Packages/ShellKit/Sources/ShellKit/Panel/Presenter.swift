@@ -350,6 +350,18 @@ extension PanelPresenter {
         if await onboarding.ensurePermissions(), onboarding.permissions.requiredGranted {
             return
         }
+        await presentPermissionGuide(from: origin, openPane: true)
+    }
+
+    /// Show the permission guide panel without probing permissions or opening System Settings.
+    ///
+    /// Used only by the verification capture hooks so the guide can be captured on a host whose
+    /// permissions are already granted; it has no user-facing entry point.
+    public func showPermissionGuideForVerification(from origin: Route) async {
+        await presentPermissionGuide(from: origin, openPane: false)
+    }
+
+    private func presentPermissionGuide(from origin: Route, openPane: Bool) async {
         let panelWasVisible = isPanelVisible
         if panelWasVisible {
             collapseMainPanel()
@@ -359,7 +371,9 @@ extension PanelPresenter {
         navigation.remember(origin)
         setOnboardingVisible(false)
         await onboarding.loadGuide()
-        openPane(firstUnmetPermissionPane())
+        if openPane {
+            self.openPane(firstUnmetPermissionPane())
+        }
         startGuideSession()
     }
 

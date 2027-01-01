@@ -20,6 +20,16 @@ masked-auth-dialog and RT159 real signed-peer records. §1d records the lane hos
 registration, host prerequisites and verify commands. Apple's TCC behaviour described here is
 stable platform behaviour, not a project fact.
 
+**Updated 2027-01-01 (`topic/permission-guide`, uncommitted working tree; not merged and not
+released):** the permission guide is a single non-activating floating panel docked 16 pt to the
+left or right of the System Settings window inside the screen `visibleFrame` — never below it —
+with a centered fallback when no Settings window is found; on macOS 27.4 the `Privacy_Accessibility`
+link opens **System & App Protection Override** and `Privacy_ScreenCapture` opens **Screen & System
+Audio Recording**; the user-facing guide start probes first and short-circuits when both required
+permissions are already granted; and the verification-only `showPermissionGuideForVerification`
+path shows the panel without probing or opening System Settings (§2). Full Disk Access remains
+removed (rule 2a).
+
 **Decides:** `docs/ANTON-CU-DESIGN-AND-FLOW.md` §4.5 (permissions and desktop access), RD-6
 (background input; no global event post), RD-7 (local only), RD-11 (bundle identifier, launch-agent
 label), RD-16 (Safari automation — manual enable, zero Full Disk Access), RD-21/RD-22 (macOS 27.3
@@ -196,7 +206,11 @@ and later that legacy pane is assistive-technology-only; it is no longer where g
   true`); Q15 was re-resolved on 2026-12-31 (`docs/spikes/28-settings-deep-links-macos-27-4.md`): the
   system preference extension exports the `Privacy_Accessibility` query anchor and measured reports on
   macOS 27.3+ confirm `x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility`
-  opens the pane titled **System & App Protection Override**. The shell renders the variant and opens
+  opens the pane titled **System & App Protection Override**. On macOS 27.4 the Screen Recording
+  link (`…Privacy_ScreenCapture`) opens the pane titled **Screen & System Audio Recording**; the
+  guide's Screen Recording title key `onboarding.guide.screen-recording` carries that 27.3+ name
+  alongside the below-27.3 **Screen Recording** name, and `onboarding.guide` carries the
+  Accessibility / **System & App Protection Override** names. The shell renders the variant and opens
   the pane token (`GuidePane.systemSettingsURL`: `accessibility` and `system_app_protection_override` →
   `x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility`;
   Screen Recording → `…PrivacySecurity.extension?Privacy_ScreenCapture`; the legacy
@@ -500,9 +514,19 @@ There is no separate `probe` admin op; every probe runs inside `status.get`, `pe
   opens System Settings. The explicit action hides the main panel, opens the first unmet pane and
   shows the non-activating floating guide panel, which tracks the System Settings window by owner
   PID/bundle id (`com.apple.systempreferences`) and `kCGWindowBounds` only — never
-  `kCGWindowName` — and refreshes live every 0.5 s while visible with the immediate probe
-  `permissions.ensure{needs_ax:false, needs_screen:false}` (`wait_satisfied` is true, so the reply
-  returns at once, never the 240 s default). The guide panel explains the benefit, shows the
+  `kCGWindowName` — and refreshes live every 0.5 s while visible with the immediate probe.
+  The single floating guide panel is docked 16 pt to the left or right of the System Settings
+  window — whichever side has more room inside that screen's `visibleFrame`, top-aligned with the
+  Settings window and clamped inside the visible frame — and is never docked below the Settings
+  window; with no Settings window it centers in the main screen's visible frame
+  (`SettingsWindowTracker.computeDock`). The floating panel and the onboarding card are mutually
+  exclusive: `PanelPresenter.presentPermissionGuide` hides the onboarding card and collapses the
+  main panel, and `raiseOnboarding` closes the guide session first. On macOS 27.4 the
+  `Privacy_Accessibility` link opens **System & App Protection Override** and `Privacy_ScreenCapture`
+  opens **Screen & System Audio Recording**; the guide title keys `onboarding.guide` and
+  `onboarding.guide.screen-recording` carry the below-27.3 and 27.3+ pane names. The immediate
+  probe `permissions.ensure{needs_ax:false, needs_screen:false}` (`wait_satisfied` is true, so the
+  reply returns at once, never the 240 s default). The guide panel explains the benefit, shows the
   Accessibility → Screen Recording → Done steps, offers a draggable app icon for the TCC list
   below macOS 27.3 (on macOS 27.3+ it shows an informational app row and `+` → **Choose App**
   guidance for the signed app, with no drag affordance; §1a), advances live and offers "Finish &
@@ -518,8 +542,13 @@ There is no separate `probe` admin op; every probe runs inside `status.get`, `pe
   `wait_satisfied` is true, so the service returns the current values immediately). The guide panel
   refreshes with the same immediate probe every 0.5 s only while visible. The dashboard permissions
   summary is bound to live `status.get` permissions. The dashboard "Grant permissions" row calls
-  `PanelPresenter.beginPermissionGuide(from:)` (explicit start: hides the main panel, opens the
-  first unmet pane and shows the guide panel); the onboarding card action
+  `PanelPresenter.beginPermissionGuide(from:)`, which probes first (`ensurePermissions`) and
+  returns without showing the guide or opening Settings when both required permissions are already
+  granted; otherwise it starts explicitly: hides the main panel, opens the first unmet pane and
+  shows the guide panel. `PanelPresenter.showPermissionGuideForVerification(from:)` — reached only
+  through `PanelHostController.openPermissionGuide` for the `ANTON_CU_UI_GUIDE=1` verification
+  hook — shows the guide panel without probing and without opening a System Settings pane; it has
+  no user-facing entry point. The onboarding card action
   (`settings-accessibility-toggle`) explicitly opens the guide pane and starts the guide panel;
   closing the guide restores the remembered route and Done closes it. The Computer apps route has
   the Accessibility, Screen Recording and Input Monitoring rows (9 controls: no Full Disk Access
@@ -639,6 +668,14 @@ granted with `codesign -dvvv` on `dist/AntonCU.app` (or the installed `/Applicat
   Developer ▸ Allow remote automation and external agents, quit Safari fully (Cmd+Q), reopen it,
   then `Check status` (or `bash scripts/enable-safari-mcp.sh test`). See
   `docs/runbooks/safari-automation.md`; a timeout is `Unknown`, never "off".
+- **G-15 — the guide panel appears below System Settings, or the onboarding card and guide show
+  together.** Both are regressions. `SettingsWindowTracker.computeDock` docks the single guide panel
+  16 pt left or right of the Settings window inside that screen's `visibleFrame` (top-aligned,
+  clamped, centered fallback) and never below it; `presentPermissionGuide` hides the onboarding
+  card before showing the guide and `raiseOnboarding` closes the guide session first. Fix: repair
+  the docking math / presentation ordering; do not add a second guide window. The verification
+  hook `ANTON_CU_UI_GUIDE=1` goes through `showPermissionGuideForVerification` (no probe, no
+  Settings pane) and must not become a user-facing path.
 
 ## 5. The launch agent (the service's lifecycle)
 
@@ -746,6 +783,10 @@ launchctl bootout  "gui/$(id -u)/io.github.mbuckaway.anton-cu.service"
 - [ ] The flow is guidance only: the user performs every grant; no programmatic grant, `TCC.db` access,
       `sudo`, private API or Bypass System Protections; on macOS 27.3+ the guide instructs `+` →
       **Choose App** for the signed app.
+- [ ] The guide panel docks left or right of the System Settings window inside the visible frame
+      (never below; centered fallback); a user-facing guide start probes first and short-circuits
+      when both permissions are granted; the verification-only
+      `showPermissionGuideForVerification` path has no user-facing entry point.
 - [ ] Screen Recording includes the relaunch step.
 - [ ] "Granted" is re-probed before it is displayed as granted.
 - [ ] Input Monitoring is reported as advisory `not_required`; no probe or guide is invented.
@@ -780,3 +821,4 @@ launchctl bootout  "gui/$(id -u)/io.github.mbuckaway.anton-cu.service"
 | The bundle identifier | §6 and `DESIGN.md` §3.1 |
 | macOS behaviour (a new re-consent rule, a changed API) | §1, §4, and the minimum-OS statement in `CI-AND-RELEASE.md` §5.2 |
 | macOS 27.3 app-control grant flow, the guide pane variant, or the fine-grained permission review | §1a, §2, §4 G-11, §7, and `docs/ui/UI-GAP-REGISTER.md` §4; RD-21/RD-22; Q15 re-resolved with the modern `Privacy_Accessibility` override link (`system_app_protection_override`, `docs/spikes/28-settings-deep-links-macos-27-4.md`) |
+| The guide panel docking, the verification hook, or the 27.4 pane titles | §1a, §2, `SettingsWindowTracker.swift`, `PermissionGuideModel.swift`, `AppVerification.swift`, and `docs/ui/UI-COPY-DECK.md` |

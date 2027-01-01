@@ -67,7 +67,7 @@ public final class PanelHostController: NSObject, NSWindowDelegate {
     }
 
     public func openPermissionGuide() async {
-        await presenter.beginPermissionGuide(from: presenter.currentRoute)
+        await presenter.showPermissionGuideForVerification(from: presenter.currentRoute)
     }
 
     private func openSettings() {
