@@ -2,8 +2,8 @@
 # The package is Apple Silicon only and the release binaries target macOS 14
 # (Sonoma) or newer, so that version is the supported floor.
 cask "anton-cu" do
-  version "1.0.0"
-  sha256 "7d1d46e0c101ca49a17ba57bee1582d3c9b03bfd0953b589a66287ee5c22e8c5"
+  version "1.0.1"
+  sha256 "ff3a3d484ab7ead88ccb3093915e56f149a73139d5d3924b1cc708dc964076b1"
 
   url "https://github.com/mbuckaway/anton-cu/releases/download/v#{version}/anton-cu-#{version}-arm64.pkg"
   name "Anton-CU"
