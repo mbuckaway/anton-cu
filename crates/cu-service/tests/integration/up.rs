@@ -877,7 +877,13 @@ fn install_uninstall_bootstrap_bundle_expectations() -> Result<(), Box<dyn std::
     assert!(release.contains("productbuild --component \"$APP\" /Applications"));
     assert!(release.contains("--sign \"$DEVELOPER_ID_INSTALLER_IDENTITY\""));
     assert!(release.contains("--timestamp \"$pkg\""));
-    assert!(!release.contains("--scripts"));
+    // The PKG embeds one postinstall script that links the bundled CLI as /usr/local/bin/anton-cu.
+    assert!(release.contains("--scripts \"$REPO_ROOT/packaging/pkg-scripts\""));
+    assert!(release.contains("assert_pkg_cli_link"));
+    let postinstall = std::fs::read_to_string(root.join("packaging/pkg-scripts/postinstall"))?;
+    assert!(postinstall.contains("/usr/local/bin/anton-cu"));
+    assert!(postinstall.contains("/Applications/AntonCU.app/Contents/MacOS/anton-cu"));
+    assert!(postinstall.contains("ln -sfn"));
 
     // Assert: no app extension, launch daemon or privileged helper appears in either input.
     assert!(!project.contains(".appex"));
