@@ -72,8 +72,8 @@ enum AppVerification {
     @MainActor
     static func captureVisibleWindows(
         to path: String,
-        targets: () -> [CaptureTarget],
-        capture: (Int, String) -> Bool,
+        targets: @MainActor () -> [CaptureTarget],
+        capture: @MainActor (Int, String) -> Bool,
         log: (String) -> Void
     ) {
         let windows = targets()
@@ -109,7 +109,7 @@ enum AppVerification {
     static func captureLaunch(
         _ path: String,
         targets: @MainActor () -> [CaptureTarget] = { visibleWindowTargets() },
-        capture: (Int, String) -> Bool = captureWindow,
+        capture: @MainActor (Int, String) -> Bool = captureWindow,
         log: (String) -> Void = { verificationLogger.error("\($0, privacy: .public)") }
     ) {
         captureVisibleWindows(to: path, targets: targets, capture: capture, log: log)
