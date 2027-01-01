@@ -1,0 +1,34 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+#
+# postinstall — link the bundled CLI into /usr/local/bin.
+#
+# Runs as root from the Anton-CU installer package. Installs the symlink
+# /usr/local/bin/anton-cu -> /Applications/AntonCU.app/Contents/MacOS/anton-cu
+# so the CLI, the MCP front-end and the service helper share one binary path
+# on PATH. Bash 3.2 compatible. Never touches user data or TCC state.
+
+set -u
+
+TARGET="/Applications/AntonCU.app/Contents/MacOS/anton-cu"
+LINK="/usr/local/bin/anton-cu"
+
+if [ ! -x "$TARGET" ]; then
+  echo "anton-cu postinstall: missing executable $TARGET" >&2
+  exit 1
+fi
+
+if [ ! -d /usr/local/bin ]; then
+  if ! /usr/bin/install -d -m 0755 /usr/local/bin; then
+    echo "anton-cu postinstall: cannot create /usr/local/bin" >&2
+    exit 1
+  fi
+fi
+
+if ! /bin/ln -sfn "$TARGET" "$LINK"; then
+  echo "anton-cu postinstall: cannot link $LINK -> $TARGET" >&2
+  exit 1
+fi
+
+echo "anton-cu postinstall: $LINK -> $TARGET"
+exit 0

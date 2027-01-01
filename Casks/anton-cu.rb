@@ -23,6 +23,8 @@ cask "anton-cu" do
   uninstall pkgutil: "io.github.mbuckaway.anton-cu"
 
   caveats <<~EOS
+    The installer links the bundled CLI as /usr/local/bin/anton-cu. Removing the
+    cask leaves that symlink; remove it with: sudo rm /usr/local/bin/anton-cu.
     The launch agent registers on first run. Grant Accessibility and Screen
     Recording permissions manually in System Settings. The app runs as your
     user; the permission grants need no sudo.

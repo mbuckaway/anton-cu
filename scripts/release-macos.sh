@@ -396,6 +396,25 @@ assert_pkg_identifier() {
   fi
 }
 
+# The PKG carries a postinstall script that links the bundled CLI into /usr/local/bin;
+# verify the expanded product archive actually holds it (§5.5.1).
+assert_pkg_cli_link() {
+  local expand_dir="$SCRATCH/pkg-expanded"
+  local script="$expand_dir/Scripts/postinstall"
+  if [ ! -f "$script" ]; then
+    die "expanded PKG has no Scripts/postinstall: $script"
+  fi
+  if [ ! -x "$script" ]; then
+    die "PKG postinstall script is not executable: $script"
+  fi
+  if ! grep -F -q "/usr/local/bin/anton-cu" "$script"; then
+    die "PKG postinstall script does not install /usr/local/bin/anton-cu"
+  fi
+  if ! grep -F -q "/Applications/AntonCU.app/Contents/MacOS/anton-cu" "$script"; then
+    die "PKG postinstall script does not link the bundled CLI"
+  fi
+}
+
 sign_release() {
   if [ ! -x "$REPO_ROOT/packaging/check-signing.sh" ]; then
     die "preflight script missing or not executable: packaging/check-signing.sh"
@@ -476,11 +495,13 @@ sign_release() {
     productbuild --component "$APP" /Applications \
       --identifier "$APP_BUNDLE_ID" \
       --version "$VERSION" \
+      --scripts "$REPO_ROOT/packaging/pkg-scripts" \
       --sign "$DEVELOPER_ID_INSTALLER_IDENTITY" --timestamp "$pkg"
   if [ ! -f "$pkg" ]; then
     die "PKG was not produced: $pkg"
   fi
   assert_pkg_identifier "$pkg"
+  assert_pkg_cli_link
   notarize_submit "$pkg"
   run "staple PKG" xcrun stapler staple "$pkg"
   run "validate PKG staple" xcrun stapler validate "$pkg"

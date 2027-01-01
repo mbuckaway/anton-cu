@@ -15,8 +15,10 @@
 # sha256sums: the checksum file must have exactly one line per named artifact, each a 64-hex
 #   digest naming that artifact, and no other lines.
 # pkg: the expanded product archive must carry the bundle id as the exact PackageInfo
-#   `identifier="…"` attribute and the Distribution `id="…"` attribute, and install to the
-#   given location (`install-location="…"` on PackageInfo, `customLocation="…"` in Distribution).
+#   `identifier="…"` attribute and the Distribution `id="…"` attribute, install to the
+#   given location (`install-location="…"` on PackageInfo, `customLocation="…"` in Distribution),
+#   and embed an executable `Scripts/postinstall` that links `/usr/local/bin/anton-cu` to
+#   `/Applications/AntonCU.app/Contents/MacOS/anton-cu`.
 # Never echoes secrets. Bash 3.2 compatible.
 set -uo pipefail
 
@@ -269,6 +271,21 @@ cmd_pkg() {
     }
   ' "$dist"; then
     die "Distribution failed the identifier/install-location check: $dist"
+  fi
+
+  # The installer must link the bundled CLI onto /usr/local/bin via postinstall.
+  local postinstall="$dir/Scripts/postinstall"
+  if [ ! -f "$postinstall" ]; then
+    die "expanded PKG has no Scripts/postinstall: $dir"
+  fi
+  if [ ! -x "$postinstall" ]; then
+    die "PKG postinstall script is not executable: $postinstall"
+  fi
+  if ! grep -F -q "/usr/local/bin/anton-cu" "$postinstall"; then
+    die "PKG postinstall script does not install /usr/local/bin/anton-cu"
+  fi
+  if ! grep -F -q "/Applications/AntonCU.app/Contents/MacOS/anton-cu" "$postinstall"; then
+    die "PKG postinstall script does not link the bundled CLI"
   fi
 }
 
