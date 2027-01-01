@@ -1,0 +1,102 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+#
+# preinstall — stop any running Anton-CU or legacy KimiCU processes before the
+# new app is installed. Runs as root from the installer package.
+#
+# Stops the Anton-CU menu-bar app, the per-user `anton-cu service` daemon, any
+# `anton-cu mcp` front-ends, and any process still running from the legacy
+# KimiCU 0.7.x app (including its `kimi-cu mcp` processes and staging bundles).
+# Sends SIGTERM, waits up to five seconds, then SIGKILLs leftovers. Never
+# signals itself or its own ancestor process chain (the installer and the
+# launching shell), and never touches user data, TCC state, preferences or the
+# legacy app bundle. Bash 3.2 compatible.
+
+set -u
+
+ANCESTOR_LIST=""
+
+collect_ancestors() {
+  local pid="$$"
+  local parent
+  while [ -n "$pid" ] && [ "$pid" -gt 1 ] 2>/dev/null; do
+    ANCESTOR_LIST="$ANCESTOR_LIST $pid"
+    parent="$(/bin/ps -o ppid= -p "$pid" 2>/dev/null | /usr/bin/tr -d ' ')"
+    if [ -z "$parent" ] || [ "$parent" = "$pid" ] || [ "$parent" -le 1 ] 2>/dev/null; then
+      break
+    fi
+    pid="$parent"
+  done
+}
+
+is_protected() {
+  case " $ANCESTOR_LIST " in
+    *" $1 "*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+kill_pid() {
+  local signal="$1"
+  local pid="$2"
+  if [ "$pid" = "$$" ] || is_protected "$pid"; then
+    return 0
+  fi
+  /bin/kill "-$signal" "$pid" >/dev/null 2>&1 || true
+}
+
+stop_signal() {
+  local signal="$1"
+  local pattern
+  local name
+  local pid
+  for pattern in "/AntonCU.app/Contents/MacOS/" "/usr/local/bin/anton-cu" \
+    "KimiCU.app/Contents/MacOS/" "KimiCU.staging-"; do
+    for pid in $(/usr/bin/pgrep -f "$pattern" 2>/dev/null); do
+      kill_pid "$signal" "$pid"
+    done
+  done
+  for name in AntonCU kimi-cu KimiCU; do
+    for pid in $(/usr/bin/pgrep -x "$name" 2>/dev/null); do
+      kill_pid "$signal" "$pid"
+    done
+  done
+}
+
+matching_pid() {
+  local pattern="$1"
+  local pid
+  for pid in $(/usr/bin/pgrep -f "$pattern" 2>/dev/null); do
+    if [ "$pid" != "$$" ] && ! is_protected "$pid"; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+any_running() {
+  local name
+  local pid
+  matching_pid "/AntonCU.app/Contents/MacOS/" && return 0
+  matching_pid "/usr/local/bin/anton-cu" && return 0
+  matching_pid "KimiCU.app/Contents/MacOS/" && return 0
+  matching_pid "KimiCU.staging-" && return 0
+  for name in AntonCU kimi-cu KimiCU; do
+    for pid in $(/usr/bin/pgrep -x "$name" 2>/dev/null); do
+      if [ "$pid" != "$$" ] && ! is_protected "$pid"; then
+        return 0
+      fi
+    done
+  done
+  return 1
+}
+
+collect_ancestors
+stop_signal TERM
+tries=0
+while [ "$tries" -lt 10 ] && any_running; do
+  sleep 0.5
+  tries=$((tries + 1))
+done
+stop_signal KILL
+exit 0

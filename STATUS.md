@@ -8,6 +8,19 @@
 Updated: 2027-01-01
 
 ## Phase
+**2027-01-01 — installer stops pre-upgrade binaries (`topic/pkg-scripts-stop-running`):** a local
+install of `v1.0.2` found a very old `KimiCU` 0.7.10 install still running (`kimi-cu mcp` processes)
+after the upgrade. The component package now carries `packaging/pkg-scripts/preinstall`, which stops
+any running Anton-CU or legacy KimiCU process (matched on `/AntonCU.app/Contents/MacOS/`,
+`/usr/local/bin/anton-cu`, `KimiCU.app/Contents/MacOS/`, `KimiCU.staging-` and the process names
+`AntonCU`, `kimi-cu`, `KimiCU`; SIGTERM, 5 s wait, then SIGKILL; never signals itself or its
+ancestor chain), and `packaging/pkg-scripts/postinstall` repeats the stop after the payload lands,
+links the CLI and kickstarts `gui/<console-uid>/io.github.mbuckaway.anton-cu.service` so the new
+binary serves immediately. `assert_pkg_stop_running`, the `launchctl kickstart` assertion in
+`assert_pkg_cli_link`, `verify-release-artifacts.sh pkg` and `release-negative.sh` case (h) enforce
+both scripts. **Next: merge, cut `v1.0.3`, verify the local install, and fix the Kimi Code MCP
+config.**
+
 **2027-01-01 — `v1.0.2` release preparation (fixes the v1.0.1 PKG postinstall defect):** `v1.0.1`
 was released (PR #55 `c0e310c`, PR #60 `bf21daf`, bump PR #61 `696acbc`, Release run `53199333640`,
 cask PR #62 `4b0b76f`), but the local install verification showed the PKG postinstall script never

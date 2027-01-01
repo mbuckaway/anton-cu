@@ -878,14 +878,22 @@ fn install_uninstall_bootstrap_bundle_expectations() -> Result<(), Box<dyn std::
     assert!(release.contains("productbuild --distribution"));
     assert!(release.contains("--sign \"$DEVELOPER_ID_INSTALLER_IDENTITY\""));
     assert!(release.contains("--timestamp \"$pkg\""));
-    // The component PKG embeds one postinstall script that links the bundled CLI as
-    // /usr/local/bin/anton-cu; the distribution template keeps the /Applications install location.
+    // The component PKG embeds preinstall (stops running Anton-CU/legacy KimiCU processes) and
+    // postinstall (links the bundled CLI as /usr/local/bin/anton-cu and restarts the service);
+    // the distribution template keeps the /Applications install location.
     assert!(release.contains("--scripts \"$REPO_ROOT/packaging/pkg-scripts\""));
     assert!(release.contains("assert_pkg_cli_link"));
+    assert!(release.contains("assert_pkg_stop_running"));
+    let preinstall = std::fs::read_to_string(root.join("packaging/pkg-scripts/preinstall"))?;
+    assert!(preinstall.contains("pgrep"));
+    assert!(preinstall.contains("/bin/kill"));
+    assert!(preinstall.contains("/AntonCU.app/Contents/MacOS/"));
+    assert!(preinstall.contains("KimiCU.app/Contents/MacOS/"));
     let postinstall = std::fs::read_to_string(root.join("packaging/pkg-scripts/postinstall"))?;
     assert!(postinstall.contains("/usr/local/bin/anton-cu"));
     assert!(postinstall.contains("/Applications/AntonCU.app/Contents/MacOS/anton-cu"));
     assert!(postinstall.contains("ln -sfn"));
+    assert!(postinstall.contains("launchctl kickstart"));
     let distribution = std::fs::read_to_string(root.join("packaging/pkg-distribution.xml"))?;
     assert!(distribution.contains("customLocation=\"/Applications\""));
     assert!(distribution.contains("<pkg-ref id=\"io.github.mbuckaway.anton-cu\""));

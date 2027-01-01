@@ -1165,10 +1165,11 @@ spctl --assess --type open --context context:primary-signature -vv "dist/anton-c
 **PKG is now a required release asset per owner direction 2026-12-17.** It is signed with the
 Developer ID Installer identity (`DEVELOPER_ID_INSTALLER_IDENTITY`), notarized and stapled, and
 installs `AntonCU.app` to `/Applications`. It is built from the same **stapled** app as the DMG,
-carries one `postinstall` script (`packaging/pkg-scripts/postinstall`) that links the bundled CLI
-as `/usr/local/bin/anton-cu`, and adds no privileged helper; the combined
-`DEVELOPER_ID_APPLICATION_P12` secret already supplies both the Developer ID Application and
-Developer ID Installer certificate+key.
+carries two component scripts — `preinstall`, which stops any running Anton-CU or legacy KimiCU
+processes before the payload is replaced, and `postinstall`, which links the bundled CLI as
+`/usr/local/bin/anton-cu` and restarts the registered service on the new binary — and adds no
+privileged helper; the combined `DEVELOPER_ID_APPLICATION_P12` secret already supplies both the
+Developer ID Application and Developer ID Installer certificate+key.
 
 ```sh
 pkgbuild --component "dist/AntonCU.app" \
@@ -1194,30 +1195,40 @@ spctl --assess --type install -vv "dist/anton-cu-$VERSION-arm64.pkg"
 
 - `pkgbuild --component dist/AntonCU.app --install-location /Applications --identifier
   io.github.mbuckaway.anton-cu --version "$VERSION" --scripts packaging/pkg-scripts` builds the
-  component package and embeds the postinstall script **inside** the component
-  (`PackageInfo` `<scripts><postinstall file="./postinstall" …/></scripts>`), which is where macOS
-  Installer runs package scripts from; `packaging/pkg-distribution.xml` is rendered with the release
-  version and bundle version and wrapped by `productbuild --distribution … --package-path …` into
-  the signed product archive (product id, `/Applications` `customLocation`, arm64, macOS 14 floor).
-  macOS Installer does **not** run a product-level `Scripts/` directory with `installer -pkg`: the
-  v1.0.1 package put the script there and the CLI symlink never ran — superseded by this
-  component-script layout (fixed forward in v1.0.2). The identifier is the installer receipt
-  identity (`pkgutil` records it, and the Homebrew cask uninstalls with
-  `pkgutil: "io.github.mbuckaway.anton-cu"`); `scripts/release-macos.sh` expands the PKG and asserts
-  the component `PackageInfo` `identifier` is exactly `io.github.mbuckaway.anton-cu`, and
-  `build-sign` repeats the identifier assertion before publish.
-- The component `Scripts/postinstall` runs as root after the app is installed: it checks
+  component package and embeds both scripts **inside** the component (`PackageInfo`
+  `<scripts><preinstall file="./preinstall" …/><postinstall file="./postinstall" …/></scripts>`),
+  which is where macOS Installer runs package scripts from; `packaging/pkg-distribution.xml` is
+  rendered with the release version and bundle version and wrapped by `productbuild --distribution
+  … --package-path …` into the signed product archive (product id, `/Applications`
+  `customLocation`, arm64, macOS 14 floor). macOS Installer does **not** run a product-level
+  `Scripts/` directory with `installer -pkg`: the v1.0.1 package put the script there and the CLI
+  symlink never ran — superseded by this component-script layout (fixed forward in v1.0.2). The
+  identifier is the installer receipt identity (`pkgutil` records it, and the Homebrew cask
+  uninstalls with `pkgutil: "io.github.mbuckaway.anton-cu"`); `scripts/release-macos.sh` expands the
+  PKG and asserts the component `PackageInfo` `identifier` is exactly
+  `io.github.mbuckaway.anton-cu`, and `build-sign` repeats the identifier assertion before publish.
+- Component `Scripts/preinstall` runs as root before the payload is replaced and stops any running
+  Anton-CU or legacy KimiCU processes so no pre-upgrade binary keeps running: it matches the app
+  bundle paths (`/AntonCU.app/Contents/MacOS/`, `KimiCU.app/Contents/MacOS/`,
+  `KimiCU.staging-`, `/usr/local/bin/anton-cu`) and process names (`AntonCU`, `kimi-cu`, `KimiCU`),
+  sends `SIGTERM`, waits up to 5 s and then `SIGKILL`s leftovers. It never removes the legacy
+  KimiCU bundle, user data or TCC state.
+- Component `Scripts/postinstall` runs as root after the app is installed: it stops any Anton-CU
+  process that launchd or a client restarted during the install, checks
   `/Applications/AntonCU.app/Contents/MacOS/anton-cu` is executable, creates `/usr/local/bin` if
-  absent, and runs `ln -sfn /usr/local/bin/anton-cu -> /Applications/AntonCU.app/Contents/MacOS/anton-cu`.
-  It touches no user data or TCC state, uses no network and no `sudo`. `scripts/release-macos.sh`
-  asserts the expanded component carries an executable `Scripts/postinstall` naming both paths and
-  that the component `PackageInfo` declares it (`assert_pkg_cli_link`), and
+  absent, runs `ln -sfn /usr/local/bin/anton-cu -> /Applications/AntonCU.app/Contents/MacOS/anton-cu`,
+  and kickstarts `gui/<console-uid>/io.github.mbuckaway.anton-cu.service` so the new binary serves
+  immediately (ignored when no console user or the service is not registered). Both scripts touch
+  no user data or TCC state, use no network and no `sudo`. `scripts/release-macos.sh` asserts the
+  expanded component carries executable `Scripts/preinstall` (stopping both Anton-CU and legacy
+  KimiCU paths, `assert_pkg_stop_running`) and `Scripts/postinstall` (both link paths and the
+  service kickstart, `assert_pkg_cli_link`), and that the component `PackageInfo` declares both, and
   `scripts/verify-release-artifacts.sh pkg` repeats those assertions in `build-sign` and
-  `round-trip`; `scripts/release-negative.sh` case (h) rejects a component with a missing script,
-  missing declaration, wrong link path or wrong bundled-CLI path. The cask's `uninstall pkgutil:`
-  removes the app and receipt but not the symlink; README documents removing
-  `/usr/local/bin/anton-cu` manually. The drag-to-Applications DMG install carries no installer
-  script and therefore no symlink.
+  `round-trip`; `scripts/release-negative.sh` case (h) rejects a component with a missing script or
+  declaration, a wrong link path, a wrong bundled-CLI path, a preinstall without the process stop
+  or a postinstall without the service restart. The cask's `uninstall pkgutil:` removes the app and
+  receipt but not the symlink; README documents removing `/usr/local/bin/anton-cu` manually. The
+  drag-to-Applications DMG install carries no installer script and therefore no symlink.
 - `pkgutil --check-signature` must show a signature from `Developer ID Installer: <org> (<TEAMID>)`
   with an Apple-issued developer certificate; `spctl --assess --type install` must accept the
   package; `stapler validate` must pass for the package itself.
@@ -1414,7 +1425,8 @@ Notes that make this a proof rather than a ritual:
 | PKG accepted as an installer | `spctl --assess --type install -vv anton-cu-$VERSION-arm64.pkg` | accepted |
 | PKG identifier is the bundle id | expand the PKG and inspect `PackageInfo` (or `Distribution`) | `identifier="io.github.mbuckaway.anton-cu"` |
 | PKG payload app verifies | `pkgutil --expand-full anton-cu-$VERSION-arm64.pkg <dir>`; then `codesign --verify --deep --strict --verbose=2 <app>`, `CFBundleShortVersionString`, `CFBundleVersion` and `anton-cu --version` | exit 0; short version = `$VERSION`, build = `$BUNDLE_VERSION`, binary `--version` = `$VERSION` |
-| PKG installs the CLI symlink | `pkgutil --expand anton-cu-$VERSION-arm64.pkg <dir>`; inspect `io.github.mbuckaway.anton-cu.pkg/Scripts/postinstall` and the component `PackageInfo` `<postinstall` declaration (asserted by `scripts/verify-release-artifacts.sh pkg`) | executable component postinstall script linking `/usr/local/bin/anton-cu` → `/Applications/AntonCU.app/Contents/MacOS/anton-cu` |
+| PKG stops running Anton-CU/KimiCU processes | `pkgutil --expand anton-cu-$VERSION-arm64.pkg <dir>`; inspect `io.github.mbuckaway.anton-cu.pkg/Scripts/preinstall` and the component `PackageInfo` `<preinstall` declaration (asserted by `scripts/verify-release-artifacts.sh pkg`) | executable component preinstall script that locates processes with `pgrep` and stops them with `kill` (SIGTERM, then SIGKILL) under `/AntonCU.app/Contents/MacOS/` and `KimiCU.app/Contents/MacOS/` |
+| PKG installs the CLI symlink and restarts the service | `pkgutil --expand anton-cu-$VERSION-arm64.pkg <dir>`; inspect `io.github.mbuckaway.anton-cu.pkg/Scripts/postinstall` and the component `PackageInfo` `<postinstall` declaration (asserted by `scripts/verify-release-artifacts.sh pkg`) | executable component postinstall script linking `/usr/local/bin/anton-cu` → `/Applications/AntonCU.app/Contents/MacOS/anton-cu` and running `launchctl kickstart -k` for the service |
 | Checksums valid | `shasum -a 256 -c SHA256SUMS` | every line `OK` (both `.dmg` and `.pkg`) |
 | Signature valid | `minisign -Vm SHA256SUMS -x SHA256SUMS.minisig -p packaging/minisign.pub` | `Signature and comment signature verified` |
 | No unsigned-peer override compiled in | `strings -a AntonCU.app/Contents/MacOS/anton-cu \| grep -c ANTON_CU_ALLOW_UNSIGNED_PEERS`, the same for `dev-allow-unsigned`, and both over `nm -a` | `0` on all four — §5.2 asserts this at assembly time too |
@@ -1511,8 +1523,9 @@ Each exclusion is a decision (RD-9), not an omission. Do not add one back withou
 
 **PKG is now a required release asset per owner direction 2026-12-17**: `anton-cu-<version>-arm64.pkg`
 is signed with the Developer ID Installer identity (`DEVELOPER_ID_INSTALLER_IDENTITY`), notarized and
-stapled, installs `AntonCU.app` to `/Applications`, carries one `postinstall` script that links the
-bundled CLI as `/usr/local/bin/anton-cu` (§5.5.1), and adds no privileged helper. It is
+stapled, installs `AntonCU.app` to `/Applications`, carries `preinstall` (stops running Anton-CU and
+legacy KimiCU processes) and `postinstall` (links the bundled CLI as `/usr/local/bin/anton-cu` and
+restarts the service) scripts (§5.5.1), and adds no privileged helper. It is
 therefore not an exclusion; the combined `.p12` already carries both Developer ID certificates.
 
 | Not shipped | Why | What would be needed |

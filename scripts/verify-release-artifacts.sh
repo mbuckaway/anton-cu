@@ -17,8 +17,9 @@
 # pkg: the expanded product archive must carry the bundle id as the exact PackageInfo
 #   `identifier="…"` attribute and the Distribution `id="…"` attribute, install to the
 #   given location (`install-location="…"` on PackageInfo, `customLocation="…"` in Distribution),
-#   and its component package must embed an executable `Scripts/postinstall` (declared in the
-#   component PackageInfo) that links `/usr/local/bin/anton-cu` to the bundled CLI.
+#   and its component package must embed executable `Scripts/preinstall` (stops running
+#   Anton-CU/KimiCU processes) and `Scripts/postinstall` (links `/usr/local/bin/anton-cu` to the
+#   bundled CLI and restarts the service), both declared in the component PackageInfo.
 # Never echoes secrets. Bash 3.2 compatible.
 set -uo pipefail
 
@@ -273,9 +274,26 @@ cmd_pkg() {
     die "Distribution failed the identifier/install-location check: $dist"
   fi
 
-  # The component package must embed the postinstall script that links the bundled CLI onto
-  # /usr/local/bin; macOS Installer runs package scripts from the component, not from the
-  # product-level Scripts directory.
+  # The component package must embed preinstall (stops any running Anton-CU or legacy KimiCU
+  # processes before the payload is replaced) and postinstall (links the bundled CLI onto
+  # /usr/local/bin and restarts the service). macOS Installer runs package scripts from the
+  # component, not from the product-level Scripts directory.
+  local preinstall="$dir/$bundle_id.pkg/Scripts/preinstall"
+  if [ ! -f "$preinstall" ]; then
+    die "component PKG has no Scripts/preinstall: $dir"
+  fi
+  if [ ! -x "$preinstall" ]; then
+    die "PKG preinstall script is not executable: $preinstall"
+  fi
+  if ! grep -F -q "<preinstall" "$info"; then
+    die "component PackageInfo does not declare a preinstall script: $info"
+  fi
+  if ! grep -F -q "pgrep" "$preinstall" ||
+    ! grep -F -q "/bin/kill" "$preinstall" ||
+    ! grep -F -q "/AntonCU.app/Contents/MacOS/" "$preinstall" ||
+    ! grep -F -q "KimiCU.app/Contents/MacOS/" "$preinstall"; then
+    die "PKG preinstall script does not stop running Anton-CU/KimiCU processes"
+  fi
   local postinstall="$dir/$bundle_id.pkg/Scripts/postinstall"
   if [ ! -f "$postinstall" ]; then
     die "component PKG has no Scripts/postinstall: $dir"
@@ -291,6 +309,9 @@ cmd_pkg() {
   fi
   if ! grep -F -q "/Applications/AntonCU.app/Contents/MacOS/anton-cu" "$postinstall"; then
     die "PKG postinstall script does not link the bundled CLI"
+  fi
+  if ! grep -F -q "launchctl kickstart" "$postinstall"; then
+    die "PKG postinstall script does not restart the service"
   fi
 }
 
