@@ -251,22 +251,23 @@ struct AppVerificationHookTests {
 
     @Test("applies the requested appearance synchronously when hooks run")
     func hooksApplyAppearanceSynchronously() {
+        _ = NSApplication.shared
         let delegate = AppDelegate()
-        defer { NSApp.appearance = nil }
+        defer { NSApplication.shared.appearance = nil }
 
-        NSApp.appearance = NSAppearance(named: .aqua)
+        NSApplication.shared.appearance = NSAppearance(named: .aqua)
         delegate.applyVerificationHooks(
             environment: ["ANTON_CU_UI_APPEARANCE": "dark"],
             delay: .seconds(5)
         )
-        #expect(NSApp.appearance?.name == .darkAqua)
+        #expect(NSApplication.shared.appearance?.name == .darkAqua)
 
-        NSApp.appearance = NSAppearance(named: .aqua)
+        NSApplication.shared.appearance = NSAppearance(named: .aqua)
         delegate.applyVerificationHooks(
             environment: ["ANTON_CU_UI_APPEARANCE": "unknown"],
             delay: .seconds(5)
         )
-        #expect(NSApp.appearance?.name == .aqua)
+        #expect(NSApplication.shared.appearance?.name == .aqua)
     }
 
     @Test("runs verification actions sequentially in one task so each sees the prior state")
