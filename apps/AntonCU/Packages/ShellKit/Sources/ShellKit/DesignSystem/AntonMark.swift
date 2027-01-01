@@ -15,9 +15,8 @@ public enum AntonMarkAsset {
     private static func loadImage() -> NSImage? {
         // The status item loads the plain PNG resource (with its @2x sibling) rather than an
         // asset-catalog lookup, so it resolves under SwiftPM and on every supported macOS version.
-        if let url = Bundle.module.url(forResource: "AntonMarkTemplate", withExtension: "png"),
-           let image = NSImage(contentsOf: url)
-        {
+        let templateURL = Bundle.module.url(forResource: "AntonMarkTemplate", withExtension: "png")
+        if let templateURL, let image = NSImage(contentsOf: templateURL) {
             return image
         }
         return Bundle.module.image(forResource: "AntonMark")
