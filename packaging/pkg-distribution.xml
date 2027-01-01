@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Distribution template for the Anton-CU installer product (CI-AND-RELEASE.md §5.5.1).
+  scripts/release-macos.sh renders it with the release VERSION and BUNDLE_VERSION and feeds
+  it to productbuild together with the component package built by pkgbuild, which embeds
+  packaging/pkg-scripts/postinstall inside the component (the only place macOS Installer
+  executes package scripts from).
+-->
+<installer-gui-script minSpecVersion="2">
+    <pkg-ref id="io.github.mbuckaway.anton-cu">
+        <bundle-version>
+            <bundle CFBundleShortVersionString="@VERSION@" CFBundleVersion="@BUNDLE_VERSION@" id="io.github.mbuckaway.anton-cu" path="AntonCU.app"/>
+        </bundle-version>
+    </pkg-ref>
+    <product id="io.github.mbuckaway.anton-cu" version="@VERSION@"/>
+    <title>AntonCU</title>
+    <options customize="never" require-scripts="false" hostArchitectures="arm64"/>
+    <volume-check>
+        <allowed-os-versions>
+            <os-version min="14.0"/>
+        </allowed-os-versions>
+    </volume-check>
+    <choices-outline>
+        <line choice="default">
+            <line choice="io.github.mbuckaway.anton-cu"/>
+        </line>
+    </choices-outline>
+    <choice id="default" title="AntonCU" versStr="@VERSION@"/>
+    <choice id="io.github.mbuckaway.anton-cu" title="AntonCU" visible="false" customLocation="/Applications">
+        <pkg-ref id="io.github.mbuckaway.anton-cu"/>
+    </choice>
+    <pkg-ref id="io.github.mbuckaway.anton-cu" version="@VERSION@" onConclusion="none">#io.github.mbuckaway.anton-cu.pkg</pkg-ref>
+</installer-gui-script>

@@ -396,11 +396,11 @@ assert_pkg_identifier() {
   fi
 }
 
-# The PKG carries a postinstall script that links the bundled CLI into /usr/local/bin;
-# verify the expanded product archive actually holds it (§5.5.1).
+# The component package carries a postinstall script that links the bundled CLI into
+# /usr/local/bin; verify the expanded component really holds it (§5.5.1).
 assert_pkg_cli_link() {
   local expand_dir="$SCRATCH/pkg-expanded"
-  local script="$expand_dir/Scripts/postinstall"
+  local script="$expand_dir/$APP_BUNDLE_ID.pkg/Scripts/postinstall"
   if [ ! -f "$script" ]; then
     die "expanded PKG has no Scripts/postinstall: $script"
   fi
@@ -490,12 +490,25 @@ sign_release() {
   run "assess DMG" \
     spctl --assess --type open --context context:primary-signature -vv "$dmg"
 
-  # Build, sign, notarize, staple and verify the installer PKG (§5.5.1).
-  run "build PKG" \
-    productbuild --component "$APP" /Applications \
+  # Build, sign, notarize, staple and verify the installer PKG (§5.5.1). The component package
+  # embeds the postinstall script (macOS Installer runs package scripts from the component, not
+  # from the product-level Scripts directory); productbuild wraps it with the distribution.
+  local component_pkg="$SCRATCH/$APP_BUNDLE_ID.pkg"
+  local dist_xml="$SCRATCH/Distribution.xml"
+  run "build component PKG" \
+    pkgbuild --component "$APP" \
+      --install-location /Applications \
       --identifier "$APP_BUNDLE_ID" \
       --version "$VERSION" \
       --scripts "$REPO_ROOT/packaging/pkg-scripts" \
+      "$component_pkg"
+  if ! sed -e "s/@VERSION@/$VERSION/g" -e "s/@BUNDLE_VERSION@/$BUNDLE_VERSION/g" \
+      "$REPO_ROOT/packaging/pkg-distribution.xml" > "$dist_xml"; then
+    die "cannot render the PKG distribution from packaging/pkg-distribution.xml"
+  fi
+  run "build PKG" \
+    productbuild --distribution "$dist_xml" \
+      --package-path "$SCRATCH" \
       --sign "$DEVELOPER_ID_INSTALLER_IDENTITY" --timestamp "$pkg"
   if [ ! -f "$pkg" ]; then
     die "PKG was not produced: $pkg"

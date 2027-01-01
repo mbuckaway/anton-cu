@@ -874,16 +874,22 @@ fn install_uninstall_bootstrap_bundle_expectations() -> Result<(), Box<dyn std::
     assert!(release.contains("--identifier \"$APP_BUNDLE_ID\""));
     assert!(release.contains("assert_macho_identifier \"$APP/Contents/MacOS/anton-cu\""));
     assert!(release.contains("assert_macho_identifier \"$APP/Contents/MacOS/AntonCU\""));
-    assert!(release.contains("productbuild --component \"$APP\" /Applications"));
+    assert!(release.contains("pkgbuild --component \"$APP\""));
+    assert!(release.contains("productbuild --distribution"));
     assert!(release.contains("--sign \"$DEVELOPER_ID_INSTALLER_IDENTITY\""));
     assert!(release.contains("--timestamp \"$pkg\""));
-    // The PKG embeds one postinstall script that links the bundled CLI as /usr/local/bin/anton-cu.
+    // The component PKG embeds one postinstall script that links the bundled CLI as
+    // /usr/local/bin/anton-cu; the distribution template keeps the /Applications install location.
     assert!(release.contains("--scripts \"$REPO_ROOT/packaging/pkg-scripts\""));
     assert!(release.contains("assert_pkg_cli_link"));
     let postinstall = std::fs::read_to_string(root.join("packaging/pkg-scripts/postinstall"))?;
     assert!(postinstall.contains("/usr/local/bin/anton-cu"));
     assert!(postinstall.contains("/Applications/AntonCU.app/Contents/MacOS/anton-cu"));
     assert!(postinstall.contains("ln -sfn"));
+    let distribution = std::fs::read_to_string(root.join("packaging/pkg-distribution.xml"))?;
+    assert!(distribution.contains("customLocation=\"/Applications\""));
+    assert!(distribution.contains("<pkg-ref id=\"io.github.mbuckaway.anton-cu\""));
+    assert!(distribution.contains("#io.github.mbuckaway.anton-cu.pkg"));
 
     // Assert: no app extension, launch daemon or privileged helper appears in either input.
     assert!(!project.contains(".appex"));
