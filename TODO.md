@@ -1,6 +1,12 @@
 # TODO — Anton-CU
 
 ## Delivery
+- Release prep (2027-01-01): **`v1.0.1`** — PR #55 (`fix(release): sign nested Mach-Os with the app
+  bundle identifier`) merged `c0e310c`; PR #60 (`feat(pkg): link the bundled CLI as
+  /usr/local/bin/anton-cu`) merged `bf21daf` (PKG `packaging/pkg-scripts/postinstall` symlink,
+  enforced by `assert_pkg_cli_link`, `verify-release-artifacts.sh pkg` and `release-negative.sh`
+  case (h)). Version bump `1.0.0` → `1.0.1` on `topic/re13-version-1-0-1`; next tag `v1.0.1`, then
+  cask merge, local install verification and the release records.
 - Released (2027-01-01): **`v1.0.0`** — PR #56 (permission guide, Anton identity, own-code capture,
   CLI/MCP parity, zero-FDA Safari automation; 9 screens / 136 controls / 312 copy keys; own-code
   `WindowCapture.swift` with no `screencapture`; live visual conformance 14 PASS / 6 REVIEW overall

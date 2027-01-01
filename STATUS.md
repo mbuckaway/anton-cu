@@ -8,6 +8,16 @@
 Updated: 2027-01-01
 
 ## Phase
+**2027-01-01 — `v1.0.1` release preparation:** PR #55 (`fix(release): sign nested Mach-Os with the
+app bundle identifier`) merged to `main` as `c0e310c`, and PR #60 (`feat(pkg): link the bundled CLI
+as /usr/local/bin/anton-cu`) merged as `bf21daf`: the installer PKG now embeds
+`packaging/pkg-scripts/postinstall`, which links `/usr/local/bin/anton-cu` to
+`/Applications/AntonCU.app/Contents/MacOS/anton-cu`; `assert_pkg_cli_link` and
+`verify-release-artifacts.sh pkg` enforce the script in `build-sign` and `round-trip`, and
+`release-negative.sh` case (h) rejects a missing/wrong script. The `1.0.0` → `1.0.1` version bump is
+its own PR (`topic/re13-version-1-0-1`). **Next: the v1.0.1 tag and Release run, cask PR, local
+install verification, and the records update.**
+
 **2027-01-01 — `v1.0.0` is released; RE12/RE13 are DONE, `RT174`–`RT176` DONE, and the epic
 register is exhausted** (supersedes the `RE12`/`RE13` "IN PROGRESS" status and the
 `v0.9.2`/`v0.9.3` release state below). PR #56 merged the permission guide, the Anton identity,
