@@ -55,8 +55,6 @@ const TEXT_FIELD_ROLES: [&str; 4] = ["AXTextArea", "AXTextField", "AXComboBox", 
 const PARK_MARGIN: f64 = 1.0;
 
 /// The environment key that disables the CEF no-park doctrine.
-///
-/// Provenance: upstream `KIMI_CU_CEF_NO_PARK`.
 const CEF_NO_PARK_ENV: &str = "ANTON_CU_CEF_NO_PARK";
 
 type ResolveFn = dyn Fn(i32) -> Option<WindowInfo> + Send + Sync;

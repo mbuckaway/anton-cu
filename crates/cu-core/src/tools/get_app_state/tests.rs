@@ -2331,6 +2331,7 @@ struct FakeCapture {
     fail_window: Option<u32>,
     fail_absent: bool,
     error_kind: FakeCaptureError,
+    dimensions: Option<(u32, u32)>,
     requests: RefCell<Vec<(Option<u32>, CaptureMode)>>,
 }
 
@@ -2354,6 +2355,11 @@ impl FakeCapture {
         self
     }
 
+    fn with_dimensions(mut self, width: u32, height: u32) -> Self {
+        self.dimensions = Some((width, height));
+        self
+    }
+
     fn requests(&self) -> Vec<(Option<u32>, CaptureMode)> {
         self.requests.borrow().clone()
     }
@@ -2372,10 +2378,11 @@ impl Capture for FakeCapture {
         if fail_absent || fail_window {
             return Err(self.error_kind.capture_error());
         }
+        let (pixel_width, pixel_height) = self.dimensions.unwrap_or((1, 1));
         Ok(CaptureResult {
             image_data: vec![0xFF, 0xD8],
-            pixel_width: 1,
-            pixel_height: 1,
+            pixel_width,
+            pixel_height,
             sampled_rect_in_window: request.crop_to_rect,
             is_blank: false,
             frame_readiness_failure: None,
@@ -2437,7 +2444,7 @@ fn test_get_app_state_screenshots_for_capture_seam_ok_and_error_paths() {
         ..Args::default()
     };
     let capture = FakeCapture::new(None);
-    let (attachments, cap_hit, attached) = super::screenshots_for(
+    let (attachments, dimensions, cap_hit, attached) = super::screenshots_for(
         Some(&capture),
         42,
         &args,
@@ -2455,6 +2462,7 @@ fn test_get_app_state_screenshots_for_capture_seam_ok_and_error_paths() {
         .map(|attachment| attachment.id)
         .collect();
     assert_eq!(ids, vec!["screenshot", "screenshot:8", "screenshot:9"]);
+    assert_eq!(dimensions.map(|d| (d.width, d.height)), Some((1, 1)));
     assert!(!cap_hit);
     assert_eq!(attached, 2);
     assert_eq!(
@@ -2468,7 +2476,7 @@ fn test_get_app_state_screenshots_for_capture_seam_ok_and_error_paths() {
 
     let defaults = Args::default();
     let primary_missing = FakeCapture::new(None);
-    let (attachments, cap_hit, attached) = super::screenshots_for(
+    let (attachments, dimensions, cap_hit, attached) = super::screenshots_for(
         Some(&primary_missing),
         42,
         &defaults,
@@ -2486,6 +2494,7 @@ fn test_get_app_state_screenshots_for_capture_seam_ok_and_error_paths() {
         .map(|attachment| attachment.id)
         .collect();
     assert_eq!(ids, vec!["screenshot"]);
+    assert_eq!(dimensions.map(|d| (d.width, d.height)), Some((1, 1)));
     assert!(!cap_hit);
     assert_eq!(attached, 0);
     assert_eq!(
@@ -2546,7 +2555,7 @@ fn test_get_app_state_screenshots_for_capture_seam_ok_and_error_paths() {
         1,
         false,
     );
-    assert_eq!(result, Ok((Vec::<Attachment>::new(), false, 0)));
+    assert_eq!(result, Ok((Vec::<Attachment>::new(), None, false, 0)));
 }
 
 #[test]
@@ -3139,7 +3148,7 @@ fn test_get_app_state_image_mode_with_capture_attaches_primary_screenshot() {
         .returning(|| status(false, true));
     let mut clock = MockClock::new();
     clock.expect_now().times(1).returning(|| Duration::ZERO);
-    let capture = FakeCapture::new(None);
+    let capture = FakeCapture::new(None).with_dimensions(640, 480);
     let mut store = ObservedSnapshotStore::new();
     let context = RunContext {
         apps: &apps,
@@ -3161,6 +3170,8 @@ fn test_get_app_state_image_mode_with_capture_attaches_primary_screenshot() {
     // Assert
     assert!(result.ok);
     assert_eq!(capture.requests(), vec![(Some(7), CaptureMode::WindowById)]);
+    assert_eq!(result.screenshot_width, Some(640));
+    assert_eq!(result.screenshot_height, Some(480));
     assert_eq!(
         result
             .attachments
@@ -3313,5 +3324,168 @@ fn test_get_app_state_saved_page_accepts_padded_ax_filter_after_publish() {
     assert_eq!(
         (page.ok, page.pid, page.tree_text.as_str()),
         (true, 42, "  - node 1")
+    );
+}
+
+#[test]
+fn test_get_app_state_full_mode_with_capture_renders_screenshot_dimensions() {
+    // Arrange
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_windows()
+        .times(1)
+        .returning(|| Ok(vec![window(7, 42, 0, 100.0, 100.0, "Main")]));
+    apps.expect_app_label()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| label());
+    let mut provider = MockObservationProvider::new();
+    provider
+        .expect_classify_app()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| AppClassification::default());
+    provider
+        .expect_acquire_monitor()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| Ok(()));
+    provider
+        .expect_capture_snapshot()
+        .with(mockall::predicate::eq(CaptureRequest {
+            pid: 42,
+            window_id: Some(7),
+        }))
+        .times(1)
+        .returning(|_| Ok(snapshot(1)));
+    provider
+        .expect_readback_capture()
+        .with(mockall::predicate::eq(42), mockall::predicate::eq(Some(7)))
+        .times(1)
+        .returning(|_, _| Ok(()));
+    let mut permissions = MockPermissions::new();
+    permissions
+        .expect_status()
+        .times(1)
+        .returning(|| status(true, true));
+    let mut clock = MockClock::new();
+    clock.expect_now().times(1).returning(|| Duration::ZERO);
+    let capture = FakeCapture::new(None).with_dimensions(320, 200);
+    let mut store = ObservedSnapshotStore::new();
+    let context = RunContext {
+        apps: &apps,
+        provider: &provider,
+        permissions: &permissions,
+        clock: &clock,
+        store: &mut store,
+        capture: Some(&capture),
+    };
+    let args = Args {
+        pid: Some(42),
+        mode: Mode::Full,
+        ..Args::default()
+    };
+
+    // Act
+    let result = run(context, args);
+
+    // Assert
+    assert!(result.ok);
+    assert!(result.tree_text.contains("- screenshot: 320×200 px"));
+    assert!(
+        !result
+            .tree_text
+            .contains("- screenshot: none — no image attached")
+    );
+    assert_eq!(result.screenshot_width, Some(320));
+    assert_eq!(result.screenshot_height, Some(200));
+    assert_eq!(
+        store.entry(42).and_then(|entry| entry.snapshot.screenshot),
+        Some(crate::observation::snapshot::ScreenshotDimensions {
+            width: 320,
+            height: 200,
+        })
+    );
+    assert_eq!(
+        result
+            .attachments
+            .iter()
+            .map(|attachment| attachment.id.as_str())
+            .collect::<Vec<_>>(),
+        vec!["screenshot"]
+    );
+}
+
+#[test]
+fn test_get_app_state_full_mode_without_capture_keeps_screenshot_none_line() {
+    // Arrange
+    let mut apps = MockProcessAndWindows::new();
+    apps.expect_windows()
+        .times(1)
+        .returning(|| Ok(vec![window(7, 42, 0, 100.0, 100.0, "Main")]));
+    apps.expect_app_label()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| label());
+    let mut provider = MockObservationProvider::new();
+    provider
+        .expect_classify_app()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| AppClassification::default());
+    provider
+        .expect_acquire_monitor()
+        .with(mockall::predicate::eq(42))
+        .times(1)
+        .returning(|_| Ok(()));
+    provider
+        .expect_capture_snapshot()
+        .with(mockall::predicate::eq(CaptureRequest {
+            pid: 42,
+            window_id: Some(7),
+        }))
+        .times(1)
+        .returning(|_| Ok(snapshot(1)));
+    provider
+        .expect_readback_capture()
+        .with(mockall::predicate::eq(42), mockall::predicate::eq(Some(7)))
+        .times(1)
+        .returning(|_, _| Ok(()));
+    let mut permissions = MockPermissions::new();
+    permissions
+        .expect_status()
+        .times(1)
+        .returning(|| status(true, true));
+    let mut clock = MockClock::new();
+    clock.expect_now().times(1).returning(|| Duration::ZERO);
+    let mut store = ObservedSnapshotStore::new();
+    let context = RunContext {
+        apps: &apps,
+        provider: &provider,
+        permissions: &permissions,
+        clock: &clock,
+        store: &mut store,
+        capture: None,
+    };
+    let args = Args {
+        pid: Some(42),
+        mode: Mode::Full,
+        ..Args::default()
+    };
+
+    // Act
+    let result = run(context, args);
+
+    // Assert
+    assert!(result.ok);
+    assert!(
+        result
+            .tree_text
+            .contains("- screenshot: none — no image attached")
+    );
+    assert_eq!(result.screenshot_width, None);
+    assert_eq!(result.screenshot_height, None);
+    assert_eq!(
+        store.entry(42).and_then(|entry| entry.snapshot.screenshot),
+        None
     );
 }

@@ -8,7 +8,10 @@ anton-cu.browser-bridge.choose-edge|button
 anton-cu.browser-bridge.install-extension|button
 anton-cu.browser-bridge.safari-support|status
 anton-cu.browser-bridge.safari-setup-steps|list
+anton-cu.browser-bridge.open-safari-settings|button
 anton-cu.browser-bridge.copy-safari-setup|button
+anton-cu.browser-bridge.safari-driver-optional|status
+anton-cu.browser-bridge.copy-safaridriver-enable|button
 anton-cu.browser-bridge.local-service-address|status
 anton-cu.browser-bridge.security-line|status
 anton-cu.browser-bridge.check-updates|button

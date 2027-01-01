@@ -1,9 +1,11 @@
 //
+import AppKit
 import Foundation
 
 // Copyright (c) 2026. All rights reserved.
 //
 @testable import ShellKit
+import SwiftUI
 import Testing
 
 @MainActor
@@ -30,6 +32,31 @@ struct CopyViewsContractTests {
         #expect(!golden.contains("choose-language"))
     }
 
+    @Test("renders every control row kind in the controls list")
+    @MainActor
+    func rendersControlsListKinds() {
+        _ = NSApplication.shared
+        let controls = [
+            ctl(.dashboard, "button", "button", "button", "panel.dashboard"),
+            ctl(.dashboard, "link", "link", "link", "panel.open-settings", a11yLabel: "panel.quit"),
+            ctl(.dashboard, "icon", "button", "icon-button", "panel.quit"),
+            ctl(.dashboard, "switch", "switch", "switch", "state.switch.on", on: true),
+            ctl(.dashboard, "status", "status", "status-row", "panel.permissions.summary",
+                v: "state.update.available", text: "value"),
+            ctl(.dashboard, "hidden", "button", "button", "panel.quit", vis: false),
+        ]
+        let hosting = NSHostingView(rootView: ControlsListView(
+            controls: controls,
+            texts: [TextSpec("panel.dashboard")],
+            onAction: { _ in }
+        ))
+        hosting.frame = NSRect(x: 0, y: 0, width: 420, height: 420)
+        hosting.layoutSubtreeIfNeeded()
+
+        #expect(hosting.fittingSize.width > 0)
+        #expect(hosting.fittingSize.height > 0)
+    }
+
     @Test("renders role button rows as Buttons and disables all control rows")
     func buttonRoleRowsAndDisabled() throws {
         let source = try RepoPaths.text(at: "apps/AntonCU/Packages/ShellKit/Sources/ShellKit/CopyViews.swift")
@@ -45,11 +72,13 @@ struct CopyViewsContractTests {
         #expect(rowButton.role == "button")
         #expect(rowButton.kind == "row")
 
-        let suite = "copyviews.\(UUID().uuidString)"
-        let onboarding = OnboardingModel(
-            client: client, defaults: UserDefaults(suiteName: suite) ?? .standard
+        let guide = PermissionGuideModel(client: client)
+        guide.begin(
+            variant: .legacyAccessibility,
+            pane: .accessibility,
+            permissions: PermissionSnapshot()
         )
-        let guideButton = try #require(onboarding.controls.first { $0.testID == "settings-accessibility-toggle" })
+        let guideButton = try #require(guide.controls.first { $0.testID == "settings-accessibility-toggle" })
         #expect(guideButton.role == "button")
         #expect(guideButton.kind == "row")
     }

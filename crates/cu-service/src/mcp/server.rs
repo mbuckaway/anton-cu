@@ -12,7 +12,7 @@ use serde_json::{Map, Value, json};
 
 use super::client::{ToolCall, ToolClient};
 use super::recording::{self, CallError, RecordingState};
-use super::result::{self, RpcError, error_response, success_response};
+use super::result::{self, RpcError, ToolReply, error_response, success_response};
 use super::tools;
 
 /// The MCP protocol version advertised by `initialize`.
@@ -259,6 +259,7 @@ fn call_tool<R: BufRead, W: Write, E: Write>(
     };
     client
         .call_tool(call)
+        .map(ToolReply::into_mcp_result)
         .map_err(|error| RpcError::from_client(&error).into())
 }
 

@@ -11,7 +11,7 @@ import Testing
         """
         {"ok":true,"runtime_version":"0.7.10","status":"listening",
          "permissions":{"state":"available","accessibility":\(accessibility),"screen_recording":\(screen),
-           "input_monitoring":"not_required","full_disk_access":"needs_action"},
+           "input_monitoring":"not_required"},
          "desktop_access":{"state":"available","enabled":\(enabled)},
          "agents":{"state":"available","detected":[]},
          "recording":{"state":"idle"},"update":{"state":"idle"}}
@@ -44,7 +44,7 @@ import Testing
         #expect(model.controls.map(\.a11y) == screen.controls.map(\.a11y))
         #expect(model.controls.map(\.role) == screen.controls.map(\.role))
         #expect(model.controls.map(\.copyKey) == screen.controls.map(\.copyKey))
-        #expect(model.controls.count == 11)
+        #expect(model.controls.count == 9)
         #expect(model.warningKey == "computer-apps.warning.desktop-access")
         let warning = try #require(try CatalogFixture.value(for: "computer-apps.warning.desktop-access"))
         #expect(warning.contains("blocks new computer requests"))
@@ -52,7 +52,6 @@ import Testing
         #expect(model.permissions.accessibility == .granted)
         #expect(model.permissions.screenRecording == .missing)
         #expect(model.permissions.inputMonitoring == .notRequired)
-        #expect(model.permissions.fullDiskAccess == .needsAction)
         #expect(model.desktopAccess == .on)
         let toggle = try #require(model.controls.first { $0.testID == "toggle-desktop-access" })
         #expect(toggle.isOn == true)
@@ -122,6 +121,33 @@ import Testing
         #expect(accessibility.valueKey == "state.permission.missing")
     }
 
+    @Test("handles the desktop toggle, update check and unknown actions")
+    func handlesActions() async throws {
+        let environment = try TestEnvironment()
+        defer { environment.cleanup() }
+        let server = try makeServer(environment, admin: [
+            "status.get": [
+                .ok(Self.statusJSON(enabled: true, accessibility: true, screen: true)),
+                .ok(Self.statusJSON(enabled: false, accessibility: true, screen: true)),
+            ],
+            "desktop_access.set": [.ok(#"{"ok":true,"enabled":false}"#)],
+            "update.check": [.ok(#"{"ok":true,"state":"up-to-date"}"#)],
+        ])
+        defer { server.stop() }
+        let model = ComputerAppsModel(client: environment.client())
+        await model.panelDidOpen()
+
+        await model.handle("toggle-desktop-access")
+        await model.handle("check-updates")
+        await model.handle("unknown-action")
+
+        #expect(model.desktopAccess == .off)
+        #expect(model.runtimeVersion == "0.7.10")
+        #expect(server.adminRequestCount(op: "desktop_access.set") == 1)
+        #expect(server.adminRequestCount(op: "update.check") == 1)
+        #expect(server.adminRequestCount(op: "status.get") == 3)
+    }
+
     @Test("renders a typed unavailable state when disconnected")
     func disconnectedRendersUnavailable() async throws {
         let environment = try TestEnvironment()
@@ -131,6 +157,6 @@ import Testing
         await model.panelDidOpen()
 
         #expect(model.statusError == .disconnected)
-        #expect(model.controls.count == 11)
+        #expect(model.controls.count == 9)
     }
 }

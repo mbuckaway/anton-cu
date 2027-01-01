@@ -8,6 +8,7 @@ anton-cu.panel-dashboard.toggle-safari-mcp|switch
 anton-cu.panel-dashboard.safari-mcp-status|status
 anton-cu.panel-dashboard.safari-automation-status|status
 anton-cu.panel-dashboard.check-safari-automation|button
+anton-cu.panel-dashboard.open-safari-setup|button
 anton-cu.panel-dashboard.agent-claude|row
 anton-cu.panel-dashboard.toggle-agent-claude|button
 anton-cu.panel-dashboard.agent-codex|row

@@ -44,6 +44,12 @@ struct MotionTests {
         #expect(violations.contains("duration 0.5"))
     }
 
+    @Test("AntonMotion disables animation when Reduce Motion is on")
+    func antonMotionHonorsReduceMotion() {
+        #expect(AntonMotion.animation(0.18, reduceMotion: true) == nil)
+        #expect(AntonMotion.animation(0.18, reduceMotion: false) != nil)
+    }
+
     @Test("a Reduce Motion gated token duration passes")
     func gatedTokenDurationPasses() {
         let source = """

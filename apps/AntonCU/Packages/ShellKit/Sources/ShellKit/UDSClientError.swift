@@ -41,7 +41,7 @@ enum UDSClientError: Error, Equatable, Sendable {
 
 enum AdminError: Error, Equatable, Sendable {
     case unauthorized, invalidRequest, deadlineExceeded, disconnected, desktopAccessDenied
-    case webdriverPlistDenied, safariRestartRequired, approvalRequired, cancelled
+    case approvalRequired, cancelled
     case unavailable(op: String), unexpected(code: String)
 
     init(code: String?) {
@@ -51,8 +51,6 @@ enum AdminError: Error, Equatable, Sendable {
         case "deadline_exceeded": .deadlineExceeded
         case "disconnected": .disconnected
         case "desktop_access_denied": .desktopAccessDenied
-        case "webdriver_plist_denied": .webdriverPlistDenied
-        case "safari_restart_required": .safariRestartRequired
         case "approval_required": .approvalRequired
         case "cancelled": .cancelled
         default: .unexpected(code: code ?? "unknown")
@@ -66,8 +64,6 @@ enum AdminError: Error, Equatable, Sendable {
         case .deadlineExceeded: "error.deadline_exceeded"
         case .disconnected: "error.disconnected"
         case .desktopAccessDenied: "error.desktop_access_denied"
-        case .webdriverPlistDenied: "error.webdriver_plist_denied"
-        case .safariRestartRequired: "error.safari_restart_required"
         case .approvalRequired: "error.approval_required"
         case .cancelled: "error.cancelled"
         case .unavailable, .unexpected: "error.unexpected"

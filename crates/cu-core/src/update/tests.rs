@@ -749,12 +749,12 @@ fn test_env_empty_manifest_and_state_dir_are_ignored() {
 }
 
 #[test]
-fn test_env_kimi_cu_and_unsigned_keys_are_ignored() {
+fn test_env_unknown_legacy_keys_are_ignored() {
     let keys = [
-        "KIMI_CU_UPDATE_MANIFEST",
-        "KIMI_CU_UPDATE_STATE_DIR",
-        "KIMI_CU_NO_UPDATE_CHECK",
-        "KIMICU_SETUP_ALLOW_UNSIGNED",
+        "LEGACY_UPDATE_MANIFEST",
+        "LEGACY_UPDATE_STATE_DIR",
+        "LEGACY_NO_UPDATE_CHECK",
+        "SETUP_ALLOW_UNSIGNED",
         "ANTON_CU_ALLOW_UNSIGNED_PEERS",
     ];
     let env = update_env(|key| keys.contains(&key).then(|| "/tmp/ignored".to_owned()));
@@ -1157,7 +1157,7 @@ fn test_apply_staging_cleanup_keeps_unprefixed_directory() -> Result<(), Box<dyn
 #[test]
 fn test_apply_staging_cleanup_missing_directory_is_ok() -> Result<(), Box<dyn std::error::Error>> {
     let root = tempfile::TempDir::new()?;
-    let staged = root.path().join("kimi-cu-upgrade-missing/AntonCU.app");
+    let staged = root.path().join("anton-cu-upgrade-missing/AntonCU.app");
 
     let result = remove_staging_dir(&staged);
 
@@ -1175,7 +1175,7 @@ fn test_apply_staging_cleanup_root_path_is_ok() {
 #[test]
 fn test_apply_staging_cleanup_removal_failure_is_typed() -> Result<(), Box<dyn std::error::Error>> {
     let root = tempfile::TempDir::new()?;
-    let blocker = root.path().join("kimi-cu-upgrade-file");
+    let blocker = root.path().join("anton-cu-upgrade-file");
     fs::write(&blocker, b"file")?;
     let staged = blocker.join("AntonCU.app");
 
@@ -1884,10 +1884,10 @@ mod up {
                 UPDATE_MANIFEST_ENV => Some("/tmp/manifest".to_owned()),
                 UPDATE_STATE_DIR_ENV => Some("/tmp/state".to_owned()),
                 NO_UPDATE_CHECK_ENV => Some("true".to_owned()),
-                "KIMI_CU_UPDATE_MANIFEST" => Some("/tmp/kimi-manifest".to_owned()),
-                "KIMI_CU_UPDATE_STATE_DIR" => Some("/tmp/kimi-state".to_owned()),
-                "KIMI_CU_NO_UPDATE_CHECK" => Some("0".to_owned()),
-                "KIMICU_SETUP_ALLOW_UNSIGNED" => Some("1".to_owned()),
+                "LEGACY_UPDATE_MANIFEST" => Some("/tmp/legacy-manifest".to_owned()),
+                "LEGACY_UPDATE_STATE_DIR" => Some("/tmp/legacy-state".to_owned()),
+                "LEGACY_NO_UPDATE_CHECK" => Some("0".to_owned()),
+                "SETUP_ALLOW_UNSIGNED" => Some("1".to_owned()),
                 _ => None,
             }
         });
@@ -1908,9 +1908,9 @@ mod up {
             ]
         );
         let source = env_source()?;
-        assert!(!source.contains("KIMI_CU_"));
         assert!(!source.contains("ALLOW_UNSIGNED"));
-        assert!(!source.contains("KIMICU_SETUP"));
+        assert!(!source.contains("SETUP_ALLOW_UNSIGNED"));
+        assert!(source.contains("ANTON_CU_UPDATE_MANIFEST"));
         Ok(())
     }
 

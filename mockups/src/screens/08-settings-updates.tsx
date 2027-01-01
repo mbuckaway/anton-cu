@@ -4,7 +4,6 @@ import {
   Button,
   Card,
   Panel,
-  ProposalTag,
   Row,
   Section,
   Switch,
@@ -42,11 +41,6 @@ export default function SettingsUpdates() {
       title="Settings & About"
       subtitle="Anton-CU 0.1.0-dev"
     >
-      <div className="inline tiny muted" style={{ padding: "0 8px 2px" }}>
-        <ProposalTag />
-        <span>Design proposal — settings and update states are consolidated here.</span>
-      </div>
-
       <Section title="General">
         <Card>
           <Row
@@ -60,19 +54,6 @@ export default function SettingsUpdates() {
                 label="Launch at login"
                 testId="toggle-launch-at-login"
               />
-            }
-          />
-          <Row
-            icon="shield"
-            title="Menu-bar icon"
-            subtitle="Status item shown in the menu bar."
-            trailing={
-              <>
-                <span className="tiny muted">Shield</span>
-                <Button size="sm" data-testid="choose-menu-bar-icon">
-                  Choose
-                </Button>
-              </>
             }
           />
           {languages.length > 1 ? (

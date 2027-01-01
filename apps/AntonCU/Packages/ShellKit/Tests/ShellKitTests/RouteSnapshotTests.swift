@@ -62,11 +62,11 @@ struct RouteSnapshotTests {
         try SnapshotWalker.assertSnapshot(.securityLocalOnly)
     }
 
-    @Test("walks and scrolls the four overflowing routes within the frozen fixture size")
+    @Test("walks and scrolls the three overflowing routes within the frozen fixture size")
     func scrollingWalksOverflowingRoutes() throws {
         let overflowing = Route.allCases.filter(\.overflows)
         #expect(overflowing.map(\.slug) == [
-            "01-panel-dashboard", "04-browser-bridge", "05-agent-connections", "09-security-local-only",
+            "01-panel-dashboard", "04-browser-bridge", "05-agent-connections",
         ])
         for route in overflowing {
             let nodes = try SnapshotWalker.nodes(for: route)

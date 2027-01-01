@@ -7,9 +7,10 @@ use serde_json::{Value, json};
 use super::{
     ERROR_CODE_INVALID_ARGUMENTS, ERROR_MALFORMED_ARGUMENTS, RPC_INVALID_PARAMS,
     RPC_INVALID_REQUEST, RPC_METHOD_NOT_FOUND, RPC_PARSE_ERROR, RPC_TRANSPORT_ERROR, RpcError,
-    error_response, malformed_arguments, map_envelope, success_response,
+    ToolReply, error_response, malformed_arguments, map_envelope, success_response,
 };
 use crate::mcp::client::ClientError;
+use cu_core::attachment::Attachment;
 
 #[test]
 fn test_result_rpc_error_codes_match_json_rpc_2_0() {
@@ -157,7 +158,10 @@ fn test_result_map_envelope_returns_the_tool_value() {
     let mapped = map_envelope(reply);
 
     // Assert
-    assert_eq!(mapped, Ok(json!({"ok": true, "apps": []})));
+    assert_eq!(
+        mapped.map(ToolReply::into_mcp_result),
+        Ok(json!({"ok": true, "apps": []}))
+    );
 }
 
 #[test]
@@ -181,7 +185,7 @@ fn test_result_map_envelope_returns_a_failed_tool_value_without_transport_error(
     let mapped = map_envelope(reply);
 
     // Assert
-    assert_eq!(mapped, Ok(value));
+    assert_eq!(mapped.map(ToolReply::into_mcp_result), Ok(value));
 }
 
 #[test]
@@ -252,5 +256,91 @@ fn test_result_map_envelope_null_value_is_returned_as_a_tool_value() {
     let mapped = map_envelope(reply);
 
     // Assert
-    assert_eq!(mapped, Ok(Value::Null));
+    assert_eq!(mapped.map(ToolReply::into_mcp_result), Ok(Value::Null));
+}
+
+fn test_attachment() -> Attachment {
+    cu_core::attachment::top_level("aGVsbG8=", Some("shot-1")).expect("attachment")
+}
+
+#[test]
+fn test_result_map_envelope_keeps_envelope_attachments() {
+    // Arrange
+    let attachment = test_attachment();
+    let reply = json!({
+        "id": "mcp-1",
+        "ok": true,
+        "value": {"ok": true, "apps": []},
+        "attachments": [attachment],
+    });
+
+    // Act
+    let mapped = map_envelope(reply).expect("mapped reply");
+
+    // Assert
+    assert_eq!(mapped.attachments, vec![attachment.clone()]);
+    assert_eq!(
+        mapped.into_mcp_result(),
+        json!({
+            "ok": true,
+            "apps": [],
+            "attachments": [attachment],
+        })
+    );
+}
+
+#[test]
+fn test_result_tool_reply_without_attachments_adds_no_attachments_key() {
+    // Arrange
+    let value = json!({"ok": true, "apps": []});
+
+    // Act
+    let result = ToolReply::value_only(value.clone()).into_mcp_result();
+
+    // Assert
+    assert_eq!(result, value);
+    assert_eq!(result.get("attachments"), None);
+}
+
+#[test]
+fn test_result_map_envelope_ignores_malformed_attachments() {
+    // Arrange
+    let non_array = json!({
+        "id": "mcp-1",
+        "ok": true,
+        "value": {"ok": true},
+        "attachments": "bad",
+    });
+    let invalid_items = json!({
+        "id": "mcp-2",
+        "ok": true,
+        "value": {"ok": true},
+        "attachments": [{"id": 7}],
+    });
+
+    // Act
+    let mapped = map_envelope(non_array).expect("mapped non-array");
+    let mapped_items = map_envelope(invalid_items).expect("mapped invalid items");
+
+    // Assert
+    assert_eq!(mapped.attachments, Vec::new());
+    assert_eq!(mapped.into_mcp_result(), json!({"ok": true}));
+    assert_eq!(mapped_items.attachments, Vec::new());
+    assert_eq!(mapped_items.into_mcp_result(), json!({"ok": true}));
+}
+
+#[test]
+fn test_result_tool_reply_non_object_value_wraps_value_and_attachments() {
+    // Arrange
+    let attachment = test_attachment();
+
+    // Act
+    let result = ToolReply {
+        value: Value::Null,
+        attachments: vec![attachment.clone()],
+    }
+    .into_mcp_result();
+
+    // Assert
+    assert_eq!(result, json!({"value": null, "attachments": [attachment]}));
 }

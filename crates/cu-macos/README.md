@@ -49,13 +49,17 @@ slice and exposes no macOS type across its public API beyond core traits and opa
   (`SecStaticCodeCheckValidity` + `kSecCSRequirementInformation`), gating the `PeerTier`
   (`Admin`/`Tool`) the dispatcher enforces (uds21–uds24; the signed-peer positive proof remains
   golden-host ENTRY).
-- `webdriver`: the Safari automation plist writer over the Full Disk Access open(2) gate
-  (`~/Library/WebDriver`), back up, atomic write, read-back and rollback (RT113/RT115).
+- `safari_automation`: the user-initiated, Full Disk Access free Safari automation probe — a free
+  loopback port picked by one short-lived `TcpListener` bind to `127.0.0.1:0` that is dropped
+  before spawn, `/usr/bin/safaridriver -p <port>`, the `GET /status` poll, `POST /session`,
+  session `DELETE` and driver termination, with stderr classification of the not-enabled driver
+  failures (not configured / `--enable` / authenticate). It never reads or writes Safari's
+  WebDriver plist and needs no TCC permission; the `webdriver` module and plist write are gone
+  (RT113; RD-16).
 - `agentconfig`: agent detection and the user-scope adapters for Claude Code, Codex, Gemini and
   Kimi Code, with the ownership journal (RT107–RT112/RT114).
 - `permissions`: the TCC `PermissionRuntime` (probe without prompting, the 0.5 s/240 s waiter,
-  OS-aware guide routing, the `AXIsProcessTrustedWithOptions` no-prompt probe) and the Full Disk
-  Access `open(O_RDONLY|O_DIRECTORY|O_CLOEXEC)` probe with raw-errno mapping (RT71/RT116).
+  OS-aware guide routing, the `AXIsProcessTrustedWithOptions` no-prompt probe; RT71).
 - `launchd`: `LaunchAgent` register/unregister/status over `SMAppService.agent(plistName:)`, the
   typed `LaunchAgentError`, and the plist identity constants (RT69).
 - `lock`: `SingleInstanceLock` over `flock(LOCK_EX|LOCK_NB)` on `runtime.sock.lock` (RT70).
@@ -67,7 +71,7 @@ slice and exposes no macOS type across its public API beyond core traits and opa
   decision logic over injected callbacks.
 - `ffi`: the single platform FFI module (RS-7). It holds the real ScreenCaptureKit Objective-C
   runtime wrappers, ImageIO/CoreGraphics bindings, the ServiceManagement `SMAppService` bindings,
-  the `flock`/`sigaction`/`open` bindings and the CoreGraphics/SkyLight input bindings
+  the `flock`/`sigaction` bindings and the CoreGraphics/SkyLight input bindings
   behind safe helpers, with one unsafe block per foreign operation and a `// SAFETY:`
   justification; unit tests drive the decision logic through injected callbacks TCC-free.
 
@@ -95,8 +99,8 @@ cargo nextest run -p cu-macos -P integration --locked
 Unit tests live beside their modules in `tests.rs` files (`apps`, `ax/attrs`, `ax/read`,
 `ax/chromium`, `capture`, `capture::encode`, `capture::geometry`, `capture::mask`,
 `capture::mode`, `capture::pool`, `capture::query`, `capture::stream`, `capture::system`,
-`input`, `codesign`, `webdriver`, `agentconfig`, `permissions`, `launchd`, `lock`, `signals`,
-`record`, `ffi`). Functional tests live under `tests/functional` (`ax.rs`, `shot.rs`) and
+`input`, `codesign`, `safari_automation`, `agentconfig`, `permissions`, `launchd`, `lock`,
+`signals`, `record`, `ffi`). Functional tests live under `tests/functional` (`ax.rs`, `shot.rs`) and
 integration tests under `tests/integration` (`ax.rs`, `rec.rs`, `shot.rs`); the RE8 record tests
 live in `tests/integration/rec.rs` (`rec01_event_tap_recorder`, `rec02_ax_observer_and_tree_diff`)
 and run grant-free in the default gate through the injected tap/AX seams and mock clock. The RE4

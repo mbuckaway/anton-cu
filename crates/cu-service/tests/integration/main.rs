@@ -2,6 +2,7 @@
 
 //! Integration tests for the service over the real socket.
 
+mod cli;
 mod mcp;
 mod rec;
 mod uds;

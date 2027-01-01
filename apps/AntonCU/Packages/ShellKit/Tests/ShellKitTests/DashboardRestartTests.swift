@@ -1,8 +1,7 @@
 //
-import Foundation
-
 // Copyright (c) 2026. All rights reserved.
 //
+import Foundation
 @testable import ShellKit
 import Testing
 
@@ -26,62 +25,26 @@ import Testing
         return server
     }
 
-    @Test("restart dialog handles dismiss, Check Again and Open Safari without probing")
-    func restartDialogActions() async throws {
+    @Test("toggling Safari MCP on skips the setup dialog when automation is already enabled")
+    func toggleSkipsSetupWhenAutomationEnabled() async throws {
         let environment = try TestEnvironment()
         defer { environment.cleanup() }
         let server = try makeServer(environment, admin: [
             "status.get": [.ok(Self.statusJSON)],
             "mcp.safari.set": [.ok(#"{"ok":true}"#)],
-            "mcp.safari.enable": [.error("safari_restart_required")],
             "mcp.safari.check": [.ok(#"{"ok":true,"state":"enabled"}"#)],
         ])
         defer { server.stop() }
-        var launchDateCalls = 0
-        var currentLaunch = Date(timeIntervalSince1970: 1000)
-        var opened = 0
-        let model = DashboardModel(
-            client: environment.client(),
-            safariLaunchDate: {
-                launchDateCalls += 1
-                return currentLaunch
-            },
-            openSafari: { opened += 1 }
-        )
+        let model = DashboardModel(client: environment.client(), openSafari: {})
         await model.panelDidOpen()
-
-        await model.handle("toggle-safari-mcp")
-        #expect(model.restartPending)
-        #expect(model.safariLaunchBaseline == currentLaunch)
-        #expect(model.controls.first { $0.testID == "restart-safari-dialog" }?.isVisible == true)
-        #expect(model.controls.first { $0.testID == "check-safari-automation" }?.isEnabled == false)
-
         await model.handle("check-safari-automation")
-        #expect(server.adminRequestCount(op: "mcp.safari.check") == 0)
-
-        await model.handle("open-safari")
-        #expect(opened == 1)
-        #expect(model.restartPending)
-        #expect(server.adminRequestCount(op: "mcp.safari.check") == 0)
-
-        await model.handle("dismiss-restart-safari")
-        #expect(!model.restartPending)
-        #expect(model.actionError == nil)
-
-        await model.handle("toggle-safari-mcp")
-        #expect(model.restartPending)
-        currentLaunch = Date(timeIntervalSince1970: 2000)
-        let callsBefore = launchDateCalls
-        await model.handle("check-safari-restart")
-        #expect(launchDateCalls == callsBefore + 1)
-        #expect(!model.restartPending)
-        #expect(model.safariAutomationKey == "state.safari-automation.not-verified")
-        #expect(server.adminRequestCount(op: "mcp.safari.check") == 0)
-        #expect(model.controls.first { $0.testID == "check-safari-automation" }?.isEnabled == true)
-
-        await model.handle("check-safari-automation")
-        #expect(server.adminRequestCount(op: "mcp.safari.check") == 1)
         #expect(model.safariAutomationKey == "state.safari-automation.enabled")
+
+        await model.handle("toggle-safari-mcp")
+        #expect(model.safariMCPEnabled)
+        #expect(!model.safariSetupOpen)
+        #expect(server.adminRequestCount(op: "mcp.safari.set") == 1)
+        #expect(server.adminRequestCount(op: "mcp.safari.enable") == 0)
     }
 
     @Test("panelDidOpen does not request Safari MCP state after the panel hides during status.get")

@@ -30,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItemController: StatusItemController?
     private var panelHost: PanelHostController?
     private var onboardingController: OnboardingWindowController?
+    private var permissionGuideController: PermissionGuidePanelController?
     private var previewController: PreviewWindowController?
     private var hudWindow: RecordingHudWindow?
 
@@ -52,10 +53,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItemController = status
         panelHost = PanelHostController(presenter: presenter, statusItem: status.statusItem)
         status.onClick = { [weak self] in self?.panelHost?.toggle() }
-        presenter.onMenuBarIconChanged = { [weak status] icon in
-            status?.setIcon(icon)
-        }
         onboardingController = OnboardingWindowController(presenter: presenter)
+        permissionGuideController = PermissionGuidePanelController(presenter: presenter)
         previewController = PreviewWindowController(presenter: presenter)
         let window = RecordingHudWindow(model: presenter.hud)
         hudWindow = window
@@ -65,68 +64,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         applyVerificationHooks()
     }
 
-    private func applyVerificationHooks() {
-        let environment = ProcessInfo.processInfo.environment
-        if environment["ANTON_CU_UI_PREVIEW"] == "1" {
-            Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .seconds(1))
-                self?.panelHost?.openDashboard()
-            }
+    func applyVerificationHooks(
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        delay: Duration = .seconds(1)
+    ) {
+        if let name = AppVerification.appearanceName(for: environment) {
+            NSApp.appearance = NSAppearance(named: name)
         }
-        if let route = environment["ANTON_CU_UI_ROUTE"] {
-            Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .seconds(1))
-                self?.panelHost?.open(routeSlug: route)
-            }
-        }
-        if environment["ANTON_CU_UI_ONBOARDING"] == "1" {
-            Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .seconds(1))
-                self?.panelHost?.openOnboarding()
-            }
-        }
-        if environment["ANTON_CU_UI_HUD"] == "1" {
-            Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .seconds(1))
-                self?.hudWindow?.updateVisibility(isLive: true)
-            }
-        }
-        if environment["ANTON_CU_UI_FLASH_PREVIEW"] == "1" {
-            Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .seconds(1))
-                self?.previewController?.show()
-            }
-        }
-        if let out = environment["ANTON_CU_CAPTURE_WINDOW"], !out.isEmpty {
-            Task { @MainActor in
-                try? await Task.sleep(for: .seconds(3))
-                captureVisibleWindows(to: out)
+        let actions = AppVerification.actions(for: environment)
+        guard !actions.isEmpty else { return }
+        Task { @MainActor [weak self] in
+            await AppVerification.run(actions, delay: delay) { action in
+                await self?.perform(action)
             }
         }
     }
 
-    private func captureVisibleWindows(to path: String) {
-        let windows = NSApp.windows.filter { $0.isVisible && $0.windowNumber > 0 && $0.frame.width > 0 }
-        guard !windows.isEmpty else {
-            logger.error("capture: no visible windows")
-            return
-        }
-        for (index, window) in windows.enumerated() {
-            let target = windows.count == 1 ? path : "\(path)-\(index).png"
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-            process.arguments = ["-x", "-l", "\(window.windowNumber)", target]
-            do {
-                try process.run()
-                process.waitUntilExit()
-                let bounds = String(describing: window.frame)
-                let status = process.terminationStatus
-                let number = window.windowNumber
-                let message = "capture: exit \(status) window \(number) bounds \(bounds)"
-                logger.error("\(message, privacy: .public) target \(target, privacy: .public)")
-            } catch {
-                logger.error("capture failed: \(error.localizedDescription, privacy: .public)")
-            }
+    func perform(_ action: AppVerificationAction) async {
+        switch action {
+        case .openPreview:
+            panelHost?.openDashboard()
+        case let .openRoute(route):
+            panelHost?.open(routeSlug: route)
+        case .openOnboarding:
+            await panelHost?.openOnboarding()
+        case .openGuide:
+            await panelHost?.openPermissionGuide()
+        case .showHUD:
+            hudWindow?.updateVisibility(isLive: true)
+        case .flashPreview:
+            previewController?.show()
+        case let .capture(out):
+            AppVerification.captureLaunch(out)
         }
     }
 }

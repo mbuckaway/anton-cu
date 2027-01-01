@@ -7,6 +7,7 @@
 //! envelope without a `value` is a transport error and becomes a JSON-RPC
 //! error object.
 
+use cu_core::attachment::Attachment;
 use serde_json::{Value, json};
 
 use super::client::ClientError;
@@ -126,16 +127,73 @@ pub fn malformed_arguments() -> Value {
     })
 }
 
-/// Map one UDS reply envelope to the tool value or a transport error.
+/// One tool reply: the tool `value` plus the envelope attachments.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ToolReply {
+    /// The tool result value.
+    pub value: Value,
+    /// The attachments carried by the UDS result envelope.
+    pub attachments: Vec<Attachment>,
+}
+
+impl ToolReply {
+    /// Build a reply with a value and no attachments.
+    #[must_use]
+    pub fn value_only(value: Value) -> Self {
+        Self {
+            value,
+            attachments: Vec::new(),
+        }
+    }
+
+    /// Build the MCP tool result, adding the attachments array when present.
+    ///
+    /// A reply without attachments keeps the value unchanged. A reply with
+    /// attachments adds an `attachments` key to an object value, or wraps a
+    /// non-object value as `{"value": ..., "attachments": [...]}`.
+    #[must_use]
+    pub fn into_mcp_result(self) -> Value {
+        if self.attachments.is_empty() {
+            return self.value;
+        }
+        let attachments = serde_json::to_value(&self.attachments).unwrap_or(Value::Null);
+        match self.value {
+            Value::Object(mut map) => {
+                map.insert("attachments".to_owned(), attachments);
+                Value::Object(map)
+            }
+            other => json!({"value": other, "attachments": attachments}),
+        }
+    }
+}
+
+impl PartialEq<Value> for ToolReply {
+    fn eq(&self, other: &Value) -> bool {
+        self.value == *other
+    }
+}
+
+/// Read the envelope attachments, ignoring a malformed array.
+fn envelope_attachments(reply: &Value) -> Vec<Attachment> {
+    let Some(items) = reply.get("attachments").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    serde_json::from_value(Value::Array(items.clone())).unwrap_or_default()
+}
+
+/// Map one UDS reply envelope to the tool reply or a transport error.
 ///
 /// # Errors
 ///
 /// Return [`ClientError`] when the reply has no `value`; a refusal envelope
 /// carries its `error_code` and `error`, and a reply with no failure fields
 /// is reported as `invalid_response`.
-pub fn map_envelope(reply: Value) -> Result<Value, ClientError> {
+pub fn map_envelope(reply: Value) -> Result<ToolReply, ClientError> {
     if let Some(value) = reply.get("value") {
-        return Ok(value.clone());
+        return Ok(ToolReply {
+            value: value.clone(),
+            attachments: envelope_attachments(&reply),
+        });
     }
     match reply.get("ok").and_then(Value::as_bool) {
         Some(false) => {

@@ -16,14 +16,14 @@ use crate::tools::drag_paths::{Args, Path};
 
 use super::{
     ANCHOR_FRESHNESS, AnchorCheck, BurstCheck, BurstCheckRequest, BurstPolicyCheck,
-    CURSOR_ABORT_ENV, CURSOR_ABORT_PROVENANCE_ENV, CURSOR_RESAMPLE_DELAY, CursorPoint,
-    CursorSample, DragPathsControl, DragPathsRequest, ERROR_BUTTON_IN_WINDOW, ERROR_CANCELLED,
-    ERROR_CURSOR_INTRUSION, ERROR_DEADLINE_EXCEEDED, ERROR_HOLD_MS_RANGE, ERROR_PATHS_RANGE,
-    ERROR_PERMISSION_DENIED, ERROR_POINT_FINITE, ERROR_POINTS_RANGE, ERROR_STEP_MS_RANGE,
-    ERROR_STEPS_RANGE, MID_BATCH_PREFIX, MID_BATCH_SUFFIX, MockBurstCheck, MockDragPathsHost,
-    PENDING_WRITE_WITHHELD, SUFFIX_NO_PATHS_POSTED, SUFFIX_REFUSING, SUFFIX_REOBSERVE,
-    anchor_is_fresh, cursor_guard_enabled, cursor_intrusion_reason, drag_paths, elapsed_ms,
-    mid_batch_message, point_in_window, pre_batch_guard, refusal_message, validate_paths,
+    CURSOR_ABORT_ENV, CURSOR_RESAMPLE_DELAY, CursorPoint, CursorSample, DragPathsControl,
+    DragPathsRequest, ERROR_BUTTON_IN_WINDOW, ERROR_CANCELLED, ERROR_CURSOR_INTRUSION,
+    ERROR_DEADLINE_EXCEEDED, ERROR_HOLD_MS_RANGE, ERROR_PATHS_RANGE, ERROR_PERMISSION_DENIED,
+    ERROR_POINT_FINITE, ERROR_POINTS_RANGE, ERROR_STEP_MS_RANGE, ERROR_STEPS_RANGE,
+    MID_BATCH_PREFIX, MID_BATCH_SUFFIX, MockBurstCheck, MockDragPathsHost, PENDING_WRITE_WITHHELD,
+    SUFFIX_NO_PATHS_POSTED, SUFFIX_REFUSING, SUFFIX_REOBSERVE, anchor_is_fresh,
+    cursor_guard_enabled, cursor_intrusion_reason, drag_paths, elapsed_ms, mid_batch_message,
+    point_in_window, pre_batch_guard, refusal_message, validate_paths,
 };
 
 const TARGET_PID: i32 = 4242;
@@ -317,10 +317,6 @@ fn test_drag_paths_guard_helpers_cover_boundaries() {
     assert!(anchor_is_fresh(Duration::from_millis(2000)));
     assert!(!anchor_is_fresh(Duration::from_millis(2001)));
     assert_eq!(CURSOR_ABORT_ENV, "ANTON_CU_DRAG_PATHS_CURSOR_ABORT");
-    assert_eq!(
-        CURSOR_ABORT_PROVENANCE_ENV,
-        "KIMI_CU_DRAG_PATHS_CURSOR_ABORT"
-    );
     assert!(cursor_guard_enabled(None, None));
     assert!(cursor_guard_enabled(None, Some("0x")));
     assert!(!cursor_guard_enabled(None, Some("0")));

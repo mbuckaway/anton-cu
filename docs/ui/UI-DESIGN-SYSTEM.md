@@ -202,6 +202,13 @@ enum Motion {
 A static scan in the shell's test target rejects numeric literals inside view files except `0` and
 `1` (hairline). Adding a token means adding it here and to the table above in the same change.
 
+The permission guide's implementation constants are likewise named, not view literals, and are
+design choices held beside their implementation: `SettingsWindowDock.gap = 16` (panel dock gap),
+`AppDragSourceView.iconSize = 48` (app drag icon), `SettingsWindowTracker` cadence 33 ms (~30 Hz),
+`PermissionGuideModel.refreshInterval` 0.5 s and `doneHold` 1 s, and
+`PermissionGuidePanelStyle` (radius 20, minimum height 200, `.modalPanel` level). They are recorded
+in [`UI-GEOMETRY.md`](UI-GEOMETRY.md) §10.
+
 ## 2. Materials and elevation
 
 The mockups' `backdrop-filter: blur(30px) saturate(1.3)` is a browser approximation. In SwiftUI the
@@ -213,7 +220,7 @@ The material itself is Mac-only; the semantic roles (glass chrome, opaque conten
 | Surface | Mockup | macOS 14–25 | macOS 26+ | Content rule |
 |---|---|---|---|---|
 | Control panel `.panel` | `--glass`, blur 30, `--shadow-panel`, `--radius-lg` | `.regularMaterial` in a rounded rect, 1 pt `glassBorder`, `Shadow.panel` | `.glassEffect(.regular, in: .rect(cornerRadius: Radius.lg))` | Chrome only; rows and cards carry the content |
-| Onboarding card | `--glass`, blur 30, `--shadow-panel`, `--radius-xl` | Same as panel, radius 20 | Same with radius 20 | Short copy; no code |
+| Onboarding card and guide panel | `--glass`, blur 30, `--shadow-panel`, `--radius-xl` | Same as panel, radius 20 | Same with radius 20 | Short copy; no code |
 | Content card `.card` | `surface` 58%, 1 pt separator | `Color.surface.opacity(0.58)` or opaque `Color.surface` | Same | **Opaque when it holds code, JSON or more than two lines** |
 | Dialog | Opaque `--surface`, 14 px radius | `Color.surface`, `Shadow.dialog` | Same | Opaque, always |
 | HUD | Fixed `rgba(18, 20, 24, 0.92)`, white text | `Color.hudScrim`, `Shadow.hud` | Same | Always dark; never glass |
@@ -250,8 +257,14 @@ struct PanelBackground: ViewModifier {
 ```
 
 `.regularMaterial` is available from macOS 12 (the floor); `.glassEffect` compiles behind
-`#available`. An `NSPanel` for the card, HUD or preview is borderless, `isOpaque = false`,
-`backgroundColor = .clear`, `hasShadow = true`, with a system material behind it and no drawn chrome.
+`#available`. An `NSPanel` for the card, guide panel, HUD or preview is borderless,
+`isOpaque = false`, `backgroundColor = .clear`, `hasShadow = true`, with a system material behind it
+and no drawn chrome. The guide panel (`PermissionGuidePanelStyle`) is a borderless
+`.nonactivatingPanel` subclass at `.modalPanel` level with `collectionBehavior = [.moveToActiveSpace,
+.fullScreenAuxiliary]`, `hidesOnDeactivate = false`, `isReleasedWhenClosed = false`,
+`canBecomeKey = true`, `canBecomeMain = false`, `becomesKeyOnlyIfNeeded = true`, a clear background
+with a `cornerRadius = 20` mask, and `.utilityWindow` animation behavior; it is glass chrome like the
+card and carries only short copy (no code).
 
 ## 3. Typography
 
@@ -280,12 +293,13 @@ where the CSS says 700; body copy is regular.
 | Tiny / helper | `10.5px` / 400 | `.footnote` | Consent copy, hints, footers |
 | Code / address | `10px` / 400 mono | `.system(.caption, design: .monospaced)` | Code blocks, addresses, MCP config |
 | HUD timer | `13px` / 650 mono | `.system(.headline, design: .monospaced)` + `.monospacedDigit()` | `mm:ss`; tabular numerals |
-| Proposal tag | `9.5px` / 700 uppercase | `.caption.weight(.bold)` | Raised to the 10 pt minimum |
+| Proposal tag *(removed)* | `9.5px` / 700 uppercase | — | Not rendered: screens 08 and 09 no longer show a Proposal tag/note; the 9.5 px value is history only |
 
 Rules:
 
 - **Semibold titles, regular body, 10 pt floor.** Do not use `.bold()` on paragraphs or `.ultraLight`
-  anywhere. The proposal tag's `9.5px` is the only sub-10 value in the mockups and must be raised.
+  anywhere. (The retired Proposal tag's `9.5px` was the only sub-10 value in the mockups; the tag is
+  no longer rendered, and any future sub-10 mockup value must be raised to the 10 pt floor.)
 - **No Dynamic Type audit on macOS.** There is no iOS-style audit to run. Use relative text styles,
   then test manually at the largest text size and display scaling: no clipped rows, no truncated
   button labels, no control below 28 × 28.
@@ -312,7 +326,10 @@ joins, single colour, `aria-hidden`. The Swift shell maps each member to an SF S
 mockup path as the fallback asset. Render monochrome with the surrounding foreground style; do not
 use hierarchical or palette rendering. SF Symbols are Mac-only: `IconName`, its meaning and its
 optical size are portable, and a future shell substitutes its own set
-([`UI-PLATFORM-SEAM.md`](UI-PLATFORM-SEAM.md)).
+([`UI-PLATFORM-SEAM.md`](UI-PLATFORM-SEAM.md)). The guide panel adds no new glyph: it reuses `gear`,
+`x`, `check`, `check-circle` and `arrow-right`. Its app row shows the **real app icon** rendered at
+48 × 48 from `NSWorkspace.shared.icon(forFile:)` (not an SF Symbol), and the macOS 27.3+ `+` →
+**Choose App** badge is a `BadgeView(tone: .primary)` with copy key `onboarding.guide.choose-app`.
 
 ### 5.1 Licensing
 
@@ -334,13 +351,15 @@ happily accept a symbol that macOS 14 lacks. Therefore:
    non-zero glyph frame, so a silent empty image fails the suite.
 2. `IconView` resolves the `NSImage` first and falls back to the `Icon<Name>` asset when nil.
 
-### 5.3 Menu-bar icon
+### 5.3 Menu-bar item and Anton identity
 
-The status item uses a **template symbol** from the settings allow-list (default `checkmark.shield`):
-`.renderingMode(.template)`, no baked colour, so macOS tints it for light/dark, the menu-bar
-appearance and Increase Contrast. Never use the app icon or a colour logo as the status item. The
-`choose-menu-bar-icon` control persists the choice through `settings.set`; an unknown value falls
-back to the default.
+The Anton mark is the single identity across the product: the app icon (dark tile), the in-app panel
+logo, the status-item template image, the guide app row and the drag source. The status item renders
+`AntonMarkAsset.templateImage` (the Anton mark as a template image, `.renderingMode(.template)`, no
+baked colour) so macOS tints it for light/dark, the menu-bar appearance and Increase Contrast. There
+is **no icon chooser**: `choose-menu-bar-icon` and the `settings.menu-bar-icon*` copy keys are
+removed, screens 08 and 09 render no visible Proposal tag or note, and the wire `menu_bar_icon`
+field is retained server-side and ignored by the shell.
 
 ### 5.4 The 34-icon map
 
@@ -348,7 +367,7 @@ back to the default.
 |---|---|---|---|
 | `computer` | `desktopcomputer` | `IconComputer` | Computer apps row, desktop access, launch at login, Input Monitoring |
 | `browser` | `globe` | `IconBrowser` | Browser bridge row, Chrome/Edge pick, Safari card |
-| `shield` | `shield` | `IconShield` | Menu-bar icon row |
+| `shield` | `shield` | `IconShield` | Defined in the closed set; no product surface maps it now that the menu-bar icon chooser is removed |
 | `shield-check` | `checkmark.shield` | `IconShieldCheck` | Local-only lines, security rows, verify step, preview |
 | `gear` | `gearshape` | `IconGear` | Panel settings action, System Settings guide |
 | `chevron-left` | `chevron.left` | `IconChevronLeft` | Back affordance |
@@ -364,10 +383,10 @@ back to the default.
 | `grip` | `line.3.horizontal` | `IconGrip` | HUD drag handle, drag-the-app hint |
 | `download` | `square.and.arrow.down` | `IconDownload` | Install from Releases, download step |
 | `package` | `shippingbox` | `IconPackage` | Extension row, load-extension step |
-| `lock` | `lock` | `IconLock` | Full Disk Access, neutral security line, consent |
+| `lock` | `lock` | `IconLock` | No remote clients, neutral security line, consent |
 | `globe` | `network` | `IconGlobe` | Use Safari MCP, cloud-services rows |
 | `refresh` | `arrow.clockwise` | `IconRefresh` | Update check, retry, rescan, check status |
-| `copy` | `doc.on.doc` | `IconCopy` | Copy setup, copy command, copy JSON |
+| `copy` | `doc.on.doc` | `IconCopy` | Copy setup, Copy command (`copy-safaridriver-enable`), copy JSON |
 | `pin` | `pin` | `IconPin` | Pin extension to toolbar |
 | `x` | `xmark` | `IconX` | Dialog, onboarding and preview close |
 | `sun` | `sun.max` | `IconSun` | Gallery theme toggle only — do not ship |
@@ -377,7 +396,7 @@ back to the default.
 | `sparkle` | `sparkles` | `IconSparkle` | Defined, unused — reserve; no product surface maps it |
 | `plug` | `powerplug` | `IconPlug` | Local service, network listeners, loopback |
 | `clock` | `clock` | `IconClock` | Input Monitoring, 30-minute limit, waiting state |
-| `external` | `arrow.up.right.square` | `IconExternal` | Open Safari |
+| `external` | `arrow.up.right.square` | `IconExternal` | Open Safari, Open Safari Settings |
 | `user` | `person` | `IconUser` | No-agents empty state |
 | `list` | `list.bullet` | `IconList` | Observation row, provenance row |
 
@@ -408,12 +427,19 @@ panel and route motion below; those are design values, not recovered evidence. N
 | `Motion.state` | 180 ms | standard | Badge/status swap, inline validation reveal |
 | `Motion.panel` | 240 ms | standard | Panel present/dismiss and height resize |
 | `Motion.route` | 280 ms | standard | Route push/pop, back affordance |
-| `Motion.onboarding` | 320 ms | standard | One fade/offset entrance for the floating card |
+| `Motion.onboarding` | 320 ms | standard | One fade/offset entrance for the floating card and the guide panel |
 | `Motion.hud` | none | — | No entrance, exit, move or resize animation; the pill appears and disappears in place. Do not add one. |
 | `Motion.preview` | none | — | No entrance, exit or reflow animation; a preview is placed, not animated. Do not add one. |
 
 `standard` is the CSS `ease` curve: `.timingCurve(0.25, 0.1, 0.25, 1)`. Use `.linear` only for a
 determinate progress fill. Do not invent a second easing family.
+
+**Guide panel timings are not animations.** The 0.5 s live refresh while the guide panel is visible
+(`PermissionGuideModel.refreshInterval`), the 1 s Done hold before the panel closes
+(`PermissionGuideModel.doneHold`) and the ~30 Hz (33 ms) Settings-window tracking cadence are state
+and placement timing, not motion tokens: they change text or position without an animated transition
+and therefore need no Reduce Motion gate. The guide panel window uses the `.utilityWindow`
+animation behavior.
 
 **Demo-only values, not product constants.** The dashboard's 700 ms `Checking…` delay and the
 browser-bridge 1.5 s `Copied` reset exist so reviewers can see those states; the product uses the
@@ -434,12 +460,14 @@ withAnimation(reduceMotion ? nil : .timingCurve(0.25, 0.1, 0.25, 1, duration: 0.
 With Reduce Motion on, state swaps are instant (matching `transition: none`), the press scale is
 removed and the panel/route motion becomes a cut. **Functional indicators keep animating**: the
 recording timer ticks, the determinate progress bar advances, and a system `ProgressView` spins —
-they convey state, not decoration. Do not override the system's own reduced-motion handling.
+they convey state, not decoration. The guide panel's step/status swaps are state swaps (instant with
+Reduce Motion); its tracking repositions do not animate. Do not override the system's own
+reduced-motion handling.
 
 ### 6.2 Reduce Transparency and Increase Contrast
 
-When `accessibilityReduceTransparency` is true, the panel, onboarding card and dialog use opaque
-`Color.surface` with the same border and shadow; no blur remains. When `colorSchemeContrast` is
+When `accessibilityReduceTransparency` is true, the panel, onboarding card, guide panel and dialog use
+opaque `Color.surface` with the same border and shadow; no blur remains. When `colorSchemeContrast` is
 `.increased`, the high-contrast assets apply, the glass border becomes opaque and the ring thickens.
 
 ## 7. Dark mode and contrast

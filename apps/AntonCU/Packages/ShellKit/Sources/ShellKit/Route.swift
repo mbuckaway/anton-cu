@@ -24,14 +24,14 @@ public enum Route: String, CaseIterable, Sendable, Equatable {
 
     private static let specs: [Route: Spec] = [
         .dashboard: Spec(t: "Menu-bar panel", s: .panel, w: 420, h: 736, d: 84, o: true),
-        .computerApps: Spec(t: "Computer apps", s: .panel, w: 560, h: 714, d: 0, o: false),
+        .computerApps: Spec(t: "Computer apps", s: .panel, w: 560, h: 683, d: 0, o: false),
         .permissionsOnboarding: Spec(t: "Permissions onboarding", s: .floating, w: 430, h: 367, d: 0, o: false),
         .browserBridge: Spec(t: "Browser bridge", s: .panel, w: 560, h: 736, d: 25, o: true),
         .agentConnections: Spec(t: "Agent connections", s: .panel, w: 560, h: 736, d: 243, o: true),
         .recordingHud: Spec(t: "Recording HUD", s: .hud, w: 319, h: 42, d: 0, o: false),
         .operationPreview: Spec(t: "Operation preview", s: .preview, w: 320, h: 278, d: 0, o: false),
-        .settingsUpdates: Spec(t: "Settings & updates", s: .panel, w: 560, h: 714, d: 0, o: false),
-        .securityLocalOnly: Spec(t: "Security & privacy", s: .panel, w: 560, h: 736, d: 4, o: true),
+        .settingsUpdates: Spec(t: "Settings & updates", s: .panel, w: 560, h: 639, d: 0, o: false),
+        .securityLocalOnly: Spec(t: "Security & privacy", s: .panel, w: 560, h: 676, d: 0, o: false),
     ]
 
     private var spec: Spec {

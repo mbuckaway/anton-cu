@@ -20,12 +20,8 @@ use cu_core::platform::Permissions;
 use cu_core::record::ConsentDecision;
 use cu_core::uds::dispatch::ProtocolError;
 use cu_core::update::UpdateError;
-use cu_macos::permissions::{
-    EnsureOutcome, EnsureRequest, FullDiskAccessError, FullDiskAccessState, GuideKind,
-    PermissionRuntime,
-};
+use cu_macos::permissions::{EnsureOutcome, EnsureRequest, GuideKind, PermissionRuntime};
 use cu_macos::safari_automation::{ProbeState, ProbeTiming};
-use cu_macos::webdriver::{self, WebdriverContext, WriteOutcome, WriteState};
 use serde_json::{Map, Value, json};
 
 use crate::recording::{RecordingCoordinator, StatusReply};
@@ -57,9 +53,6 @@ pub const ERROR_ARGS_NEEDS_AX: &str = "args.needs_ax must be a boolean";
 /// The error text for a missing or non-boolean `args.needs_screen`.
 pub const ERROR_ARGS_NEEDS_SCREEN: &str = "args.needs_screen must be a boolean";
 
-/// The error text for a non-boolean `args.needs_fda`.
-pub const ERROR_ARGS_NEEDS_FDA: &str = "args.needs_fda must be a boolean";
-
 /// The error text for a non-positive or non-integer `args.timeout_ms`.
 pub const ERROR_ARGS_TIMEOUT_MS: &str = "args.timeout_ms must be a positive integer";
 
@@ -83,25 +76,6 @@ pub const INPUT_MONITORING_NOT_REQUIRED: &str = "not_required";
 
 /// The error code when a peer calls a Safari op without the seam wired.
 pub const REASON_SAFARI_UNAVAILABLE: &str = "safari_unavailable";
-
-/// The error code for a missing Full Disk Access grant.
-pub const ERROR_WEBDRIVER_PLIST_DENIED: &str = "webdriver_plist_denied";
-
-/// The error code when a successful write needs a Safari restart.
-pub const ERROR_SAFARI_RESTART_REQUIRED: &str = "safari_restart_required";
-
-/// The dialog title shown when Safari must restart.
-pub const RESTART_DIALOG_TITLE: &str = "Restart Safari to finish enabling Safari automation";
-
-/// The three dialog buttons in order.
-pub const RESTART_DIALOG_BUTTONS: [&str; 3] = ["Later", "Check Again", "Open Safari"];
-
-/// The Full Disk Access pane URL returned with the denial record.
-pub const FULL_DISK_ACCESS_PANE: &str =
-    "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles";
-
-/// The TCC service name for Full Disk Access.
-pub const TCC_SERVICE_ALL_FILES: &str = "SystemPolicyAllFiles";
 
 /// The thread-safe per-host detection cache.
 pub(crate) struct DetectionCache {
@@ -179,16 +153,12 @@ pub trait SafariAdmin {
 
     /// Run the user-initiated WebDriver probe.
     fn probe(&self) -> ProbeState;
-
-    /// Write or remove the Safari automation plist value.
-    fn write_webdriver(&self, enabled: bool) -> WriteOutcome;
 }
 
 /// The real macOS Safari admin implementation.
 pub struct SystemSafariAdmin {
     host: cu_macos::agentconfig::AgentHost,
     home: PathBuf,
-    state_root: PathBuf,
     timestamp: u64,
 }
 
@@ -202,11 +172,9 @@ impl SystemSafariAdmin {
     /// Build the admin for a home directory with an injected environment lookup.
     fn for_home_with(home: &std::path::Path, lookup: impl Fn(&str) -> Option<String>) -> Self {
         let host = cu_macos::agentconfig::AgentHost::with_lookup(home, lookup);
-        let state_root = host.state_root().to_path_buf();
         Self {
             host,
             home: home.to_path_buf(),
-            state_root,
             timestamp: current_timestamp(),
         }
     }
@@ -217,13 +185,11 @@ impl SystemSafariAdmin {
     pub fn synthetic(
         host: cu_macos::agentconfig::AgentHost,
         home: std::path::PathBuf,
-        state_root: std::path::PathBuf,
         timestamp: u64,
     ) -> Self {
         Self {
             host,
             home,
-            state_root,
             timestamp,
         }
     }
@@ -255,17 +221,7 @@ impl SafariAdmin for SystemSafariAdmin {
     }
 
     fn probe(&self) -> ProbeState {
-        cu_macos::safari_automation::probe_system(&self.home, &ProbeTiming::default())
-    }
-
-    fn write_webdriver(&self, enabled: bool) -> WriteOutcome {
-        let context = WebdriverContext::system(
-            &self.home,
-            &self.state_root,
-            self.timestamp,
-            webdriver::safari_running(),
-        );
-        webdriver::write_and_restart_state(&context, enabled)
+        cu_macos::safari_automation::probe_system(&ProbeTiming::default())
     }
 }
 
@@ -301,10 +257,9 @@ pub const LATER_ADMIN_OPS: &[&str] = &[
     "mcp.safari.get",
     "mcp.safari.set",
     "mcp.safari.check",
-    "mcp.safari.enable",
 ];
 
-/// The full 17-op frozen admin set (`DESIGN.md` §6.4).
+/// The full 16-op frozen admin set (`DESIGN.md` §6.4).
 pub const FROZEN_ADMIN_OPS: &[&str] = &[
     "status.get",
     "settings.get",
@@ -316,7 +271,6 @@ pub const FROZEN_ADMIN_OPS: &[&str] = &[
     "mcp.safari.get",
     "mcp.safari.set",
     "mcp.safari.check",
-    "mcp.safari.enable",
     "recording.start",
     "recording.stop",
     "recording.discard",
@@ -325,7 +279,7 @@ pub const FROZEN_ADMIN_OPS: &[&str] = &[
     "update.prepare",
 ];
 
-/// The error text for an op outside the frozen 17-op set.
+/// The error text for an op outside the frozen 16-op set.
 pub const ERROR_UNSUPPORTED_OP: &str = "unsupported admin op";
 
 /// The error text for a non-string `args.session_id` (`DESIGN.md` §6.4).
@@ -391,8 +345,6 @@ pub enum AdminOp {
     McpSafariSet,
     /// `mcp.safari.check` (owned by RE6).
     McpSafariCheck,
-    /// `mcp.safari.enable` (owned by RE6).
-    McpSafariEnable,
 }
 
 impl AdminOp {
@@ -416,7 +368,6 @@ impl AdminOp {
             Self::McpSafariGet => "mcp.safari.get",
             Self::McpSafariSet => "mcp.safari.set",
             Self::McpSafariCheck => "mcp.safari.check",
-            Self::McpSafariEnable => "mcp.safari.enable",
         }
     }
 
@@ -440,7 +391,6 @@ impl AdminOp {
             "mcp.safari.get" => Some(Self::McpSafariGet),
             "mcp.safari.set" => Some(Self::McpSafariSet),
             "mcp.safari.check" => Some(Self::McpSafariCheck),
-            "mcp.safari.enable" => Some(Self::McpSafariEnable),
             _ => None,
         }
     }
@@ -533,14 +483,14 @@ pub struct AdminContext<'a> {
 
 /// Route one admin op name after the dispatcher's envelope and tier gates.
 ///
-/// An op outside the frozen 17 returns `invalid_request` with
+/// An op outside the frozen 16 returns `invalid_request` with
 /// [`ERROR_UNSUPPORTED_OP`]. A frozen op whose handler belongs to a later task,
 /// or a landed op whose state root is not wired, returns an honest typed
 /// `unavailable` value; it never reports success.
 ///
 /// # Errors
 ///
-/// Return `invalid_request` for an op outside the frozen 17, a non-string
+/// Return `invalid_request` for an op outside the frozen 16, a non-string
 /// `args.session_id` on `preview.get`, malformed `permissions.ensure`,
 /// `permissions.guide`, `settings.set` or `recording.*` arguments, a
 /// non-boolean `args.enabled`, or an unreadable existing settings file.
@@ -582,7 +532,6 @@ pub fn dispatch_op(
         AdminOp::McpSafariGet => mcp_safari_get(object, context),
         AdminOp::McpSafariSet => mcp_safari_set(object, context),
         AdminOp::McpSafariCheck => Ok(mcp_safari_check(context)),
-        AdminOp::McpSafariEnable => mcp_safari_enable(object, context),
         AdminOp::RecordingStart => recording_start(object, context),
         AdminOp::RecordingStop => recording_stop(object, context),
         AdminOp::RecordingDiscard => recording_discard(object, context),
@@ -1024,68 +973,6 @@ fn mcp_safari_check(context: &AdminContext<'_>) -> Value {
     })
 }
 
-fn mcp_safari_enable(
-    object: &Map<String, Value>,
-    context: &AdminContext<'_>,
-) -> Result<Value, ProtocolError> {
-    let Some(safari) = context.safari else {
-        return Ok(safari_unavailable_value("mcp.safari.enable"));
-    };
-    let enabled = admin_args_enabled(object)?;
-    let outcome = safari.write_webdriver(enabled);
-    Ok(enable_outcome_value(&outcome))
-}
-
-fn enable_outcome_value(outcome: &WriteOutcome) -> Value {
-    match outcome.state {
-        WriteState::Denied => json!({
-            "ok": false,
-            "error_code": ERROR_WEBDRIVER_PLIST_DENIED,
-            "error": "Full Disk Access is required to write the Safari automation plist",
-            "state": outcome.state.as_str(),
-            "journal_id": outcome.journal_id,
-            "recovery": {
-                "error_code": ERROR_WEBDRIVER_PLIST_DENIED,
-                "pane": FULL_DISK_ACCESS_PANE,
-            },
-        }),
-        WriteState::Absent => json!({
-            "ok": false,
-            "reason": "webdriver_plist_absent",
-            "error": "~/Library/WebDriver or com.apple.Safari.plist does not exist yet; nothing was written",
-            "state": outcome.state.as_str(),
-            "journal_id": outcome.journal_id,
-            "recovery": {
-                "path": "~/Library/WebDriver/com.apple.Safari.plist",
-            },
-        }),
-        WriteState::Refused | WriteState::RolledBack => json!({
-            "ok": false,
-            "error": "the Safari automation plist was not written",
-            "state": outcome.state.as_str(),
-            "journal_id": outcome.journal_id,
-        }),
-        _ if outcome.restart_required => json!({
-            "ok": false,
-            "error_code": ERROR_SAFARI_RESTART_REQUIRED,
-            "error": RESTART_DIALOG_TITLE,
-            "state": outcome.state.as_str(),
-            "journal_id": outcome.journal_id,
-            "safari_restart_required": true,
-            "dialog": {
-                "title": RESTART_DIALOG_TITLE,
-                "buttons": RESTART_DIALOG_BUTTONS,
-            },
-        }),
-        _ => json!({
-            "ok": true,
-            "state": outcome.state.as_str(),
-            "journal_id": outcome.journal_id,
-            "safari_restart_required": false,
-        }),
-    }
-}
-
 /// Return the permission fields from the runtime or platform seam, or the honest state.
 fn permissions_value(context: &AdminContext<'_>) -> Value {
     if let Some(runtime) = context.permission_runtime {
@@ -1095,48 +982,20 @@ fn permissions_value(context: &AdminContext<'_>) -> Value {
             "accessibility": values.accessibility,
             "screen_recording": values.screen_recording,
             "input_monitoring": INPUT_MONITORING_NOT_REQUIRED,
-            "full_disk_access": full_disk_access_token(runtime),
         });
     }
     match context.permissions {
         Some(permissions) => {
             let status = permissions.status();
-            // The bare seam has no Full Disk Access probe, so it reports the
-            // same `unknown` token as a failed probe to keep the four-field shape.
             json!({
                 "state": SubsystemState::Available.as_str(),
                 "accessibility": status.accessibility,
                 "screen_recording": status.screen_recording,
                 "input_monitoring": INPUT_MONITORING_NOT_REQUIRED,
-                "full_disk_access": SubsystemState::Unknown.as_str(),
             })
         }
         None => json!({"state": SubsystemState::Unavailable.as_str()}),
     }
-}
-
-/// Return the current Full Disk Access wire token, or `unknown` when the probe fails.
-fn full_disk_access_token(runtime: &PermissionRuntime) -> &'static str {
-    full_disk_access_wire_token(runtime.full_disk_access())
-}
-
-/// Map one Full Disk Access probe result to its wire token.
-fn full_disk_access_wire_token(
-    result: Result<FullDiskAccessState, FullDiskAccessError>,
-) -> &'static str {
-    match result {
-        Ok(state) => state.as_str(),
-        Err(_) => SubsystemState::Unknown.as_str(),
-    }
-}
-
-/// Build the Full Disk Access recovery record with no retry-after.
-fn fda_recovery_value() -> Value {
-    json!({
-        "error_code": ERROR_WEBDRIVER_PLIST_DENIED,
-        "tcc_service": TCC_SERVICE_ALL_FILES,
-        "pane": FULL_DISK_ACCESS_PANE,
-    })
 }
 
 /// Parse the required `permissions.ensure` request fields.
@@ -1144,13 +1003,11 @@ fn fda_recovery_value() -> Value {
 /// # Errors
 ///
 /// Return `invalid_request` when `needs_ax` or `needs_screen` is missing or not
-/// a boolean, when `needs_fda` is present and not a boolean, or when
-/// `timeout_ms` is present and not a positive integer.
+/// a boolean, or when `timeout_ms` is present and not a positive integer.
 fn parse_ensure_request(object: &Map<String, Value>) -> Result<EnsureRequest, ProtocolError> {
     Ok(EnsureRequest {
         needs_ax: admin_required_bool(object, "needs_ax", ERROR_ARGS_NEEDS_AX)?,
         needs_screen: admin_required_bool(object, "needs_screen", ERROR_ARGS_NEEDS_SCREEN)?,
-        needs_fda: admin_args_bool(object, "needs_fda", ERROR_ARGS_NEEDS_FDA)?,
         timeout_ms: admin_args_timeout_ms(object)?,
     })
 }
@@ -1188,15 +1045,12 @@ fn admin_args_guide_kind(object: &Map<String, Value>) -> Result<GuideKind, Proto
 /// Handle `permissions.ensure`: wait, then report the current values.
 ///
 /// Without a wired runtime the op keeps the honest `not_implemented` fallback.
-/// A timeout still reports the current values with `ok: true`. `needs_fda`
-/// adds the `full_disk_access` field after the waiter completes because Full
-/// Disk Access never prompts and never blocks the waiter.
+/// A timeout still reports the current values with `ok: true`.
 ///
 /// # Errors
 ///
 /// Return `invalid_request` when `needs_ax` or `needs_screen` is missing or not
-/// a boolean, when `needs_fda` is present and not a boolean, or when
-/// `timeout_ms` is present and not a positive integer.
+/// a boolean, or when `timeout_ms` is present and not a positive integer.
 fn permissions_ensure(
     object: &Map<String, Value>,
     context: &AdminContext<'_>,
@@ -1223,16 +1077,6 @@ fn permissions_ensure(
         "input_monitoring".to_owned(),
         json!(INPUT_MONITORING_NOT_REQUIRED),
     );
-    if request.needs_fda {
-        let fda = runtime.full_disk_access();
-        result.insert(
-            "full_disk_access".to_owned(),
-            json!(full_disk_access_wire_token(fda)),
-        );
-        if fda == Ok(FullDiskAccessState::Denied) {
-            result.insert("recovery".to_owned(), fda_recovery_value());
-        }
-    }
     Ok(Value::Object(result))
 }
 
@@ -1261,7 +1105,6 @@ fn permissions_guide(
             "accessibility": guide.values.accessibility,
             "screen_recording": guide.values.screen_recording,
             "input_monitoring": INPUT_MONITORING_NOT_REQUIRED,
-            "full_disk_access": full_disk_access_token(runtime),
         },
     }))
 }

@@ -113,6 +113,7 @@ import Testing
 
         model.panelDidHide()
         let requests = server.adminRequestCount(op: "settings.set")
+        await model.handle("toggle-launch-at-login")
         await model.handle("choose-menu-bar-icon")
         #expect(server.adminRequestCount(op: "settings.set") == requests)
     }

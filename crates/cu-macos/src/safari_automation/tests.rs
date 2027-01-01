@@ -8,13 +8,13 @@ use std::net::{TcpListener, TcpStream};
 use std::os::unix::fs::PermissionsExt;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use mockall::predicate::eq;
 
 use super::{
     CHECKING_LABEL, MockProbeIo, PROBE_BODY, ProbeError, ProbeRequest, ProbeResponse, ProbeState,
-    ProbeTiming, STATUS_LABELS, parse_http_response, parse_port_line, probe, probe_system,
+    ProbeTiming, STATUS_LABELS, is_not_enabled_stderr, parse_http_response, probe,
 };
 
 fn timing() -> ProbeTiming {
@@ -36,45 +36,9 @@ fn session_request() -> ProbeRequest {
 }
 
 #[test]
-fn probe_missing_plist_is_not_verified() -> Result<(), Box<dyn std::error::Error>> {
-    // Arrange
-    let temp = tempfile::tempdir()?;
-    let home = temp.path().join("home");
-    std::fs::create_dir_all(&home)?;
-
-    // Act
-    let state = probe_system(&home, &timing());
-
-    // Assert
-    assert_eq!(state, ProbeState::NotVerified);
-    assert_eq!(state.label(), "Not verified");
-    Ok(())
-}
-
-#[test]
-fn probe_false_plist_is_not_verified() -> Result<(), Box<dyn std::error::Error>> {
-    // Arrange
-    let temp = tempfile::tempdir()?;
-    let home = temp.path().join("home");
-    let dir = home.join("Library/WebDriver");
-    std::fs::create_dir_all(&dir)?;
-    let bytes = crate::ffi::plist_set_bool(None, "AllowRemoteAutomation", false)
-        .ok_or("plist creation failed")?;
-    std::fs::write(dir.join("com.apple.Safari.plist"), bytes)?;
-
-    // Act
-    let state = probe_system(&home, &timing());
-
-    // Assert
-    assert_eq!(state, ProbeState::NotVerified);
-    Ok(())
-}
-
-#[test]
 fn probe_timeout_is_unknown_not_disabled() {
     // Arrange
     let mut io = MockProbeIo::new();
-    io.expect_plist_hint().times(1).return_const(Some(true));
     io.expect_start_driver().times(1).returning(|| Ok(45_555));
     io.expect_request()
         .with(eq(status_request()))
@@ -104,7 +68,6 @@ fn probe_timeout_is_unknown_not_disabled() {
 fn probe_deletes_session_and_terminates_driver() {
     // Arrange
     let mut io = MockProbeIo::new();
-    io.expect_plist_hint().times(1).return_const(Some(true));
     io.expect_start_driver().times(1).returning(|| Ok(45_555));
     io.expect_request()
         .with(eq(status_request()))
@@ -152,7 +115,6 @@ fn probe_deletes_session_and_terminates_driver() {
 fn probe_gate_message_is_disabled() {
     // Arrange
     let mut io = MockProbeIo::new();
-    io.expect_plist_hint().times(1).return_const(Some(true));
     io.expect_start_driver().times(1).returning(|| Ok(45_555));
     io.expect_request()
         .with(eq(status_request()))
@@ -186,7 +148,6 @@ fn probe_gate_message_is_disabled() {
 fn probe_other_error_is_unknown() {
     // Arrange
     let mut io = MockProbeIo::new();
-    io.expect_plist_hint().times(1).return_const(Some(true));
     io.expect_start_driver().times(1).returning(|| Ok(45_555));
     io.expect_request()
         .with(eq(status_request()))
@@ -220,7 +181,6 @@ fn probe_other_error_is_unknown() {
 fn probe_start_failure_is_unknown() {
     // Arrange
     let mut io = MockProbeIo::new();
-    io.expect_plist_hint().times(1).return_const(Some(true));
     io.expect_start_driver()
         .times(1)
         .returning(|| Err(ProbeError::Start));
@@ -233,10 +193,70 @@ fn probe_start_failure_is_unknown() {
 }
 
 #[test]
+fn probe_start_not_enabled_is_disabled() {
+    // Arrange
+    let mut io = MockProbeIo::new();
+    io.expect_start_driver()
+        .times(1)
+        .returning(|| Err(ProbeError::NotEnabled));
+
+    // Act
+    let state = probe(&mut io, &timing(), &no_sleep);
+
+    // Assert
+    assert_eq!(state, ProbeState::Disabled);
+    assert_eq!(state.label(), "Disabled");
+}
+
+#[test]
+fn probe_not_enabled_during_status_poll_is_disabled() {
+    // Arrange
+    let mut io = MockProbeIo::new();
+    io.expect_start_driver().times(1).returning(|| Ok(45_555));
+    io.expect_request()
+        .with(eq(status_request()))
+        .times(1)
+        .returning(|_| Err(ProbeError::NotEnabled));
+    io.expect_terminate_driver().times(1).return_const(());
+
+    // Act
+    let state = probe(&mut io, &timing(), &no_sleep);
+
+    // Assert
+    assert_eq!(state, ProbeState::Disabled);
+}
+
+#[test]
+fn probe_not_enabled_on_session_is_disabled() {
+    // Arrange
+    let mut io = MockProbeIo::new();
+    io.expect_start_driver().times(1).returning(|| Ok(45_555));
+    io.expect_request()
+        .with(eq(status_request()))
+        .times(1)
+        .returning(|_| {
+            Ok(ProbeResponse {
+                status: 200,
+                body: "{\"value\":{\"ready\":true}}".to_owned(),
+            })
+        });
+    io.expect_request()
+        .with(eq(session_request()))
+        .times(1)
+        .returning(|_| Err(ProbeError::NotEnabled));
+    io.expect_terminate_driver().times(1).return_const(());
+
+    // Act
+    let state = probe(&mut io, &timing(), &no_sleep);
+
+    // Assert
+    assert_eq!(state, ProbeState::Disabled);
+}
+
+#[test]
 fn probe_status_poll_exhaustion_is_unknown() {
     // Arrange
     let mut io = MockProbeIo::new();
-    io.expect_plist_hint().times(1).return_const(Some(true));
     io.expect_start_driver().times(1).returning(|| Ok(45_555));
     io.expect_request()
         .with(eq(status_request()))
@@ -255,7 +275,6 @@ fn probe_status_poll_exhaustion_is_unknown() {
 fn probe_2xx_without_session_id_is_unknown() {
     // Arrange
     let mut io = MockProbeIo::new();
-    io.expect_plist_hint().times(1).return_const(Some(true));
     io.expect_start_driver().times(1).returning(|| Ok(45_555));
     io.expect_request()
         .with(eq(status_request()))
@@ -300,15 +319,22 @@ fn probe_status_labels_cover_five_strings() {
 }
 
 #[test]
-fn probe_parse_port_line_handles_valid_and_invalid_lines() {
-    assert_eq!(
-        parse_port_line("Server started on port 53521"),
-        Some(53_521)
-    );
-    assert_eq!(parse_port_line("listening on PORT=4460"), Some(4460));
-    assert_eq!(parse_port_line("port 0"), None);
-    assert_eq!(parse_port_line("no number here"), None);
-    assert_eq!(parse_port_line("port 99999999"), None);
+fn probe_is_not_enabled_stderr_classifies_driver_messages() {
+    assert!(is_not_enabled_stderr(
+        "Could not launch the Safari app because it is not configured correctly."
+    ));
+    assert!(is_not_enabled_stderr(
+        "Pass the '--enable' flag to safaridriver to enable automation."
+    ));
+    assert!(is_not_enabled_stderr(
+        "safaridriver: authentication is required"
+    ));
+    assert!(is_not_enabled_stderr(
+        "Allow remote automation is not enabled."
+    ));
+    assert!(!is_not_enabled_stderr("starting without a port"));
+    assert!(!is_not_enabled_stderr("Address already in use"));
+    assert!(!is_not_enabled_stderr(""));
 }
 
 #[test]
@@ -325,10 +351,60 @@ fn probe_parse_http_response_splits_status_and_body() {
     assert_eq!(parse_http_response("HTTP/1.1 abc OK\r\n\r\n"), None);
 }
 
+fn function_block<'a>(source: &'a str, signature: &str) -> Option<&'a str> {
+    let start = source.find(signature)?;
+    let open = start + source[start..].find('{')?;
+    let mut depth = 0_usize;
+    for (offset, character) in source[open..].char_indices() {
+        match character {
+            '{' => depth += 1,
+            '}' => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    return source.get(open..=open + offset);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+fn strip_line_comments(source: &str) -> String {
+    source
+        .lines()
+        .map(|line| line.split_once("//").map_or(line, |(code, _)| code))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 fn scan_listener_tokens(source: &str) -> Result<(), String> {
+    let code = strip_line_comments(source);
+    let allowed = function_block(&code, "fn free_loopback_port(");
+    let outside = match allowed {
+        Some(block) => code.replacen(block, "", 1),
+        None => code.clone(),
+    };
     for token in ["TcpListener", "UdpSocket", "NWListener"] {
-        if source.contains(token) {
+        if outside.contains(token) {
             return Err(format!("forbidden listener token: {token}"));
+        }
+    }
+    if let Some(block) = allowed {
+        for token in ["UdpSocket", "NWListener"] {
+            if block.contains(token) {
+                return Err(format!("forbidden listener token: {token}"));
+            }
+        }
+        for forbidden in ["accept", "incoming", "set_nonblocking", "try_clone"] {
+            if block.contains(forbidden) {
+                return Err(format!(
+                    "the free-port probe must drop its listener instead of serving: {forbidden}"
+                ));
+            }
+        }
+        if !block.contains("TcpListener::bind((\"127.0.0.1\", 0))") {
+            return Err("TcpListener outside the ephemeral free-port probe".to_owned());
         }
     }
     Ok(())
@@ -336,7 +412,8 @@ fn scan_listener_tokens(source: &str) -> Result<(), String> {
 
 #[test]
 fn probe_module_has_no_planted_listener() {
-    // O-12: the module-level allow covers TcpStream only; a planted listener fails the scan.
+    // O-12: the module-level allow covers TcpStream and one dropped free-port TcpListener;
+    // a planted listener outside `free_loopback_port` fails the scan.
     let planted = "use std::net::TcpListener;";
     assert_eq!(
         scan_listener_tokens(planted),
@@ -346,32 +423,17 @@ fn probe_module_has_no_planted_listener() {
     assert_eq!(scan_listener_tokens(source), Ok(()));
     assert_eq!(scan_listener_tokens("use std::net::TcpStream;"), Ok(()));
     assert!(source.contains("RD-15"), "the single allow cites RD-15");
-}
-
-#[test]
-fn probe_system_io_plist_hint_reads_missing_false_true_and_invalid()
--> Result<(), Box<dyn std::error::Error>> {
-    let temp = tempfile::tempdir()?;
-    let plist = temp.path().join("com.apple.Safari.plist");
-    let mut missing = super::SystemProbeIo::new(plist.clone(), Duration::from_millis(1));
-    assert_eq!(super::ProbeIo::plist_hint(&mut missing), None);
-    let false_bytes =
-        crate::ffi::plist_set_bool(None, "AllowRemoteAutomation", false).ok_or("false plist")?;
-    std::fs::write(&plist, false_bytes)?;
-    assert_eq!(super::ProbeIo::plist_hint(&mut missing), Some(false));
-    let true_bytes =
-        crate::ffi::plist_set_bool(None, "AllowRemoteAutomation", true).ok_or("true plist")?;
-    std::fs::write(&plist, true_bytes)?;
-    assert_eq!(super::ProbeIo::plist_hint(&mut missing), Some(true));
-    std::fs::write(&plist, b"broken")?;
-    assert_eq!(super::ProbeIo::plist_hint(&mut missing), None);
-    Ok(())
+    assert!(
+        !source.contains("com.apple.Safari.plist") && !source.contains("plist_hint"),
+        "the probe must not read the Safari plist"
+    );
 }
 
 #[test]
 fn probe_system_io_request_without_driver_is_transport() {
     let temp = tempfile::tempdir().expect("tempdir");
-    let mut io = super::SystemProbeIo::new(temp.path().join("plist"), Duration::from_millis(1));
+    let mut io =
+        super::SystemProbeIo::with_program(Duration::from_millis(1), temp.path().join("unused"));
     let result = super::ProbeIo::request(&mut io, ProbeRequest::new("GET", "/status", None));
     assert_eq!(result, Err(ProbeError::Transport));
     super::ProbeIo::terminate_driver(&mut io);
@@ -379,36 +441,13 @@ fn probe_system_io_request_without_driver_is_transport() {
 
 #[test]
 fn probe_system_io_spawn_failure_reports_start_error() {
-    let temp = tempfile::tempdir().expect("tempdir");
     let mut io = super::SystemProbeIo::with_program(
-        temp.path().join("plist"),
         Duration::from_millis(1),
         std::path::PathBuf::from("/nonexistent/anton-cu-safaridriver"),
     );
     let result = super::ProbeIo::start_driver(&mut io);
     assert_eq!(result, Err(ProbeError::Start));
     super::ProbeIo::terminate_driver(&mut io);
-}
-
-#[test]
-fn probe_wait_for_port_reads_port_and_reports_timeout_and_disconnect() {
-    let (sender, receiver) = std::sync::mpsc::channel::<String>();
-    sender.send("stderr chatter".to_owned()).expect("send");
-    sender
-        .send("listening on port 4567".to_owned())
-        .expect("send");
-    drop(sender);
-    assert_eq!(
-        super::wait_for_port(&receiver, Duration::from_millis(50)),
-        Some(4567)
-    );
-    let (sender, receiver) = std::sync::mpsc::channel::<String>();
-    assert_eq!(super::wait_for_port(&receiver, Duration::ZERO), None);
-    drop(sender);
-    assert_eq!(
-        super::wait_for_port(&receiver, Duration::from_millis(50)),
-        None
-    );
 }
 
 #[test]
@@ -438,6 +477,15 @@ fn probe_session_id_and_gate_reject_invalid_bodies() {
     ));
 }
 
+#[test]
+fn probe_free_loopback_port_returns_a_bindable_port() -> Result<(), Box<dyn std::error::Error>> {
+    let port = super::free_loopback_port().map_err(|error| format!("{error:?}"))?;
+    assert_ne!(port, 0);
+    let listener = TcpListener::bind(("127.0.0.1", port))?;
+    assert_eq!(listener.local_addr()?.port(), port);
+    Ok(())
+}
+
 fn write_fixture_script(
     path: &std::path::Path,
     body: &str,
@@ -445,6 +493,21 @@ fn write_fixture_script(
     std::fs::write(path, body)?;
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))?;
     Ok(())
+}
+
+fn wait_for_file(path: &std::path::Path) -> Option<String> {
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        if let Ok(text) = std::fs::read_to_string(path) {
+            if !text.is_empty() {
+                return Some(text);
+            }
+        }
+        if Instant::now() >= deadline {
+            return None;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
 }
 
 fn respond_fixture(mut stream: TcpStream) -> Result<(), String> {
@@ -530,64 +593,88 @@ fn serve_fixture(listener: TcpListener, stop: Arc<AtomicBool>) -> Result<usize, 
 }
 
 #[test]
-fn probe_system_io_end_to_end_with_fixture_driver() -> Result<(), Box<dyn std::error::Error>> {
+fn probe_system_io_spawn_uses_explicit_loopback_port() -> Result<(), Box<dyn std::error::Error>> {
     let temp = tempfile::tempdir()?;
-    let listener = TcpListener::bind(("127.0.0.1", 0))?;
-    let port = listener.local_addr()?.port();
-    let stop = Arc::new(AtomicBool::new(false));
-    let stop_thread = Arc::clone(&stop);
-    let handle = std::thread::spawn(move || serve_fixture(listener, stop_thread));
+    let args_path = temp.path().join("args.txt");
     let script = temp.path().join("driver.sh");
     write_fixture_script(
         &script,
-        &format!("#!/bin/sh\necho \"listening on port {port}\" >&2\nexec sleep 30\n"),
+        &format!(
+            "#!/bin/sh\nprintf '%s' \"$*\" > '{}'\nexec sleep 30\n",
+            args_path.display()
+        ),
     )?;
-    let plist = temp.path().join("com.apple.Safari.plist");
-    let plist_bytes =
-        crate::ffi::plist_set_bool(None, "AllowRemoteAutomation", true).ok_or("plist")?;
-    std::fs::write(&plist, plist_bytes)?;
-    let mut io = super::SystemProbeIo::with_config(
-        plist,
-        Duration::from_secs(2),
-        script,
-        Duration::from_secs(1),
-    );
-    let timing = ProbeTiming {
-        poll_attempts: 2,
-        poll_interval: Duration::ZERO,
-        request_timeout: Duration::from_secs(2),
-    };
-    let state = probe(&mut io, &timing, &no_sleep);
-    stop.store(true, Ordering::SeqCst);
-    let served = handle
-        .join()
-        .expect("responder join")
-        .expect("responder result");
+    let mut io = super::SystemProbeIo::with_program(Duration::from_secs(1), script);
+
+    // Act
+    let port = super::ProbeIo::start_driver(&mut io).map_err(|error| format!("{error:?}"))?;
+    let args = wait_for_file(&args_path);
+
+    // Assert
+    assert_ne!(port, 0);
+    assert_eq!(args.as_deref(), Some(format!("-p {port}").as_str()));
+    super::ProbeIo::terminate_driver(&mut io);
     let after = super::ProbeIo::request(&mut io, ProbeRequest::new("GET", "/status", None));
-    assert_eq!(state, ProbeState::Enabled);
-    assert_eq!(served, 3);
     assert_eq!(after, Err(ProbeError::Transport));
     Ok(())
 }
 
 #[test]
-fn probe_system_io_times_out_when_driver_never_prints_port()
--> Result<(), Box<dyn std::error::Error>> {
+fn probe_system_io_not_enabled_stderr_returns_disabled() -> Result<(), Box<dyn std::error::Error>> {
     let temp = tempfile::tempdir()?;
-    let script = temp.path().join("no-port.sh");
+    let script = temp.path().join("not-enabled.sh");
     write_fixture_script(
         &script,
-        "#!/bin/sh\necho \"starting without a port\" >&2\nexec sleep 30\n",
+        "#!/bin/sh\necho \"Could not launch the Safari app because it is not configured correctly.\" >&2\nexit 1\n",
     )?;
-    let mut io = super::SystemProbeIo::with_config(
-        temp.path().join("plist"),
-        Duration::from_millis(20),
-        script,
-        Duration::from_millis(20),
-    );
-    let result = super::ProbeIo::start_driver(&mut io);
+    let mut io = super::SystemProbeIo::with_program(Duration::from_millis(200), script);
+    let timing = ProbeTiming {
+        poll_attempts: 200,
+        poll_interval: Duration::from_millis(10),
+        request_timeout: Duration::from_millis(200),
+    };
+
+    // Act
+    let state = probe(&mut io, &timing, &std::thread::sleep);
+
+    // Assert
+    assert_eq!(state, ProbeState::Disabled);
+    let after = super::ProbeIo::request(&mut io, ProbeRequest::new("GET", "/status", None));
+    assert_eq!(after, Err(ProbeError::Transport));
+    Ok(())
+}
+
+#[test]
+fn probe_system_io_end_to_end_with_fixture_client() -> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::tempdir()?;
+    let script = temp.path().join("driver.sh");
+    write_fixture_script(&script, "#!/bin/sh\nexec sleep 30\n")?;
+    let mut io = super::SystemProbeIo::with_program(Duration::from_secs(2), script);
+    let port = super::ProbeIo::start_driver(&mut io).map_err(|error| format!("{error:?}"))?;
+    let listener = TcpListener::bind(("127.0.0.1", port))?;
+    let stop = Arc::new(AtomicBool::new(false));
+    let stop_thread = Arc::clone(&stop);
+    let handle = std::thread::spawn(move || serve_fixture(listener, stop_thread));
+    let timing = ProbeTiming {
+        poll_attempts: 2,
+        poll_interval: Duration::ZERO,
+        request_timeout: Duration::from_secs(2),
+    };
+
+    // Act
+    let state = super::probe_started(&mut io, &timing, &no_sleep);
+    stop.store(true, Ordering::SeqCst);
+    let served = handle
+        .join()
+        .expect("responder join")
+        .expect("responder result");
     super::ProbeIo::terminate_driver(&mut io);
-    assert_eq!(result, Err(ProbeError::Start));
+    let after = super::ProbeIo::request(&mut io, ProbeRequest::new("GET", "/status", None));
+
+    // Assert
+    assert_eq!(state, ProbeState::Enabled);
+    assert_eq!(served, 3);
+    assert_eq!(after, Err(ProbeError::Transport));
     Ok(())
 }
 
@@ -604,12 +691,8 @@ fn probe_system_io_rejects_empty_http_response() -> Result<(), Box<dyn std::erro
     let listener = TcpListener::bind(("127.0.0.1", 0))?;
     let port = listener.local_addr()?.port();
     let handle = std::thread::spawn(move || accept_and_close(listener));
-    let mut io = super::SystemProbeIo::with_config(
-        temp.path().join("plist"),
-        Duration::from_secs(1),
-        temp.path().join("unused"),
-        Duration::from_millis(50),
-    );
+    let mut io =
+        super::SystemProbeIo::with_program(Duration::from_secs(1), temp.path().join("unused"));
     io.port = Some(port);
     let result = super::ProbeIo::request(&mut io, ProbeRequest::new("GET", "/status", None));
     handle.join().expect("responder join")?;

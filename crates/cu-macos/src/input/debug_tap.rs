@@ -3,7 +3,7 @@
 //! The macOS `debug_tap` host (RE10 RT97).
 //!
 //! Installs a session listen-only `CGEventTapCreate(1, 0, 1, mask)` tap per
-//! pid, logs one line per event to `/tmp/kimicu-pidtap-<pid>.log` and stops
+//! pid, logs one line per event to `/tmp/anton-cu-pidtap-<pid>.log` and stops
 //! the tap after the requested duration. The event callback formats into a
 //! fixed stack buffer, so it allocates nothing and never unwraps. No global
 //! post, low-level HID call or cursor warp exists here.
@@ -42,7 +42,7 @@ const ANNOTATION_TIMEOUT: &str = "event_tap_disabled_by_timeout";
 const LINE_CAPACITY: usize = 256;
 
 /// The prefix of the per-pid log path.
-const LOG_PREFIX: &str = "/tmp/kimicu-pidtap-";
+const LOG_PREFIX: &str = "/tmp/anton-cu-pidtap-";
 
 /// The owner-only mode of one tap log file.
 const LOG_FILE_MODE: u32 = 0o600;
@@ -62,7 +62,7 @@ pub(crate) fn cg_event_mask(event_types: &[u8]) -> u64 {
     mask
 }
 
-/// Return the per-pid log path `/tmp/kimicu-pidtap-<pid>.log`.
+/// Return the per-pid log path `/tmp/anton-cu-pidtap-<pid>.log`.
 #[must_use]
 pub(crate) fn log_path(pid: i32) -> PathBuf {
     PathBuf::from(format!("{LOG_PREFIX}{pid}.log"))

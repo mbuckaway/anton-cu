@@ -23,9 +23,7 @@ use objc2_foundation::NSDate;
 
 use crate::ffi::{RawAxWindow, RawCgWindowInfo};
 use crate::input::secondary_action::MacSecondaryActionHost;
-use crate::permissions::{
-    FullDiskAccessState, PermissionRuntime, PermissionSeams, PermissionValues,
-};
+use crate::permissions::{PermissionRuntime, PermissionSeams, PermissionValues};
 
 /// A per-test temporary home directory removed on drop.
 struct TempHome {
@@ -94,7 +92,6 @@ fn test_permission_runtime() -> PermissionRuntime {
     PermissionRuntime::with_seams(PermissionSeams {
         probe_ax: Arc::new(|| true),
         probe_screen: Arc::new(|| false),
-        probe_fda: Arc::new(|| Ok(FullDiskAccessState::Absent)),
         clock: Arc::new(crate::ctxmenu::SystemClock),
         sleeper: Arc::new(|_| {}),
         os_version: Arc::new(|| (27, 3)),
@@ -1687,7 +1684,7 @@ fn test_apps_new_builds_a_permission_runtime() {
     // Assert
     assert_eq!(
         format!("{:?}", apps.permission_runtime()),
-        "PermissionRuntime { override_pane_verified: false, .. }"
+        "PermissionRuntime { override_pane_verified: true, .. }"
     );
 }
 

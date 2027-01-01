@@ -41,9 +41,6 @@ pub const CURSOR_RESAMPLE_DELAY: Duration = Duration::from_millis(100);
 /// The target environment key that disables the cursor guard when set to `0`.
 pub const CURSOR_ABORT_ENV: &str = "ANTON_CU_DRAG_PATHS_CURSOR_ABORT";
 
-/// The 0.7.10 provenance environment key; the target never reads it.
-pub const CURSOR_ABORT_PROVENANCE_ENV: &str = "KIMI_CU_DRAG_PATHS_CURSOR_ABORT";
-
 /// The exact refusal when the Accessibility permission is missing.
 pub const ERROR_PERMISSION_DENIED: &str = "permission denied";
 

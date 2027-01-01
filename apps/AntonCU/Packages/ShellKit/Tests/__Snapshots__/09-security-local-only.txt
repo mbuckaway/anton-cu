@@ -7,7 +7,6 @@ anton-cu.security-local-only.security-row-recording|status
 anton-cu.security-local-only.permission-accessibility|status
 anton-cu.security-local-only.permission-screen-recording|status
 anton-cu.security-local-only.permission-input-monitoring|status
-anton-cu.security-local-only.permission-full-disk-access|status
 anton-cu.security-local-only.bridge-loopback|status
 anton-cu.security-local-only.bridge-token|status
 anton-cu.security-local-only.bridge-cloud|status

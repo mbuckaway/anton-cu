@@ -14,8 +14,8 @@ use crate::input::set_value::electron::{
     self, ElectronStep, LEGACY_ORDER, STAGED_ORDER, should_route_through_electron_text_path,
 };
 use crate::input::set_value::{
-    AXWRITE_FIRST_ENV, AXWRITE_FIRST_PROVENANCE_ENV, CEF_REDISPATCH_ROLES, ERROR_CANCELLED,
-    ERROR_CEF_ENCODE, ERROR_DEADLINE_EXCEEDED, ERROR_ELECTRON_NO_SETTER, ERROR_ELECTRON_OCCLUDED,
+    AXWRITE_FIRST_ENV, CEF_REDISPATCH_ROLES, ERROR_CANCELLED, ERROR_CEF_ENCODE,
+    ERROR_DEADLINE_EXCEEDED, ERROR_ELECTRON_NO_SETTER, ERROR_ELECTRON_OCCLUDED,
     ERROR_NATIVE_SHEET_UNVERIFIED, ERROR_RENDERER_ENCODE, ERROR_RESOLVE_FAILED, ElementHandle,
     FocusClickRequest, MAX_READBACK_POLLS, MISMATCH_PREFIX, NATIVE_SHEET_BACKEND,
     PENDING_EDITOR_WRITE_OPERATION, READBACK_DEADLINE, READBACK_POLL_INTERVAL, RECORD_ACTION_KIND,
@@ -374,10 +374,6 @@ fn test_set_value_constants_match_recovered_values() {
         USED_BACKEND_BACKGROUND_MENU_PASTE
     );
     assert_eq!(AXWRITE_FIRST_ENV, "ANTON_CU_SET_VALUE_AXWRITE_FIRST");
-    assert_eq!(
-        AXWRITE_FIRST_PROVENANCE_ENV,
-        "KIMI_CU_SET_VALUE_AXWRITE_FIRST"
-    );
     assert_eq!(ERROR_NATIVE_SHEET_UNVERIFIED.len(), 75);
     assert_eq!(ERROR_CEF_ENCODE.len(), 41);
     assert_eq!(ERROR_RENDERER_ENCODE.len(), 44);
@@ -1359,8 +1355,7 @@ fn test_set_value_uses_kimi_provenance_key_never_as_the_environment_read() {
 
     // Assert
     assert!(result.ok);
-    assert_ne!(AXWRITE_FIRST_ENV, AXWRITE_FIRST_PROVENANCE_ENV);
-    assert_ne!(AXWRITE_FIRST_ENV, "KIMI_CU_SET_VALUE_AXWRITE_FIRST");
+    assert!(AXWRITE_FIRST_ENV.starts_with("ANTON_CU_"));
 }
 
 #[test]

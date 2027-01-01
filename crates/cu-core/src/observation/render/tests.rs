@@ -9,7 +9,7 @@ use super::{
 };
 use crate::observation::bounds::MAX_DEPTH;
 use crate::observation::snapshot::{
-    ActiveSurfaceMetadata, AxNode, AxSnapshot, Bounds, WindowInfo, WindowRole,
+    ActiveSurfaceMetadata, AxNode, AxSnapshot, Bounds, ScreenshotDimensions, WindowInfo, WindowRole,
 };
 use crate::tools::get_app_state::View;
 
@@ -755,6 +755,32 @@ fn test_render_body_without_screenshot_uses_window_bounds_and_point_legend() {
         "```",
     );
     assert_eq!(output, expected);
+}
+
+#[test]
+fn test_render_body_with_screenshot_prints_dimensions_and_pixel_legend() {
+    let snapshot = AxSnapshot {
+        pid: 7,
+        app: "com.example.app".to_owned(),
+        captured_bounds: Some(Bounds {
+            x: 1.0,
+            y: 2.0,
+            width: 320.0,
+            height: 200.0,
+        }),
+        screenshot: Some(ScreenshotDimensions {
+            width: 640,
+            height: 400,
+        }),
+        ..AxSnapshot::default()
+    };
+
+    let output = render_app_state(&snapshot, render_options(Some("com.example.app"), None));
+
+    assert!(output.contains("- captured_bounds: x=1 y=2 w=320 h=200 (screen points)\n"));
+    assert!(output.contains("- screenshot: 640×400 px\n"));
+    assert!(output.contains(SCREENSHOT_PIXEL_LEGEND));
+    assert!(!output.contains("- screenshot: none — no image attached"));
 }
 
 #[test]

@@ -2464,29 +2464,6 @@ fn journal_errors_display_and_malformed_journal() -> Result<(), Box<dyn std::err
 }
 
 #[test]
-fn plist_helpers_handle_invalid_missing_and_removed_keys() -> Result<(), Box<dyn std::error::Error>>
-{
-    assert_eq!(
-        crate::ffi::plist_bool(b"not a plist", "AllowRemoteAutomation"),
-        None
-    );
-    assert_eq!(
-        crate::ffi::plist_bool(b"not a plist", "AllowRemoteAutomation"),
-        None
-    );
-    assert_eq!(
-        crate::ffi::plist_set_bool(Some(b"not a plist"), "Key", true),
-        None
-    );
-    let empty = crate::ffi::plist_set_bool(None, "Other", true).ok_or("plist")?;
-    assert_eq!(crate::ffi::plist_bool(&empty, "Missing"), None);
-    let removed = crate::ffi::plist_remove_key(&empty, "Other").ok_or("remove")?;
-    assert_eq!(crate::ffi::plist_bool(&removed, "Other"), None);
-    assert_eq!(crate::ffi::plist_remove_key(b"not a plist", "Other"), None);
-    Ok(())
-}
-
-#[test]
 fn journal_backup_and_write_helpers_cover_error_branches() -> Result<(), Box<dyn std::error::Error>>
 {
     let temp = tempfile::tempdir()?;

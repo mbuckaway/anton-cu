@@ -21,10 +21,15 @@ Authority order is the one in [`README.md`](README.md): `ARCHITECTURE.md`, `DESI
 the mockups. Where a mockup and the contract disagree, the contract wins and the row says so. Where
 neither shows a string, the row is marked **design copy** — a decision, not recovered evidence.
 
-This deck does not create controls. There are **121 registered controls** and **121 control copy
-keys** (120 at the 1.0 lock; RE12 `RT164` adds `panel-dashboard.quit` with `panel.quit`, 2026-12-28);
-every other key below is chrome, section, state, error or accessibility-label copy attached to a
-control that already exists.
+This deck does not create controls. There are **136 registered controls** and **131 control copy
+keys** (120 at the 1.0 lock; RE12 `RT164` adds `panel-dashboard.quit` with `panel.quit`, 2026-12-28;
+the permission guide adds nine controls on screen 03, 2026-12-31, reusing existing keys; the Safari
+setup revision, 2026-12-31, removes four permission controls and adds eleven Safari setup controls;
+the Anton identity revision removes the `choose-menu-bar-icon` control and five menu-bar-icon keys,
+the three Proposal keys (`settings.proposal.tag`, `settings.proposal.note`, `security.proposal.note`),
+and adds the Screen Recording guide-title key `onboarding.guide.screen-recording`, leaving
+**312 copy keys** in total); every other key below is chrome, section, state, error or
+accessibility-label copy attached to a control that already exists.
 
 ## 1. How to read a row
 
@@ -48,7 +53,7 @@ not render; **(annotation)** marks a mockup review caption that never ships.
 | Never claim a capability the app does not have. | No install, verify, connect or poll wording for the browser bridge (RD-10); no "quits Safari for you"; no "grants the permission"; no background update check. |
 | Local-only statements must stay literally true of the path they describe. | "Local only — nothing leaves this Mac" may sit under the panel, never next to the update download (which is the one egress). |
 | Never use "cloud", "sync" or "telemetry" as a feature name. They appear only as the object of a negation, as the mockups already do. | "No telemetry", "No cloud services", "No cloud side panel". Never "Cloud sync", "Sync your settings", "Telemetry settings". |
-| Name the user's action, not the system's internals. A typed error is described by what the user can see and do. | "Add Anton-CU in System Settings ▸ Privacy & Security ▸ Full Disk Access." Not "TCC kTCCServiceSystemPolicyAllFiles denied". |
+| Name the user's action, not the system's internals. A typed error is described by what the user can see and do. | "Enable Screen Recording for Anton-CU in System Settings." Not "TCC kTCCServiceScreenCapture denied". |
 | Say what is true when state is unknown. Never guess a state. | "Not verified", "Unknown". Never "Off" for an unprobed Safari setting. |
 | Contractions are allowed; the mockups use them. | "You can't recover this recording after discarding it.", "I've turned it on". |
 | Sentence case for buttons, rows, headings and badge values. Product names and protocol names keep their own casing. | "Grant permissions", "Check Again" (frozen label), "Claude Code", "ANTON-CU-UDS-1". |
@@ -66,7 +71,7 @@ that is document prose, not UI copy, and this deck does not retro-fit it.
 
 ## 3. Control copy — one row per `copyKey`
 
-121 rows, in spec order. The value matches the mockup where the mockup renders one; where the
+131 rows, in spec order. The value matches the mockup where the mockup renders one; where the
 control renders nothing on its own, the value is the label or accessibility name the mockup supplies
 (the switch `label`, `aria-label` or `title`). The eight per-agent buttons share one visible label,
 `Copy setup`, and are told apart by the agent row they sit in, so the label is fixed copy here rather
@@ -81,9 +86,17 @@ than a runtime join.
 | `panel.browser-connection` | Browser bridge | `toggle-browser-connection` · row title and status badge. The badge reports `state.connection.not-set-up` or `state.connection.connected`; it is read, never pressed | — |
 | `panel.open-browser-bridge` | Open Browser bridge | `open-browser-bridge` · chevron link `aria-label` and tooltip | — |
 | `panel.safari-mcp` | Use Safari MCP | `toggle-safari-mcp` · row title and switch label | — |
-| `panel.safari-mcp-status` | Off — no agent configuration is written. / Added to Claude Code, Codex, Gemini and Kimi Code. Safari automation is written by Anton-CU; restart Safari when prompted. | `safari-mcp-status` · status line, off state / on state | — |
+| `panel.safari-mcp-status` | Off — no agent configuration is written. / Added to Claude Code, Codex, Gemini and Kimi Code. Safari automation is enabled in Safari Settings; restart Safari when prompted. | `safari-mcp-status` · status line, off state / on state | — |
 | `panel.safari-automation` | Safari automation | `safari-automation-status` · label before the state badge; the accessibility value is composed as `Safari automation: <state>` from §4.1 | State value from §4.1 |
 | `panel.check-safari-automation` | Check status / Checking… | `check-safari-automation` · button label idle / while checking (disabled) | — |
+| `panel.open-safari-setup` | Set up | `open-safari-setup` · button beside Check status; opens the Safari setup dialog | — |
+| `panel.safari-setup-dialog` | Enable Safari automation | `safari-setup-dialog` · dialog title; visible when `safari-setup-open` | — |
+| `panel.close-safari-setup` | Close | `close-safari-setup` · dialog button | — |
+| `panel.safari-setup-done` | I've enabled it | `safari-setup-done` · dialog primary button | — |
+| `panel.safari-automation-steps` | Open Settings ▸ Advanced and turn on Show features for web developers. / Open Settings ▸ Developer and turn on Allow remote automation and external agents. / Quit Safari fully (Cmd+Q) and reopen it once after enabling. | `safari-automation-steps` · the three ordered steps, one key with three numbered variants | Paths and commands are literal, never localised |
+| `panel.open-safari-settings` | Open Safari Settings | `open-safari-settings` · dialog button; opens Safari's Settings pane | — |
+| `panel.safari-driver-optional` | Optional: if Safari's checkbox doesn't stick, paste `/usr/bin/safaridriver --enable` into Terminal and enter your administrator password. Anton-CU never opens Terminal for you. | `safari-driver-optional` · optional hint under the dialog steps; copy-only, Anton-CU never opens Terminal | Command is a literal, never localised |
+| `panel.copy-safaridriver-enable` | Copy command / Copied | `copy-safaridriver-enable` · button idle / after copy; copies the optional command only | — |
 | `panel.agent-claude` | Claude Code | `agent-claude` · agent row title and the group label that names the row's `Copy setup` button | — |
 | `panel.toggle-claude` | Copy setup / Copied / Could not copy | `toggle-agent-claude` · row button idle / after copy / clipboard failure. Copies that agent's MCP setup and writes no configuration | — |
 | `panel.agent-codex` | Codex | `agent-codex` · agent row title | — |
@@ -108,19 +121,21 @@ than a runtime join.
 | `computer-apps.permission-screen-recording` | Screen Recording | `permission-screen-recording` · row title | — |
 | `computer-apps.open-screen-recording` | Open Settings | `open-screen-recording-settings` · row button | — |
 | `computer-apps.permission-input-monitoring` | Input Monitoring | `permission-input-monitoring` · row title | — |
-| `computer-apps.permission-full-disk-access` | Full Disk Access | `permission-full-disk-access` · row title | — |
-| `computer-apps.open-full-disk-access` | Open Settings | `open-full-disk-access-settings` · row button | — |
 | `computer-apps.security-line` | Screens and app content stay on this Mac | `security-line` (shared component, scope `computer-apps`) | — |
 | `computer-apps.check-updates` | Check for updates | `check-updates` · footer button | — |
 | `onboarding.card` | Enable Anton-CU Computer Use | `onboarding-card` · card title | — |
-| `onboarding.guide` | System Settings · Privacy & Security · Accessibility / System Settings · Privacy & Security · System & App Protection Override | `onboarding-guide` · guide title bar, below macOS 27.3 / macOS 27.3 and later (the service returns the variant; §5.3). Pane names come from macOS, not from this catalog | — |
-| `onboarding.close` | Close | `close-onboarding` · icon button `aria-label` and tooltip | — |
-| `onboarding.accessibility` | Accessibility | `onboarding-permission-accessibility` · row title | — |
-| `onboarding.screen-recording` | Screen Recording | `onboarding-permission-screen-recording` · row title | — |
-| `onboarding.full-disk-access` | Full Disk Access | `onboarding-permission-full-disk-access` · row title | — |
+| `onboarding.guide` | System Settings · Privacy & Security · Accessibility / System Settings · Privacy & Security · System & App Protection Override | `onboarding-guide` · guide title bar in the Accessibility phase, below macOS 27.3 / macOS 27.3 and later (the service returns the variant; §5.3). Pane names come from macOS, not from this catalog; the Screen Recording phase uses `onboarding.guide.screen-recording` | — |
+| `onboarding.guide.screen-recording` | System Settings · Privacy & Security · Screen Recording / System Settings · Privacy & Security · Screen & System Audio Recording | `onboarding-guide` · guide title bar in the Screen Recording phase, below macOS 27.3 / macOS 27.3 and later; matches the pane the guide opens on macOS 27.4 | — |
+| `onboarding.close` | Close | `close-onboarding` and `guide-close` · icon button `aria-label` and tooltip | — |
+| `onboarding.accessibility` | Accessibility | `onboarding-permission-accessibility` · row title; `guide-step-accessibility` · guide step indicator label | — |
+| `onboarding.screen-recording` | Screen Recording | `onboarding-permission-screen-recording` · row title; `guide-step-screen-recording` · guide step indicator label | — |
 | `onboarding.settings-toggle` | Allow Anton-CU in Accessibility / Add Anton-CU in System & App Protection Override | `settings-accessibility-toggle` · button label, below macOS 27.3 / macOS 27.3 and later; opens the service-returned guide pane in System Settings | — |
 | `onboarding.turned-on` | I've turned it on | `permissions-turned-on` · step 1 button | — |
-| `onboarding.finish` | Finish & apply | `permissions-finish` · step 2 primary button | — |
+| `onboarding.finish` | Finish & apply | `permissions-finish` · step 2 primary button; `permissions-apply` · guide apply/relaunch primary button | — |
+| `onboarding.guide.done` | Done | `guide-step-done` · guide step indicator label and Done phase | — |
+| `onboarding.guide.hint` | In the Accessibility list, turn on the switch for Anton-CU. If it isn't listed, drag Anton-CU into the list, then turn it on. / In System Settings ▸ Privacy & Security ▸ System & App Protection Override, click +, choose Choose App…, select Anton-CU, and approve the request. | `guide-hint` · guide body row in the Accessibility phase, below macOS 27.3 / macOS 27.3 and later; the Screen Recording phase uses `onboarding.guide.screen-recording.hint` | — |
+| `onboarding.guide.drag` | Drag Anton-CU into the Accessibility list above, then turn on its switch. / Use + → Choose App… in System & App Protection Override to select Anton-CU and approve the request. | `guide-app-drag` below macOS 27.3 / `guide-app-choose` on macOS 27.3 and later · hint under the app row and the row's accessibility label; the mockup also renders the `+ → Choose App…` badge from `onboarding.guide.choose-app` | — |
+| `onboarding.guide.status.waiting` | Waiting for the Accessibility switch to be turned on. / Waiting for Anton-CU to be allowed in System Settings ▸ Privacy & Security ▸ System & App Protection Override. | `guide-status` · guide status line while polling in the Accessibility phase, below macOS 27.3 / macOS 27.3 and later; the Screen Recording phase uses `onboarding.guide.screen-recording.waiting`, and `onboarding.guide.status.on` carries the granted state | — |
 | `browser-bridge.title` | Browser bridge | `browser-bridge` · panel heading and accessibility label | — |
 | `browser-bridge.state.not-installed` | Not installed | `bridge-state-not-installed` · segment label and observed state | — |
 | `browser-bridge.state.verifying` | Verifying | `bridge-state-verifying` · segment label and observed state | — |
@@ -130,8 +145,11 @@ than a runtime join.
 | `browser-bridge.choose-edge` | Microsoft Edge | `choose-edge` · browser pick; local selection only, writes nothing | — |
 | `browser-bridge.install` | Install from GitHub Releases | `install-extension` · disabled button label in this port | — |
 | `browser-bridge.safari-support` | Safari | `safari-support` · card row title; subtitle and badge in §5.4 | — |
-| `browser-bridge.safari-steps` | In Safari, open Settings ▸ Advanced and turn on Show features for web developers. / Open Settings ▸ Developer and turn on Allow remote automation and external agents. / Point your MCP client at `/usr/bin/safaridriver --mcp` (e.g. `claude mcp add safari-mcp -- /usr/bin/safaridriver --mcp`). / Quit Safari fully (`Cmd+Q`) and reopen it once after enabling. | `safari-setup-steps` · the four ordered steps, one key with four numbered variants | Paths and commands are literal, never localised |
+| `browser-bridge.safari-steps` | In Safari, open Settings ▸ Advanced and turn on Show features for web developers. / Open Settings ▸ Developer and turn on Allow remote automation and external agents. / Point your MCP client at `/usr/bin/safaridriver --mcp` (e.g. `claude mcp add safari-mcp -- /usr/bin/safaridriver --mcp`). / Quit Safari fully (`Cmd+Q`) and reopen it once after enabling. / Optional: if the checkbox doesn't stick, run `/usr/bin/safaridriver --enable` in Terminal (it asks for your administrator password). | `safari-setup-steps` · the five ordered steps, one key with five numbered variants | Paths and commands are literal, never localised |
+| `browser-bridge.open-safari-settings` | Open Safari Settings | `open-safari-settings` · card button; opens Safari's Settings pane | — |
 | `browser-bridge.copy-safari` | Copy setup steps / Copied | `copy-safari-setup` · button idle / after copy | — |
+| `browser-bridge.safari-driver-optional` | Optional: if Safari's Developer checkbox doesn't stick, paste this command into Terminal and enter your administrator password: | `safari-driver-optional` · optional hint under the card buttons; copy-only, Anton-CU never opens Terminal | — |
+| `browser-bridge.copy-safaridriver-enable` | Copy command / Copied | `copy-safaridriver-enable` · button idle / after copy; copies the optional command only | — |
 | `browser-bridge.continue` | Continue | `continue-verification` · disabled button label in this port | — |
 | `browser-bridge.pin` | Pin to toolbar / Pinned to toolbar | `pin-extension` · button off / on, display-only | — |
 | `browser-bridge.reinstall` | Reinstall | `reinstall-extension` · disabled button label in this port | — |
@@ -173,7 +191,6 @@ than a runtime join.
 | `preview.paused` | Paused | `preview-paused` · toolbar tag; the title is `Safari — Paused` and the canvas copy is in §5.7 | — |
 | `settings.title` | Settings & About | `settings-updates` · panel heading and accessibility label | — |
 | `settings.launch-at-login` | Launch at login | `toggle-launch-at-login` · row title and switch label | — |
-| `settings.menu-bar-icon` | Choose | `choose-menu-bar-icon` · button label; accessibility label in §5.8 | — |
 | `settings.language` | Choose | `choose-language` · button label; accessibility label in §5.8 | — |
 | `settings.check-updates` | Check for updates / Download update / Apply update | `settings-check-updates` · the route's single multi-state action, one label per step in that order (§4.2). Never a second control for download or apply | — |
 | `settings.update-state` | Up to date · v%@ | `update-state` · badge; base value `Up to date`, version appended as ` · v%@`. Other states in §4.2 | `%@` = version string |
@@ -191,7 +208,6 @@ than a runtime join.
 | `security.permission-accessibility` | Accessibility | `permission-accessibility` · permission row title | — |
 | `security.permission-screen-recording` | Screen Recording | `permission-screen-recording` · permission row title | — |
 | `security.permission-input-monitoring` | Input Monitoring | `permission-input-monitoring` · permission row title | — |
-| `security.permission-full-disk-access` | Full Disk Access | `permission-full-disk-access` · permission row title | — |
 | `security.bridge-loopback` | Loopback only | `bridge-loopback` · posture row title | — |
 | `security.bridge-token` | Per-install token | `bridge-token` · posture row title | — |
 | `security.bridge-cloud` | No cloud side panel | `bridge-cloud` · posture row title | — |
@@ -266,9 +282,8 @@ update-state badge announces each `state.update.*` value using the existing copy
 |---|---|---|
 | `state.permission.granted` | Granted | The permission is present |
 | `state.permission.missing` | Missing | Promptable permission absent |
-| `state.permission.needs-action` | Needs action | Full Disk Access absent; the row opens the pane |
+| `state.permission.needs-action` | Needs action | Promptable permission absent and needing user action; the row or guide points to the pane |
 | `state.permission.not-required` | Not required | Advisory permission (Input Monitoring) not needed by the core path |
-| `state.permission.optional` | Optional | Full Disk Access on the onboarding card: only the Safari write needs it |
 
 The macOS 27.3+ onboarding guide copy variants are in §5.3.
 
@@ -335,7 +350,7 @@ Panel titles and the `.title` control keys are in §3; this section covers every
 | `panel.row.computer-apps.subtitle` | Let Anton-CU operate apps on this Mac. | Row subtitle |
 | `panel.row.browser-bridge.subtitle` | Presentation only — no connection is started. | Row subtitle |
 | `panel.row.safari-mcp.subtitle` | Configure Safari MCP for the agents below. | Row subtitle |
-| `panel.safari-mcp.note` | Turning this on writes one Safari setting; a running Safari picks it up after a restart. | Hint under the automation line |
+| `panel.safari-mcp.note` | Safari automation is enabled in Safari Settings; no extra permission is needed. | Hint under the automation line. Safari automation setup is manual: the Set up dialog lists the steps, Open Safari Settings opens the pane, and Anton-CU never opens Terminal |
 | `panel.section.automatic-connection` | Automatic connection | Section title |
 | `panel.agent.detail.restart` | Enabled. Restart your agent to use it. | Claude Code, Codex, Gemini rows, state `enabled` |
 | `panel.agent.detail.installed` | Installed on this Mac | Same rows, state `installed` |
@@ -344,9 +359,9 @@ Panel titles and the `.title` control keys are in §3; this section covers every
 | `panel.note.send-setup` | Send the MCP setup instructions to another agent. | Note under the agent card |
 | `panel.section.permissions` | Permissions | Section title |
 | `panel.permissions.title` | Permissions required | Card heading |
-| `panel.permissions.summary` | Screen Recording is missing. Accessibility is granted. | Card subtitle; names the actual missing permission |
+| `panel.permissions.summary` | Accessibility and Screen Recording are granted. / Screen Recording is missing. Accessibility is granted. / Accessibility is missing. Screen Recording is granted. / Accessibility and Screen Recording are missing. / Checking permissions… / Permissions could not be checked. | Card subtitle; variants in order: both granted / Screen Recording missing / Accessibility missing / both missing / loading / unavailable |
 | `panel.permissions.note` | Screen capture stays on this Mac. | Note under the card |
-| `panel.restart-safari-dialog.body` | The setting is saved, but Safari only reads it when it starts. In Safari, choose Safari ▸ Quit Safari (⌘Q), then open Safari again. | Dialog body |
+| `panel.restart-safari-dialog.body` | Safari only reads the new setting when it starts. In Safari, choose Safari ▸ Quit Safari (⌘Q), then open Safari again. | Dialog body |
 | `common.footer.version` | v%@ | Version footer, left, on 01, 02, 04 and 05. `%@` is the version string, e.g. `v0.1.0-dev` |
 | `panel.empty.agents` | No agents detected | Automatic connection section when none is present **(design copy)** |
 
@@ -364,8 +379,7 @@ for it, and the separator between version and state is the middle dot from §2.
 | `computer-apps.permission.accessibility.subtitle` | Click, type, and scroll in app interfaces. | Row subtitle |
 | `computer-apps.permission.screen-recording.subtitle` | Read the screen to identify where to act. | Row subtitle |
 | `computer-apps.permission.input-monitoring.subtitle` | Only needed by listeners that observe global input. | Row subtitle |
-| `computer-apps.permission.full-disk-access.subtitle` | Only for Safari automation; one plist key. | Row subtitle |
-| `computer-apps.note.full-disk-access` | Not promptable — add Anton-CU in Privacy & Security ▸ Full Disk Access. | Note under the permissions card |
+| `computer-apps.note.safari-automation` | Safari automation (Safari MCP) needs no TCC permission — enable it in Safari Settings from the Dashboard. | Note under the permissions card |
 | `computer-apps.section.capabilities` | What this enables | Section title |
 | `computer-apps.capability.observation` | Observation | Row title |
 | `computer-apps.capability.observation.subtitle` | Read app interfaces and window content. | Row subtitle |
@@ -383,25 +397,27 @@ for it, and the separator between version and state is the middle dot from §2.
 | `onboarding.subtitle` | Your AI assistant operates your Mac in the background — only when you start a task. | Card subtitle |
 | `onboarding.accessibility.subtitle` | Access app interfaces to click, type, and scroll | Row subtitle (no full stop in the mockup) |
 | `onboarding.screen-recording.subtitle` | Read the screen to identify where to act | Row subtitle |
-| `onboarding.full-disk-access.subtitle` | Only needed to turn on Safari automation | Row subtitle |
-| `onboarding.note.permissions` | Turning on Screen Recording may require relaunching Anton-CU. Full Disk Access cannot be prompted: add Anton-CU in System Settings ▸ Privacy & Security ▸ Full Disk Access, and it is only needed for Safari automation. / Turning on Screen Recording may require relaunching Anton-CU. To allow app control, use System Settings ▸ Privacy & Security ▸ System & App Protection Override: choose +, then Choose App, select Anton-CU, and enable it. Full Disk Access cannot be prompted: add Anton-CU in System Settings ▸ Privacy & Security ▸ Full Disk Access, and it is only needed for Safari automation. | Note under the permission card, below macOS 27.3 / macOS 27.3 and later |
+| `onboarding.note.permissions` | Turning on Screen Recording may require relaunching Anton-CU. / Turning on Screen Recording may require relaunching Anton-CU. To allow app control, use System Settings ▸ Privacy & Security ▸ System & App Protection Override: click +, choose Choose App…, select Anton-CU, and approve the request. | Note under the permission card, below macOS 27.3 / macOS 27.3 and later |
 | `onboarding.step-1` | Step 1 | Label above the first button |
 | `onboarding.step-2` | Step 2 | Label above the second button |
 | `onboarding.result.checked` | Accessibility granted. If Screen Recording still needs action, enable it, then finish. | Success line after step 1 |
 | `onboarding.result.applied` | Permissions applied. Anton-CU can now operate apps on this Mac. | Success line after step 2; names what is now possible |
-| `onboarding.guide.hint` | In the Accessibility list, turn on the switch for Anton-CU. If it isn't listed, drag Anton-CU into the list, then turn it on. / In System Settings ▸ Privacy & Security ▸ System & App Protection Override, choose + and Choose App, select Anton-CU, and enable it. | Guide body row, below macOS 27.3 / macOS 27.3 and later |
-| `onboarding.guide.drag` | Drag Anton-CU into the Accessibility list above, then turn on its switch. / Use + and Choose App in System & App Protection Override to select Anton-CU, then enable it. | Hint under the guide, below macOS 27.3 (drag) / macOS 27.3 and later (+ → Choose App) |
-| `onboarding.guide.status.on` | Accessibility is on. / Anton-CU is enabled in System & App Protection Override. | Guide status line, below macOS 27.3 / macOS 27.3 and later |
-| `onboarding.guide.status.waiting` | Waiting for the Accessibility switch to be turned on. / Waiting for Anton-CU to be enabled in System & App Protection Override. | Guide status line while polling, below macOS 27.3 / macOS 27.3 and later |
+| `onboarding.guide.status.on` | Accessibility is on. / Anton-CU is allowed in System Settings ▸ Privacy & Security ▸ System & App Protection Override. | `guide-status` · guide status line granted state, below macOS 27.3 / macOS 27.3 and later |
 | `onboarding.caption.card` | Card — the onboarding prompt explains the benefit and advances through two steps. | (annotation) gallery caption, not shipped |
-| `onboarding.caption.guide` | Guiding — Anton-CU opens the service-returned System Settings pane (on macOS 27.3+ the Privacy & Security root; the copy names System & App Protection Override) and polls until the switch is on. | (annotation) gallery caption, not shipped |
+| `onboarding.guide.choose-app` | + → Choose App… | `guide-app-choose` badge on macOS 27.3 and later naming the Settings add-app control |
+| `onboarding.guide.screen-recording.hint` | In the Screen Recording list, turn on the switch for Anton-CU. If it isn't listed, drag Anton-CU into the list, then turn it on. Then choose Finish & apply to relaunch Anton-CU. / In System Settings ▸ Privacy & Security ▸ Screen & System Audio Recording, click + (Add), select Anton-CU, and turn it on. Then choose Finish & apply to relaunch Anton-CU. | `guide-hint` · guide body row in the Screen Recording phase, below macOS 27.3 / macOS 27.3 and later |
+| `onboarding.guide.screen-recording.on` | Screen Recording is on. Choose Finish & apply to relaunch Anton-CU. / Screen & System Audio Recording is on. Choose Finish & apply to relaunch Anton-CU. | `guide-status` · guide status line in the Screen Recording phase once granted, below macOS 27.3 / macOS 27.3 and later |
+| `onboarding.guide.screen-recording.waiting` | Waiting for the Screen Recording switch to be turned on. / Waiting for Anton-CU to be enabled in Screen & System Audio Recording. | `guide-status` · guide status line while polling in the Screen Recording phase, below macOS 27.3 / macOS 27.3 and later |
+| `onboarding.caption.guide` | Permission guide — docked 16 pt beside System Settings (left or right), never below; shown alone while a permission is missing. Preview `?variant=legacy` and `?phase=accessibility\|screen-recording-on\|done`. | (annotation) gallery caption, not shipped |
 
-**macOS 27.3+ guide variants.** The ` / ` order in the onboarding rows above is **below macOS 27.3 /
-macOS 27.3 and later**. The service selects the guide variant and pane with the additive
+**macOS 27.3+ guide variants.** The ` / ` order in the onboarding rows in §3 and above is **below
+macOS 27.3 / macOS 27.3 and later**. The service selects the guide variant and pane with the additive
 `permissions.guide` result; the shell renders the matching variant, decides no permission and adds no
 control, copy key or state name. On macOS 27.3 and later the guide names System Settings ▸ Privacy &
 Security ▸ System & App Protection Override and directs the user through `+` → **Choose App** to select
-Anton-CU and enable it. The broad machine-wide override is never instructed, requested or mentioned as
+Anton-CU and enable it; the 27.4 pane names are **System & App Protection Override** and **Screen &
+System Audio Recording** (the Screen Recording guide title carries the matching
+`onboarding.guide.screen-recording` variant). The broad machine-wide override is never instructed, requested or mentioned as
 a user path (RD-21, RD-22). The two gallery annotations are mockup captions and are not shipped.
 
 ### 5.4 `04-browser-bridge`
@@ -439,7 +455,9 @@ behind them.
 | `browser-bridge.failed.title` | Could not connect | Failure card title |
 | `browser-bridge.failed.body` | Make sure the extension is enabled, then try again. | Failure card subtitle |
 | `browser-bridge.section.advanced` | Advanced | Section title |
-| `browser-bridge.address.help` | The browser bridge is not built in this release. No listener or address is exposed. | Help under the static address line (`mockups/src/screens/04-browser-bridge.tsx:361-363`) |
+| `browser-bridge.address.help` | The browser bridge is not built in this release. No listener or address is exposed. | Help under the static address line |
+
+Safari setup on this route is manual: the five ordered steps describe Safari's settings, `Open Safari Settings` opens Safari's Settings pane, and the fifth, optional step is a copy-only `/usr/bin/safaridriver --enable` command — Anton-CU never opens Terminal or runs it for the user.
 
 ### 5.5 `05-agent-connections`
 
@@ -486,22 +504,16 @@ consented MCP request; the HUD is a consequence (contract §5.3).
 | `preview.card.body` | The preview is local. Frames never leave this Mac. | Caption card body |
 | `preview.card.stack` | Preview stack: top-right, capped, draggable. | (annotation) mockup caption; not shipped |
 
-### 5.8 `08-settings-updates` — proposal screen
+### 5.8 `08-settings-updates` — Anton-CU addition (`origin: proposal`)
 
 | Key | English value | Where |
 |---|---|---|
 | `settings.subtitle` | Anton-CU %@ | Under the panel heading; `%@` is the version string |
-| `settings.proposal.tag` | Proposal | Provenance tag; tooltip in §8 |
-| `settings.proposal.note` | Design proposal — settings and update states are consolidated here. | Policy line under the heading |
 | `settings.section.general` | General | Section title |
 | `settings.section.updates` | Updates | Section title |
 | `settings.section.privacy` | Privacy | Section title |
 | `settings.section.about` | About | Section title |
 | `settings.launch-at-login.subtitle` | Start the menu-bar app when you sign in. | Row subtitle |
-| `settings.menu-bar-icon.title` | Menu-bar icon | Row title |
-| `settings.menu-bar-icon.subtitle` | Status item shown in the menu bar. | Row subtitle |
-| `settings.menu-bar-icon.value` | Shield | Current icon name beside the button |
-| `settings.menu-bar-icon.a11y` | Choose menu-bar icon | Button accessibility label |
 | `settings.language.title` | Language | Row title |
 | `settings.language.subtitle` | Language used by Anton-CU. Appears when more than one language is available. | Row subtitle |
 | `settings.language.value` | English | Current language beside button |
@@ -516,12 +528,11 @@ consented MCP request; the HUD is a consequence (contract §5.3).
 | `settings.privacy.security.a11y` | Open Security & privacy | Chevron button accessibility label |
 | `settings.about.build` | v%@ · MIT · local | About row trailing string; version interpolated |
 
-### 5.9 `09-security-local-only` — proposal screen
+### 5.9 `09-security-local-only` — Anton-CU addition (`origin: proposal`)
 
 | Key | English value | Where |
 |---|---|---|
 | `security.subtitle` | Local only by design. | Under the panel heading |
-| `security.proposal.note` | Design proposal — the original UI has no equivalent security view. | Policy line under the heading |
 | `security.section.posture` | Local-only posture | Section title |
 | `security.all-local.title` | All local | Card heading |
 | `security.all-local.body` | Nothing about you, this Mac, your apps, or your actions leaves this machine. | Card body |
@@ -531,13 +542,13 @@ consented MCP request; the HUD is a consequence (contract §5.3).
 | `security.permission.accessibility.subtitle` | App interfaces, input, and observation. | Row subtitle |
 | `security.permission.screen-recording.subtitle` | Screen and window capture. | Row subtitle |
 | `security.permission.input-monitoring.subtitle` | Not needed by the core tool path. | Row subtitle |
-| `security.permission.full-disk-access.subtitle` | Only for Safari automation; the service writes one plist key. | Row subtitle |
 | `security.bridge.not-built` | No browser bridge, extension or loopback service is built in this release. | Section note under the Browser bridge rows. The three row titles (`security.bridge-loopback`, `security.bridge-token`, `security.bridge-cloud`) state the intended posture and nothing more; none carries a subtitle that claims a listener, an extension or a token |
 
-**Proposal policy copy.** Screens 08 and 09 carry the `Proposal` tag and one policy line each, and
-they are read-only. Do not state or imply that either screen was recovered from the original app, and
-do not add a control that mutates permissions, starts a listener or opens a network path. The
-security route's rows read only; grant actions stay on 02 and 03.
+**Design-addition policy copy.** Screens 08 and 09 are Anton-CU design additions and are read-only
+(their `origin: proposal` metadata stays in the registry; they render no visible Proposal tag or
+policy line). Do not state or imply that either screen was recovered from the original app, and do
+not add a control that mutates permissions, starts a listener or opens a network path. The security
+route's rows read only; grant actions stay on 02 and 03.
 
 ## 6. Error codes → user-facing sentences
 
@@ -555,8 +566,6 @@ are never control `copyKey` values.
 | `deadline_exceeded` | `error.deadline_exceeded` | The request ran out of time and stopped. If input already started, look at the screen before you retry. | — |
 | `disconnected` | `error.disconnected` | The connection to the local service closed. Nothing else was sent. Reopen the panel, then try again. | Reopen the panel |
 | `desktop_access_denied` | `error.desktop_access_denied` | Desktop access is off, so the request was refused. Turn on Desktop access in Computer apps, then try again. | Open Computer apps |
-| `webdriver_plist_denied` | `error.webdriver_plist_denied` | Anton-CU does not have Full Disk Access, so it did not change the Safari setting. Add Anton-CU in System Settings ▸ Privacy & Security ▸ Full Disk Access, then relaunch the app and try again. | Open Full Disk Access |
-| `safari_restart_required` | `error.safari_restart_required` | The Safari setting is saved, but Safari has not read it yet. Quit Safari (⌘Q), open it again, then check the status. | Check Again |
 | `approval_required` | `error.approval_required` | This request needs your approval before it can run. Approve it, then try again. | — |
 | `cancelled` | `error.cancelled` | The request was cancelled. Look at the current screen before you send another one. | — |
 | `conflict` | `error.conflict` | An existing Safari MCP entry is different from the one Anton-CU would write, so nothing was changed. The Safari MCP status names the agent; the entry you have is left as it is. | Open Safari MCP status |
@@ -576,8 +585,9 @@ Rules for the map:
 - One sentence, or two short ones; the second names the next action.
 - Never expose the code, the syscall, the TCC service name or a path in the sentence. Paths belong in
   the action (the pane name), not the diagnosis.
-- Never offer a retry that the design forbids: `webdriver_plist_denied` is guide-only, no retry loop
-  and no `sudo`; `safari_restart_required` retries only after a real Safari restart.
+- Never offer a retry that the design forbids: Safari automation setup is manual and guided; the
+  optional `/usr/bin/safaridriver --enable` command is copy-only, and the app never opens Terminal
+  or runs `sudo`.
 - A denied permission is never a crash and never a modal error; the row reports the missing
   permission and the sentence explains the consequence.
 - A cancellation the user caused returns the control to idle with no error chrome; the sentence above
@@ -613,10 +623,10 @@ style and never with a hand-built `yyyy-MM-dd` string.
 | Class | Examples | Why |
 |---|---|---|
 | Control ids and accessibility ids | `anton-cu.panel-dashboard.toggle-safari-mcp`, `panel-dashboard.check-updates` | Stable test and VoiceOver handles. They never enter the catalog and never become keys. |
-| Wire error codes and typed keys | `unauthorized`, `webdriver_plist_denied`, `safari_restart_required`, `conflict` | Protocol values (RD-5A). The user-facing sentence is the keyed copy. |
+| Wire error codes and typed keys | `unauthorized`, `desktop_access_denied`, `conflict` | Protocol values (RD-5A). The user-facing sentence is the keyed copy. |
 | Tool names, admin op names, protocol name | `mcp.safari.set`, `desktop_access.set`, `permissions.ensure`, `ANTON-CU-UDS-1` | Wire vocabulary. |
 | Paths and executables | `/usr/bin/safaridriver`, `~/Library/WebDriver/com.apple.Safari.plist`, `~/.kimi-code/mcp.json`, `/Applications/AntonCU.app/Contents/MacOS/anton-cu` | Literal filesystem locations. |
-| Commands and config keys | `safaridriver --mcp`, `claude mcp add safari-mcp -- /usr/bin/safaridriver --mcp`, `mcpServers`, `type`, `transport`, `SHA256SUMS` | Copied and pasted verbatim. |
+| Commands and config keys | `safaridriver --mcp`, `claude mcp add safari-mcp -- /usr/bin/safaridriver --mcp`, `/usr/bin/safaridriver --enable`, `mcpServers`, `type`, `transport`, `SHA256SUMS` | Copied and pasted verbatim. |
 | Addresses and literals | `127.0.0.1`, `ws://127.0.0.1:10086/ws`, `0600`, `0.7.6` | Values, not prose. |
 | Product and protocol names | Anton-CU, `anton-cu`, `AntonCU`, `AntonCU.app`, Claude Code, Codex, Gemini, Kimi Code, Safari, Chrome, Microsoft Edge | Brand and bundle names; never localised, never cased differently. |
 | Menu and key glyphs inside a literal | `Cmd+Q` in copied setup text | The copied text must match what the user sees in Safari. |
@@ -639,7 +649,7 @@ Product names are never localised and never replaced with a different product na
    the spec, then this deck.
 4. Adding copy is additive. Changing a rendered English value is a copy change, not a contract
    change; changing a key, a control id or a state name is a contract break and needs a version note
-   (contract §7). Gate L1 (`docs/ui/UI-LOCALISATION.md` §8) extracts every key table in this deck (keys contain a dot) plus the §6 `error.*` keys (313 keys at this revision).
+   (contract §7). Gate L1 (`docs/ui/UI-LOCALISATION.md` §8) extracts every key table in this deck (keys contain a dot) plus the §6 `error.*` keys (**312 keys** at this revision: the Safari setup revision adds twelve keys and removes eleven, and the Anton identity revision removes the menu-bar-icon and Proposal keys and adds `onboarding.guide.screen-recording`).
 
 **Change process.** Change the spec first if the control list changes, then this deck, then regenerate
 the registry. Where a mockup string asserts a capability the app does not have — the browser-bridge

@@ -109,7 +109,7 @@ fn test_debug_tap_log_path_returns_the_pid_tmp_log_path() {
     let path = log_path(42);
 
     // Assert
-    assert_eq!(path, PathBuf::from("/tmp/kimicu-pidtap-42.log"));
+    assert_eq!(path, PathBuf::from("/tmp/anton-cu-pidtap-42.log"));
 }
 
 #[test]

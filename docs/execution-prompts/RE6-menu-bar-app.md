@@ -4,6 +4,35 @@
 
 # RE6 — Menu-bar app and onboarding (Phase 6): execution prompt
 
+> **2027-01-01 reconciliation note (supersedes the counts, geometry and behaviour claims in the notes and rows below).** The `topic/permission-guide` working tree also holds the Anton identity, permission-guide closure, own-code UI-capture and CLI/MCP-parity work (uncommitted; **not merged and not released**). Where the 2026-12-31 note below or any row in this prompt says **137 controls** / **319 copy keys** (08=11), read **9 screens, 136 controls** (01=35, 02=9, 03=17, 04=22, 05=16, 06=7, 07=8, **08=10**, 09=12) and **312 copy keys** (English only) in `Localizable.xcstrings` and `CopyKeys.swift`. Screen 08's menu-bar icon chooser (`choose-menu-bar-icon` plus five copy keys) is removed while the `menu_bar_icon` wire field stays server-side and is ignored by the shell, and screens 08/09 render no Proposal block while their `origin: proposal` provenance stays. Route geometry (`apps/AntonCU/Packages/ShellKit/Sources/ShellKit/Route.swift`): 01 420×736 (overflows, 84 hidden px), 02 560×683, 03 430×367 floating, 04 560×736 (overflows, 25), 05 560×736 (overflows, 243), 06 319×42 hud, 07 320×278 preview, 08 560×639, 09 560×676 — **only three routes overflow (01, 04, 05)**; 02/08/09 match the approved mockup panel heights, so the earlier "four routes overflow" (09 4 px) and 08 560×714 / 09 560×695 figures are superseded. Permission guide: one floating guide panel (the onboarding card is the separate first-run surface) docked 16 pt left or right of the System Settings window inside that screen's `visibleFrame` and clamped, never below, centred in the main screen's visible frame when Settings is absent; probe-first (`beginPermissionGuide` short-circuits when both permissions are already granted) with the next pane opening on a user-started Accessibility → Screen Recording transition; macOS 27.4 panes are **System & App Protection Override** and **Screen & System Audio Recording** with the 27.3+ `+` → **Choose App** copy (drag copy stays below 27.3); the four UI review findings the 2026-12-31 note left open (guide docking side, duplicate dialogs, Accessibility copy, 27.4 pane naming) are **closed**; Full Disk Access stays removed. UI capture is own-code and in-process (`apps/AntonCU/Sources/AntonCU/WindowCapture.swift`: `CALayer` primary, `cacheDisplay` fallback; no `/usr/sbin/screencapture`), driven by `scripts/capture-app.sh` and `scripts/visual-conformance.sh` → `build/ui-captures/report.md` (latest live run 14 PASS / 6 REVIEW, overall PASS). The CLI mirrors the MCP tool names as kebab-case subcommands (24 release / 25 with `--features cu-service/debug-tap`), adds `session`, global `--deadline-ms`, `--attachment-dir` and `--json`, and MCP results carry additive `attachments`; no `KIMI_CU_*` environment variables remain. Fixture `fixtures/kimicu-0.7.10/ui/panel-navigation.json` carries the geometry above (manifest sha256 `e6ccef24de888ba11c00db53efc7c6699d956cbfdd450fbb4185bf4dd2b7d745`; `scripts/fixtures-verify.sh` OK, 58 fixtures). Verification on the working tree: Swift 60 app / 397 ShellKit tests pass (Swift coverage last verified at 94.56% line before the final capture edits; Rust tests/coverage last verified before the final naming edits — final gate runs pending); mockup Vitest passes; `gen-ui-registry --check` 9 screens / 136 controls + copy keys OK; `measure-mockups --check` 22 measurements match. Still open: `RT162` (owner-run Safari Settings checkbox verification) and `RT174`–`RT176` (1.0.0, owner tag go-ahead). Full record: `docs/REVIEW-FINDINGS.md` 2027-01-01.
+
+> **2026-12-31 zero-FDA update (supersession note).** Owner approved the mockup changes and the
+> zero-Full-Disk-Access Safari setup revision landed in the uncommitted working tree on
+> `topic/permission-guide` (not merged, not released). Full Disk Access is removed from the product
+> — no FDA probe, no `needs_fda`, no `full_disk_access` field; `cu-macos::webdriver` deleted;
+> `mcp.safari.enable` removed (frozen admin ops **16 = 11 + 5**: `mcp.safari.get`/`set`/`check`);
+> `webdriver_plist_denied` and `safari_restart_required` removed; `mcp.safari.check` is FDA-free
+> (explicit free loopback port, `GET /status`, `POST /session`; stderr not-configured/`--enable`/
+> auth or `Allow remote automation` gate → disabled, session id → enabled, timeout/other → unknown;
+> never reads the plist). Safari automation is user-enabled in Safari Settings ▸ Advanced ▸ Show
+> features for web developers + Developer ▸ Allow remote automation and external agents,
+> quit/reopen Safari; optional copy-only `/usr/bin/safaridriver --enable` pasted by the user in
+> Terminal (Anton-CU never opens Terminal, never runs `--enable`, no `sudo`/credentials). Dashboard:
+> `safari-setup-dialog` via `open-safari-setup`/toggle (`safari-automation-steps`,
+> `open-safari-settings`, `safari-driver-optional`, `copy-safaridriver-enable`,
+> `close-safari-setup`, `safari-setup-done` → Restart Safari dialog); Browser bridge Safari card
+> adds `open-safari-settings`, `safari-driver-optional`, `copy-safaridriver-enable`, 5 steps;
+> screens 02/03/09 have no FDA row/control/note. Registry: **9 screens, 137 controls** (01=35, 02=9,
+> 03=17, 04=22, 05=16, 06=7, 07=8, 08=11, 09=12), **319 copy keys**. `RD-16` and
+> `R-77`/`R-84`/`R-118`/`R-119`/`R-120`/`R-121` amended in place; `PR-16`/`RT161` superseded/closed;
+> `RT162` remains the one open owner-run Safari Settings checkbox verification; earlier UI review
+> findings (guide docking side, duplicate dialogs, Accessibility copy, 27.4 Settings pane naming)
+> remain open. Verification: workspace tests pass; ShellKit 359 tests / 57 suites; app 35 tests;
+> SwiftLint and SwiftFormat clean; `gen-ui-registry --check` 137 controls + copy keys OK;
+> `measure-mockups --check` 22 measurements match. **Do NOT implement Full Disk Access, the plist
+> write, `mcp.safari.enable` or `webdriver_plist_denied`; the RT115/FDA wording below is
+> superseded/closed.** See `docs/REVIEW-FINDINGS.md` 2026-12-31 (zero-FDA round).
+
 You are the executing agent for **`RE6`**, Phase 6 of the Anton-CU port. `tdd-swift-writer` owns the
 Swift shell under `apps/AntonCU`: one `LSUIElement` accessory, one menu-bar status item, nine UI
 surfaces (six panel routes plus the onboarding card, HUD and preview), the operation preview, the
@@ -81,8 +110,9 @@ two ever differ, the sheet and the plan set win; fix the pair in one pass — do
     System and App Protection Override, `+` → Choose App per-app scoping, responsible-process
     attribution, never Bypass System Protections; exact System Settings panes, probe/ensure/guide,
     the Screen-Recording relaunch, "the app requests; the service does not prompt"; §4 G-11);
-    `docs/runbooks/safari-automation.md` (the verified plist/relaunch recipe, the five probe states,
-    Full Disk Access and the Restart-Safari rule); `docs/runbooks/local-development.md` (§3 local
+    `docs/runbooks/safari-automation.md` (the zero-FDA Safari Settings enable path, the five probe
+    states, the FDA-free `mcp.safari.check`, the copy-only optional `--enable` and the Restart-Safari
+    rule — the old plist/relaunch/FDA recipe is superseded 2026-12-31); `docs/runbooks/local-development.md` (§3 local
     gate, G-2 for `swiftlint --strict`).
 12. **`docs/CI-AND-RELEASE.md`** — §2.2 (tool pins; Xcode, `swiftformat`, `swiftlint` are `OPEN: RE1`),
     §3.1 (jobs; `swift`, `ui-registry`, `gate`), §4.1–§4.5 (gate, PR contents, branch protection),
@@ -265,10 +295,14 @@ and the shell stays within the ~3,000-line design goal tracked in review (not a 
     **UI contract:** `docs/ui/UI-COPY-DECK.md` (conflict diff and refusal);
     `docs/ui/UI-GAP-REGISTER.md` (the conflict-diff display decision, `RC-02`).
 17. **`RT113` — Safari automation probe** (`safari_automation::probe`, `mcp.safari.check`,
-    the two `ui01` automation ids; `R-120`). Acceptance: a missing plist renders `Not verified`, never
-    "off"; a timeout renders `Unknown`, never `Disabled` (a running Safari can accept the request and
-    stall ~30 s); the probe deletes the session, always terminates the driver and never runs
-    `safaridriver --enable`; the status is independent of the toggle.
+    the two `ui01` automation ids; `R-120`). Acceptance (amended 2026-12-31 zero-FDA): the probe is
+    FDA-free and never reads the WebDriver plist or Safari container prefs; startup stderr
+    not-configured/`--enable`/authentication or the `Allow remote automation` gate renders
+    `Disabled`; a session id renders `Enabled`; a timeout renders `Unknown`, never `Disabled` (a
+    running Safari can accept the request and stall ~30 s); the probe uses an explicit free loopback
+    port, deletes the session, always terminates the driver and never runs `safaridriver --enable`;
+    the status is independent of the toggle. (Superseded: the missing/`false` plist hint rendering
+    `Not verified`.)
 
     **UI contract:** `docs/ui/UI-DATA-MAP.md` (`mcp.safari.check`);
     `docs/ui/UI-COPY-DECK.md` (the five status strings).
@@ -279,15 +313,24 @@ and the shell stays within the ~3,000-line design goal tracked in review (not a 
 
     **UI contract:** `docs/ui/UI-DATA-MAP.md` (Kimi Code row state);
     `docs/ui/UI-COPY-DECK.md` (new-session instruction).
-19. **`RT115` — Safari automation write and Restart dialog** (`webdriver::write_and_restart_state`,
-    `mcp.safari.enable`, the four `ui01` dialog ids; `R-119`, `R-121`). Acceptance: a missing Full Disk
-    Access grant refuses with `webdriver_plist_denied` and no partial write; the write is backed up,
-    atomic, read back and rolled back on mismatch; a running Safari gets the dialog (Later / Check Again
-    / Open Safari) instead of a probe; Anton-CU never quits Safari itself.
+19. **`RT115` — Safari setup dialog and Restart dialog** — **superseded 2026-12-31 by the zero-FDA
+    Safari setup design (do NOT implement `webdriver::write_and_restart_state`, `mcp.safari.enable`,
+    Full Disk Access or `webdriver_plist_denied`).** Current scope: the local Dashboard
+    `safari-setup-dialog` (`open-safari-setup`/toggle, `safari-automation-steps`,
+    `open-safari-settings`, `safari-driver-optional`, `copy-safaridriver-enable`,
+    `close-safari-setup`, `safari-setup-done` → local Restart Safari dialog; `R-119`, `R-121`); the
+    Browser bridge Safari card adds `open-safari-settings`, `safari-driver-optional`,
+    `copy-safaridriver-enable` and 5 steps; `toggle-safari-mcp` calls `mcp.safari.set` only.
+    Acceptance: the setup dialog shows the 3 manual Safari Settings steps and the optional copy-only
+    `/usr/bin/safaridriver --enable`; `copy-safaridriver-enable` copies the literal and never opens
+    Terminal or runs the command; `safari-setup-done` opens the local Restart Safari dialog (Later /
+    Check Again / Open Safari; Check Again reads the launch date only); Anton-CU never quits Safari
+    itself, never uses `sudo`, and no plist is read or written. `scripts/enable-safari-mcp.sh` is
+    rewritten no-FDA (explicit-port probe; interactive `enable` can run `/usr/bin/safaridriver
+    --enable`; no plist read/write).
 
-    **UI contract:** `docs/ui/UI-COPY-DECK.md` (dialog buttons);
-    `docs/ui/UI-BEHAVIOUR.md` (dialog focus); `docs/ui/UI-PLATFORM-SEAM.md` (Full Disk Access is
-    macOS-only).
+    **UI contract:** `docs/ui/UI-COPY-DECK.md` (dialog buttons); `docs/ui/UI-BEHAVIOUR.md` (dialog
+    focus); `docs/ui/UI-PLATFORM-SEAM.md` (no Full Disk Access; the optional command is copy-only).
 
 **Task acceptance — required negative/error matrix.** Every route test includes at least one refusal,
 absence or failure path; a route with no negative case is not done (sheet §4).
@@ -314,9 +357,11 @@ macOS 27.3 and later; never Bypass System Protections, RD-21/RD-22) and returns;
 design goal is tracked in review (not a gate) and the shell has no tool or observation logic; `U-46` is
 closed by `RT60`/`RT68`; the `Use Safari MCP` toggle is off by default, writes only detected agents
 through the adapters, refuses conflicts with a diff, and never overwrites a user entry (`RT107`–`RT115`);
-the toggle also writes the Safari plist under Full Disk Access and asks for a restart (`RT115`);
-the `Safari automation` line reports the five states from a user-initiated probe and never shows a
-missing value as off (`RT113`). RE11 verifies that this prompt cites all ten `docs/ui/` contract
+updated 2026-12-31 (zero-FDA revision): the toggle calls `mcp.safari.set` only and opens the local
+`safari-setup-dialog` when automation is not enabled; there is no Safari plist write, no Full Disk
+Access probe and no `mcp.safari.enable`; `safari-setup-done` opens the Restart Safari dialog locally
+(`RT115` updated/superseded); the `Safari automation` line reports the five states from a
+user-initiated FDA-free probe and never shows a missing value as off (`RT113`). RE11 verifies that this prompt cites all ten `docs/ui/` contract
 documents by review; there is no automated docs gate (removed 2026-12-21).
 
 **Entry condition.** Phase 5 Exit has passed and `Gate success` is green on `main`; `apps/AntonCU`

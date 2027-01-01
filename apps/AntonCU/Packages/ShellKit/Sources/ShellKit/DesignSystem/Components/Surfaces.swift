@@ -7,19 +7,7 @@ import SwiftUI
 
 struct LogoMark: View {
     var body: some View {
-        Text(verbatim: "A")
-            .font(.title2.weight(.heavy))
-            .foregroundStyle(Color.onAccent)
-            .frame(width: Size.panelLogo, height: Size.panelLogo)
-            .background(
-                LinearGradient(
-                    colors: [Color.accent, Color.logoGradientEnd],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                ),
-                in: RoundedRectangle(cornerRadius: Size.logoRadius, style: .continuous)
-            )
-            .accessibilityHidden(true)
+        AntonMarkTile(size: Size.panelLogo, radius: Size.logoRadius)
     }
 }
 
@@ -510,14 +498,6 @@ struct CodeBlockView: View {
                 RoundedRectangle(cornerRadius: Size.codeBlockRadius, style: .continuous)
                     .strokeBorder(Color.antSeparator, lineWidth: Size.cardBorder)
             }
-    }
-}
-
-struct ProposalTagView: View {
-    var body: some View {
-        BadgeView(tone: .warn) {
-            CopyText(key: "settings.proposal.tag")
-        }
     }
 }
 

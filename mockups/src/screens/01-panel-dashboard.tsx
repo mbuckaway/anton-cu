@@ -14,10 +14,19 @@ import {
   Switch,
 } from "../components/ui";
 
+function readPermissionsMissing(): boolean {
+  const raw = window.location.hash.replace(/^#\/?/, "");
+  const [, query] = raw.split("?");
+  return new URLSearchParams(query ?? "").get("permissions") !== "granted";
+}
+
 export default function PanelDashboard() {
+  const permissionsMissing = readPermissionsMissing();
   const [computerOn, setComputerOn] = useState(true);
   const [safariMcpOn, setSafariMcpOn] = useState(false);
+  const [safariSetupDialog, setSafariSetupDialog] = useState(false);
   const [restartDialog, setRestartDialog] = useState(false);
+  const [safariDriverCopied, setSafariDriverCopied] = useState(false);
   const [safariAutomation, setSafariAutomation] = useState<
     "not-verified" | "checking" | "disabled" | "enabled" | "unknown"
   >("not-verified");
@@ -32,6 +41,12 @@ export default function PanelDashboard() {
     window.setTimeout(() => {
       setSafariAutomation((value) => (value === "checking" ? "disabled" : value));
     }, 700);
+  };
+
+  const copySafariDriverEnable = () => {
+    void navigator.clipboard?.writeText("/usr/bin/safaridriver --enable");
+    setSafariDriverCopied(true);
+    window.setTimeout(() => setSafariDriverCopied(false), 1500);
   };
 
   const safariAutomationLabel = {
@@ -140,7 +155,7 @@ export default function PanelDashboard() {
               onChange={() => {
                 setSafariMcpOn((value) => {
                   const next = !value;
-                  if (next) setRestartDialog(true);
+                  if (next) setSafariSetupDialog(true);
                   return next;
                 });
               }}
@@ -156,7 +171,7 @@ export default function PanelDashboard() {
         style={{ margin: "-2px 8px 8px" }}
       >
         {safariMcpOn
-          ? "Added to Claude Code, Codex, Gemini and Kimi Code. Safari automation is written by Anton-CU; restart Safari when prompted."
+          ? "Added to Claude Code, Codex, Gemini and Kimi Code. Safari automation is enabled in Safari Settings; restart Safari when prompted."
           : "Off — no agent configuration is written."}
       </div>
       <div
@@ -175,9 +190,12 @@ export default function PanelDashboard() {
           <Icon name="refresh" size={12} />
           {safariAutomation === "checking" ? "Checking…" : "Check status"}
         </Button>
+        <Button size="sm" data-testid="open-safari-setup" onClick={() => setSafariSetupDialog(true)}>
+          Set up
+        </Button>
       </div>
       <div className="tiny muted" style={{ margin: "-6px 8px 8px" }}>
-        Turning this on writes one Safari setting; a running Safari picks it up after a restart.
+        Safari automation is enabled in Safari Settings; no extra permission is needed.
       </div>
 
       <Section title="Automatic connection">
@@ -230,28 +248,94 @@ export default function PanelDashboard() {
         </div>
       </Section>
 
-      <Section title="Permissions">
-        <Card>
-          <div className="card__body stack">
-            <div className="inline" style={{ justifyContent: "space-between" }}>
-              <div>
-                <div className="row__title">
-                  <Icon name="alert" size={14} />
-                  Permissions required
+      {permissionsMissing ? (
+        <Section title="Permissions">
+          <Card>
+            <div className="card__body stack">
+              <div className="inline" style={{ justifyContent: "space-between" }}>
+                <div>
+                  <div className="row__title">
+                    <Icon name="alert" size={14} />
+                    Permissions required
+                  </div>
+                  <div className="row__sub">Screen Recording is missing. Accessibility is granted.</div>
                 </div>
-                <div className="row__sub">Screen Recording is missing. Accessibility is granted.</div>
+                <Button variant="primary" size="sm" data-testid="grant-permissions">
+                  Grant permissions
+                </Button>
               </div>
-              <Button variant="primary" size="sm" data-testid="grant-permissions">
-                Grant permissions
+              <div className="inline tiny muted">
+                <Icon name="eye" size={12} />
+                Screen capture stays on this Mac.
+              </div>
+            </div>
+          </Card>
+        </Section>
+      ) : null}
+
+      {safariSetupDialog ? (
+        <Dialog
+          title="Enable Safari automation"
+          testId="safari-setup-dialog"
+          onClose={() => setSafariSetupDialog(false)}
+          footer={
+            <>
+              <Button size="sm" data-testid="close-safari-setup" onClick={() => setSafariSetupDialog(false)}>
+                Close
+              </Button>
+              <Button
+                size="sm"
+                variant="primary"
+                data-testid="safari-setup-done"
+                onClick={() => {
+                  setSafariSetupDialog(false);
+                  setRestartDialog(true);
+                }}
+              >
+                I&apos;ve enabled it
+              </Button>
+            </>
+          }
+        >
+          <p style={{ margin: 0 }}>
+            Safari MCP needs no extra permission. Enable Safari automation in Safari:
+          </p>
+          <ol className="setup-steps" data-testid="safari-automation-steps">
+            <li>
+              Open <strong>Settings ▸ Advanced</strong> and turn on{" "}
+              <strong>Show features for web developers</strong>.
+            </li>
+            <li>
+              Open <strong>Settings ▸ Developer</strong> and turn on{" "}
+              <strong>Allow remote automation and external agents</strong>.
+            </li>
+            <li>
+              Quit Safari fully (<strong>Cmd+Q</strong>) and reopen it once after enabling.
+            </li>
+          </ol>
+          <div className="inline" style={{ marginTop: 10 }}>
+            <Button size="sm" data-testid="open-safari-settings">
+              <Icon name="external" size={12} />
+              Open Safari Settings
+            </Button>
+          </div>
+          <div className="tiny muted" data-testid="safari-driver-optional" style={{ marginTop: 10 }}>
+            Optional: if Safari&apos;s checkbox doesn&apos;t stick, paste{" "}
+            <code className="mono">/usr/bin/safaridriver --enable</code> into Terminal and enter your
+            administrator password. Anton-CU never opens Terminal for you.
+            <div className="inline" style={{ marginTop: 6 }}>
+              <Button
+                size="sm"
+                data-testid="copy-safaridriver-enable"
+                onClick={copySafariDriverEnable}
+              >
+                <Icon name="copy" size={12} />
+                {safariDriverCopied ? "Copied" : "Copy command"}
               </Button>
             </div>
-            <div className="inline tiny muted">
-              <Icon name="eye" size={12} />
-              Screen capture stays on this Mac.
-            </div>
           </div>
-        </Card>
-      </Section>
+        </Dialog>
+      ) : null}
 
       {restartDialog ? (
         <Dialog
@@ -278,8 +362,8 @@ export default function PanelDashboard() {
           }
         >
           <p style={{ margin: 0 }}>
-            The setting is saved, but Safari only reads it when it starts. In Safari, choose
-            Safari ▸ Quit Safari (⌘Q), then open Safari again.
+            Safari only reads the new setting when it starts. In Safari, choose Safari ▸ Quit
+            Safari (⌘Q), then open Safari again.
           </p>
           <div className="inline" style={{ marginTop: 10 }}>
             <Button

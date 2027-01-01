@@ -1,5 +1,64 @@
 # Epic task sheets — index and status board
 
+> **2027-01-01 RE13 closeout note (supersession note).** `RE12` and `RE13` are **DONE**, the
+> register (`RT148`–`RT176`) is exhausted, and **`v1.0.0` is released**. This supersedes the
+> "uncommitted; **not merged and not released**" wording in the reconciliation note below and the
+> `IN PROGRESS` / `PENDING` status wording in the rows and status paragraphs below; the history is
+> not rewritten. PR #56 (permission guide, Anton identity, own-code UI capture, CLI/MCP parity,
+> zero-FDA Safari) squash-merged as `d04a299` with PR-head CI run `53161907436` green — registry
+> **9 screens / 136 controls / 312 copy keys**; PR #57 `chore(release): bump version to 1.0.0`
+> merged as `e107aa3` with PR CI run `53164319860` green (`RT174` DONE); `main` CI run
+> **`53166668150`** on `e107aa3` is fully green (`Lint and static checks`, `Tests and coverage`,
+> `Swift shell`, `UI registry`, `TCC integration`, `Gate success` — the earlier `d04a299` push run
+> `53164147546` had the TCC lane fail on the sleeping display, `no display`, with the harness grant
+> intact; `e107aa3` is green with the display awake and no pipeline change). Annotated tag
+> `v1.0.0` on `e107aa3` ran `Release` run **`53168611630`** all-green (`Release guard`, `Build and
+> sign`, `Publish release`, `Round-trip verify`, `Release success`); the release is non-prerelease
+> with exactly four assets — `anton-cu-1.0.0-arm64.dmg` (3,371,738 B, sha256
+> `2bf696652f9bfc59b47332b7faff87937d4ba2a411d60b61500b1df1c83f7d0b`),
+> `anton-cu-1.0.0-arm64.pkg` (2,978,393 B, sha256
+> `7d1d46e0c101ca49a17ba57bee1582d3c9b03bfd0953b589a66287ee5c22e8c5`), `SHA256SUMS` (182 B) and
+> `SHA256SUMS.minisig` (305 B) — `RT175` DONE. Cask PR #58 (`chore/cask-1.0.0`) squash-merged as
+> `d15837d`; `main:Casks/anton-cu.rb` reads `version "1.0.0"` with the published `.pkg` sha256, and
+> the post-release local smoke passed (`minisign -Vm`, `shasum -a 256 -c`, `spctl` on DMG and PKG,
+> `pkgutil --check-signature`, mounted-app `--version` = 1.0.0). `RT176` is the closeout PR on
+> `topic/re13-rt176-1-0-0-records` (branch; PR number not yet assigned). **Residual owner-run items,
+> kept open and not claimed done:** the clean-host Homebrew install smoke of 1.0.0 (needs
+> admin/owner) and `RT162` (owner-run Safari Settings checkbox verification on macOS 27.4). Every
+> other register row is complete (`RT148`–`RT161` and `RT163`–`RT176` DONE; `RT162` open
+> owner-run). All `topic/*` and `chore/cask-*` branches are pruned.
+
+> **2027-01-01 reconciliation note (supersedes the counts, geometry and behaviour claims in the notes and status blocks below).** The `topic/permission-guide` working tree also holds the Anton identity, permission-guide closure, own-code UI-capture and CLI/MCP-parity work (uncommitted; **not merged and not released**). Where the 2026-12-31 note below or any status block in this file says **137 controls** / **319 copy keys** (08=11), read **9 screens, 136 controls** (01=35, 02=9, 03=17, 04=22, 05=16, 06=7, 07=8, **08=10**, 09=12) and **312 copy keys** (English only) in `Localizable.xcstrings` and `CopyKeys.swift`. Screen 08's menu-bar icon chooser (`choose-menu-bar-icon` plus five copy keys) is removed while the `menu_bar_icon` wire field stays server-side and is ignored by the shell, and screens 08/09 render no Proposal block while their `origin: proposal` provenance stays. Route geometry (`apps/AntonCU/Packages/ShellKit/Sources/ShellKit/Route.swift`): 01 420×736 (overflows, 84 hidden px), 02 560×683, 03 430×367 floating, 04 560×736 (overflows, 25), 05 560×736 (overflows, 243), 06 319×42 hud, 07 320×278 preview, 08 560×639, 09 560×676 — **only three routes overflow (01, 04, 05)**; 02/08/09 match the approved mockup panel heights, so the earlier 08 560×714 / 09 560×695 figures and the 03 card 430×293 figure (now 430×337, guide 430×366) are superseded. Permission guide: one floating guide panel (the onboarding card is the separate first-run surface) docked 16 pt left or right of the System Settings window inside that screen's `visibleFrame` and clamped, never below, centred in the main screen's visible frame when Settings is absent; probe-first (`beginPermissionGuide` short-circuits when both permissions are already granted) with the next pane opening on a user-started Accessibility → Screen Recording transition; macOS 27.4 panes are **System & App Protection Override** and **Screen & System Audio Recording** with the 27.3+ `+` → **Choose App** copy (drag copy stays below 27.3); the four UI review findings the 2026-12-31 note left open (guide docking side, duplicate dialogs, Accessibility copy, 27.4 pane naming) are **closed**; Full Disk Access stays removed. UI capture is own-code and in-process (`apps/AntonCU/Sources/AntonCU/WindowCapture.swift`: `CALayer` primary, `cacheDisplay` fallback; no `/usr/sbin/screencapture`), driven by `scripts/capture-app.sh` and `scripts/visual-conformance.sh` → `build/ui-captures/report.md` (latest live run 14 PASS / 6 REVIEW, overall PASS); verification hooks `ANTON_CU_UI_PREVIEW`, `ANTON_CU_UI_ROUTE`, `ANTON_CU_UI_ONBOARDING`, `ANTON_CU_UI_GUIDE`, `ANTON_CU_UI_HUD`, `ANTON_CU_UI_FLASH_PREVIEW`, `ANTON_CU_UI_APPEARANCE=light|dark`, `ANTON_CU_CAPTURE_WINDOW=<png path>`, only visible `NSPanel` surfaces captured, `showPermissionGuideForVerification` verification-only. The CLI mirrors the MCP tool names as kebab-case subcommands (24 release = 20 invoke + 4 recording / 25 with `--features cu-service/debug-tap`), adds `session` (stdin loop over one persistent UDS connection), global `--deadline-ms` (default 180000), `--attachment-dir` and `--json`, recording consent by TTY prompt or `--consent`; `get_app_state` reports `screenshot: W×H px`; MCP tool results carry the additive `attachments` array (including `data_base64`) when the UDS reply returns attachments; no `KIMI_CU_*` environment variables remain, update staging prefix `anton-cu-upgrade-`, `debug_tap` prefix `/tmp/anton-cu-pidtap-`, `scripts/uds-probe.sh` defaults `~/Library/Application Support/AntonCU/runtime.sock` and `ANTON-CU-UDS-1`. Fixture `fixtures/kimicu-0.7.10/ui/panel-navigation.json` carries the geometry above (manifest sha256 `e6ccef24de888ba11c00db53efc7c6699d956cbfdd450fbb4185bf4dd2b7d745`; `scripts/fixtures-verify.sh` OK, 58 fixtures). Verification on the working tree: Swift 60 app / 397 ShellKit tests pass (Swift coverage last verified at 94.56% line before the final capture edits; Rust tests/coverage last verified before the final naming edits — final gate runs pending); mockup Vitest passes; `gen-ui-registry --check` 9 screens / 136 controls + copy keys OK; `measure-mockups --check` 22 measurements match. Still open: `RT162` (owner-run Safari Settings checkbox verification) and `RT174`–`RT176` (1.0.0, owner tag go-ahead); the branch is not merged or released. Full record: `docs/REVIEW-FINDINGS.md` 2027-01-01.
+
+> **2026-12-31 zero-FDA update (supersession note).** Owner approved the mockup changes and the
+> zero-Full-Disk-Access Safari setup revision landed in the uncommitted working tree on
+> `topic/permission-guide` (not merged, not released). Full Disk Access is removed from the product:
+> no FDA probe, no `needs_fda`, no `full_disk_access` field; `cu-macos::webdriver` (plist
+> read/backup/write) deleted; `mcp.safari.enable` removed (frozen admin ops **16 = 11 + 5**:
+> `mcp.safari.get`/`set`/`check`); `webdriver_plist_denied` and `safari_restart_required` removed;
+> `mcp.safari.check` is FDA-free (explicit free loopback port, `GET /status`, `POST /session`;
+> stderr not-configured/`--enable`/auth or `Allow remote automation` gate → disabled, session id →
+> enabled, timeout/other → unknown; never reads the plist). Safari automation is user-enabled in
+> Safari Settings ▸ Advanced ▸ Show features for web developers + Developer ▸ Allow remote
+> automation and external agents, quit/reopen Safari; optional copy-only
+> `/usr/bin/safaridriver --enable` pasted by the user in Terminal (Anton-CU never opens Terminal,
+> never runs `--enable`, no `sudo`/credentials). Dashboard gets `safari-setup-dialog` (via
+> `open-safari-setup`/toggle, `safari-automation-steps`, `open-safari-settings`,
+> `safari-driver-optional`, `copy-safaridriver-enable`, `close-safari-setup`, `safari-setup-done` →
+> Restart Safari dialog); Browser bridge Safari card adds `open-safari-settings`,
+> `safari-driver-optional`, `copy-safaridriver-enable`, 5 steps; screens 02/03/09 have no FDA
+> row/control/note. Registry: **9 screens, 137 controls** (01=35, 02=9, 03=17, 04=22, 05=16, 06=7,
+> 07=8, 08=11, 09=12), **319 copy keys**; measurements 02 560×683, 03 card 430×293 / guide 430×366,
+> 04 scroll 701, 09 560×695 fits. `RD-16` and `R-77`/`R-84`/`R-118`/`R-119`/`R-120`/`R-121`
+> amended in place. **`PR-16`/`RT161` superseded/closed; `RT162` remains the one open owner-run
+> Safari Settings checkbox verification; earlier UI review findings (guide docking side, duplicate
+> dialogs, Accessibility copy, 27.4 Settings pane naming) remain open. Do NOT implement Full Disk
+> Access or `mcp.safari.enable` — the register rows below are historical where they mention them.**
+> Verification: workspace tests pass; ShellKit 359 tests / 57 suites; app 35 tests; SwiftLint and
+> SwiftFormat clean; `gen-ui-registry --check` 137 controls + copy keys OK; `measure-mockups
+> --check` 22 measurements match. Full record: `docs/REVIEW-FINDINGS.md` 2026-12-31 (zero-FDA
+> round).
+
 Single-writer artifact. One sheet per epic; each sheet is paired 1:1 with its execution prompt in
 `docs/execution-prompts/`.
 
@@ -16,8 +75,8 @@ Single-writer artifact. One sheet per epic; each sheet is paired 1:1 with its ex
 | 9 | [RE9-distribution-update.md](RE9-distribution-update.md) | RE9 Distribution & update | 9 | M9 | DONE — PR #31 (squash 68391f9) | `main` (branch deleted) |
 | 10 | [RE10-parity-hardening.md](RE10-parity-hardening.md) | RE10 Parity closure & 1.0 | 10 | M10 | DONE — merged via PR #33 (squash e6e56aa; branch deleted) (144 match · 33 fixed · 0 mismatch · 0 unverified; 57 fixtures; 4,769 Rust tests; 92.11% lines / 90.58% branches; Swift 28 app / 236 ShellKit) | `main` (branch deleted) |
 | 11 | [RE11-ui-contract-conformance.md](RE11-ui-contract-conformance.md) | RE11 UI contract conformance | 6–10 (continuous) | M10 | DONE — PR #35 (squash `240b4ab`, 2026-12-26; PR-head run `52054322360`; branch deleted) | `main` (branch deleted) |
-| 12 | [RE12-conformance-closure.md](RE12-conformance-closure.md) | RE12 Conformance closure | 0–10 (completion plan Phases 0–5) | M10 | IN PROGRESS — `RT148` and `RT150`–`RT154` DONE — merged with PR #37 (squash `90be0fc`, `topic/re12-plan-registration`); `RT149` DONE — merged via PR #36 (squash `86cb91e`, 2026-12-27, branch `topic/re12-shellkit-fake-server-race` deleted); `RT156`–`RT159` DONE — merged with PR #38 (squash `9c2bc79`, branch `topic/re12-tcc-lane`); `RT155` DONE — merged with PR #39 (squash `edfed53`, branch `topic/re12-tcc-integration`); PR #40 (squash `142493e`) deflakes `DashboardRestartTests.hideDuringAwaitStopsSecondRequest`; `RT163` DONE — merged with PR #41 (squash `6ae4d01`, branch `topic/re12-rt163-closeout`; first green `main` lane run `52227710399` on `edfed53`, 2026-12-28; run `52232432635` on `6ae4d01`; `O-13`/`OPEN-7` closed); `RT160` and `RT164`–`RT171` DONE in the closeout PR (`PR #42`, branch `topic/re12-rt160-rt171-closeout`); `RT161`/`RT162` PENDING owner-run | `topic/re12-plan-registration` (PR #37, `RT148` and `RT150`–`RT154`); `topic/re12-shellkit-fake-server-race` (merged via PR #36, branch deleted); `topic/re12-tcc-lane` (PR #38, merged); `topic/re12-tcc-integration` (PR #39, merged); `topic/re12-rt163-closeout` (PR #41, merged); `topic/re12-rt160-rt171-closeout` (`PR #42`, `RT160`, `RT164`–`RT171`) |
-| 13 | [RE13-release-0-9-0-1-0-0.md](RE13-release-0-9-0-1-0-0.md) | RE13 0.9.0 → 1.0.0 releases | 9–10 (completion plan Phases 6–7) | M10 | IN PROGRESS — `RT172` DONE — merged with PR #43 (squash `5eec573`); `RT173` DONE — release `v0.9.2` (tag on `151e749`, `Release` run `52420555404` fully green, four assets, cask PR #49 merged `e683af1`; records in the `topic/re13-rt173-records` records PR; owner Homebrew/install smoke pending owner acceptance; `v0.9.0`/`v0.9.1` marked pre-release by the fix-forward chain); `RT174`–`RT176` PENDING on the owner's tag go-ahead | `topic/re13-rt172-version-0-9-0` (PR #43, merged); `topic/re13-rt173-version-0-9-2` (PR #48, merged); `topic/re13-rt173-records` (records PR); `chore/cask-0.9.2` (PR #49, merged `e683af1`); `chore/cask-0.9.1` (PR #46, closed) |
+| 12 | [RE12-conformance-closure.md](RE12-conformance-closure.md) | RE12 Conformance closure | 0–10 (completion plan Phases 0–5) | M10 | **DONE (2027-01-01; `RT162` remains the one owner-run residual)** — `RT148` and `RT150`–`RT154` DONE — merged with PR #37 (squash `90be0fc`, `topic/re12-plan-registration`); `RT149` DONE — merged via PR #36 (squash `86cb91e`, 2026-12-27, branch `topic/re12-shellkit-fake-server-race` deleted); `RT156`–`RT159` DONE — merged with PR #38 (squash `9c2bc79`, branch `topic/re12-tcc-lane`); `RT155` DONE — merged with PR #39 (squash `edfed53`, branch `topic/re12-tcc-integration`); PR #40 (squash `142493e`) deflakes `DashboardRestartTests.hideDuringAwaitStopsSecondRequest`; `RT163` DONE — merged with PR #41 (squash `6ae4d01`, branch `topic/re12-rt163-closeout`; first green `main` lane run `52227710399` on `edfed53`, 2026-12-28; run `52232432635` on `6ae4d01`; `O-13`/`OPEN-7` closed); `RT160` and `RT164`–`RT171` DONE in the closeout PR (`PR #42`, branch `topic/re12-rt160-rt171-closeout`); `RT161` superseded/closed 2026-12-31 by the zero-FDA Safari setup design, `RT162` (owner-run Safari Settings checkbox verification) remains open | `topic/re12-plan-registration` (PR #37, `RT148` and `RT150`–`RT154`); `topic/re12-shellkit-fake-server-race` (merged via PR #36, branch deleted); `topic/re12-tcc-lane` (PR #38, merged); `topic/re12-tcc-integration` (PR #39, merged); `topic/re12-rt163-closeout` (PR #41, merged); `topic/re12-rt160-rt171-closeout` (`PR #42`, `RT160`, `RT164`–`RT171`) |
+| 13 | [RE13-release-0-9-0-1-0-0.md](RE13-release-0-9-0-1-0-0.md) | RE13 0.9.0 → 1.0.0 releases | 9–10 (completion plan Phases 6–7) | M10 | **DONE (2027-01-01; `RT172`–`RT176` complete, `v1.0.0` released via run `53168611630`, cask `d15837d`, clean-host Homebrew smoke still owner-run)** — `RT172` DONE — merged with PR #43 (squash `5eec573`); `RT173` DONE — release `v0.9.2` (tag on `151e749`, `Release` run `52420555404` fully green, four assets, cask PR #49 merged `e683af1`; records in the `topic/re13-rt173-records` records PR; owner Homebrew/install smoke pending owner acceptance; `v0.9.0`/`v0.9.1` marked pre-release by the fix-forward chain); `RT174`–`RT176` PENDING on the owner's tag go-ahead | `topic/re13-rt172-version-0-9-0` (PR #43, merged); `topic/re13-rt173-version-0-9-2` (PR #48, merged); `topic/re13-rt173-records` (records PR); `chore/cask-0.9.2` (PR #49, merged `e683af1`); `chore/cask-0.9.1` (PR #46, closed) |
 
 ## ID namespace (frozen)
 
@@ -48,8 +107,8 @@ Dependencies are defined once in `docs/PROJECTPLAN.md` §2.2.
 | RE9 | `RE7`, `RE8` | DONE — PR #31 (squash 68391f9) | `main` (branch deleted) |
 | RE10 | `RE1`–`RE9` | DONE — merged via PR #33 (squash e6e56aa; branch deleted) (144 match · 33 fixed · 0 mismatch · 0 unverified; 57 fixtures; 4,769 Rust tests; 92.11% lines / 90.58% branches; Swift 28 app / 236 ShellKit) | `main` (branch deleted) |
 | RE11 | `RE6`, `RE10` | DONE — PR #35 (squash `240b4ab`, 2026-12-26; PR-head run `52054322360`; branch deleted) | `main` (branch deleted) |
-| RE12 | `RE1`–`RE11` | IN PROGRESS — `RT148` and `RT150`–`RT154` DONE — merged with PR #37 (squash `90be0fc`, `topic/re12-plan-registration`); `RT149` DONE — merged via PR #36 (squash `86cb91e`, 2026-12-27, branch `topic/re12-shellkit-fake-server-race` deleted) ([PR #36](https://github.com/mbuckaway/anton-cu/pull/36)); `RT156`–`RT159` DONE — merged with PR #38 (squash `9c2bc79`, branch `topic/re12-tcc-lane`); `RT155` DONE — merged with PR #39 (squash `edfed53`, branch `topic/re12-tcc-integration`); PR #40 (squash `142493e`) deflakes `DashboardRestartTests.hideDuringAwaitStopsSecondRequest`; `RT163` DONE — merged with PR #41 (squash `6ae4d01`, branch `topic/re12-rt163-closeout`; first green `main` lane run `52227710399` on `edfed53`, 2026-12-28; run `52232432635` on `6ae4d01`; `O-13`/`OPEN-7` closed); `RT160` and `RT164`–`RT171` DONE in the closeout PR (`PR #42`, branch `topic/re12-rt160-rt171-closeout`); `RT161`/`RT162` PENDING owner-run | `topic/re12-plan-registration` (PR #37, `RT148` and `RT150`–`RT154`); `topic/re12-shellkit-fake-server-race` merged via PR #36 (branch deleted); `topic/re12-tcc-lane` (PR #38, merged); `topic/re12-tcc-integration` (PR #39, merged); `topic/re12-rt163-closeout` (PR #41, merged); `topic/re12-rt160-rt171-closeout` (`PR #42`, `RT160`, `RT164`–`RT171`) |
-| RE13 | `RE12` | IN PROGRESS — `RT172` DONE (PR #43, squash `5eec573`); `RT173` DONE — release `v0.9.2` (tag on `151e749`, `Release` run `52420555404` fully green, four assets, cask PR #49 merged `e683af1`; records in the `topic/re13-rt173-records` records PR; owner Homebrew/install smoke pending owner acceptance; `v0.9.0`/`v0.9.1` marked pre-release by the fix-forward chain); `RT174`–`RT176` PENDING on the owner's tag go-ahead | `topic/re13-rt172-version-0-9-0` (PR #43, merged); `topic/re13-rt173-version-0-9-2` (PR #48, merged); `topic/re13-rt173-records` (records PR); `chore/cask-0.9.2` (PR #49, merged `e683af1`); `chore/cask-0.9.1` (PR #46, closed) |
+| RE12 | `RE1`–`RE11` | **DONE (2027-01-01; `RT162` remains the one owner-run residual)** — `RT148` and `RT150`–`RT154` DONE — merged with PR #37 (squash `90be0fc`, `topic/re12-plan-registration`); `RT149` DONE — merged via PR #36 (squash `86cb91e`, 2026-12-27, branch `topic/re12-shellkit-fake-server-race` deleted) ([PR #36](https://github.com/mbuckaway/anton-cu/pull/36)); `RT156`–`RT159` DONE — merged with PR #38 (squash `9c2bc79`, branch `topic/re12-tcc-lane`); `RT155` DONE — merged with PR #39 (squash `edfed53`, branch `topic/re12-tcc-integration`); PR #40 (squash `142493e`) deflakes `DashboardRestartTests.hideDuringAwaitStopsSecondRequest`; `RT163` DONE — merged with PR #41 (squash `6ae4d01`, branch `topic/re12-rt163-closeout`; first green `main` lane run `52227710399` on `edfed53`, 2026-12-28; run `52232432635` on `6ae4d01`; `O-13`/`OPEN-7` closed); `RT160` and `RT164`–`RT171` DONE in the closeout PR (`PR #42`, branch `topic/re12-rt160-rt171-closeout`); `RT161` superseded/closed 2026-12-31 by the zero-FDA Safari setup design, `RT162` (owner-run Safari Settings checkbox verification) remains open | `topic/re12-plan-registration` (PR #37, `RT148` and `RT150`–`RT154`); `topic/re12-shellkit-fake-server-race` merged via PR #36 (branch deleted); `topic/re12-tcc-lane` (PR #38, merged); `topic/re12-tcc-integration` (PR #39, merged); `topic/re12-rt163-closeout` (PR #41, merged); `topic/re12-rt160-rt171-closeout` (`PR #42`, `RT160`, `RT164`–`RT171`) |
+| RE13 | `RE12` | **DONE (2027-01-01; `RT172`–`RT176` complete, `v1.0.0` released via run `53168611630`, cask `d15837d`, clean-host Homebrew smoke still owner-run)** — `RT172` DONE (PR #43, squash `5eec573`); `RT173` DONE — release `v0.9.2` (tag on `151e749`, `Release` run `52420555404` fully green, four assets, cask PR #49 merged `e683af1`; records in the `topic/re13-rt173-records` records PR; owner Homebrew/install smoke pending owner acceptance; `v0.9.0`/`v0.9.1` marked pre-release by the fix-forward chain); `RT174`–`RT176` PENDING on the owner's tag go-ahead | `topic/re13-rt172-version-0-9-0` (PR #43, merged); `topic/re13-rt173-version-0-9-2` (PR #48, merged); `topic/re13-rt173-records` (records PR); `chore/cask-0.9.2` (PR #49, merged `e683af1`); `chore/cask-0.9.1` (PR #46, closed) |
 
 Remediation 2026-12-18: [PR #23](https://github.com/mbuckaway/anton-cu/pull/23) merged (`8d8780e`, squash)
 lands the RE1–RE4 audit remediation (RT51 peer gate landed, binding enforcement, delivery seams,
@@ -275,8 +334,9 @@ host readiness probe passed (`capture-conformance` `status: ok`; `input-conforma
 
 Status 2026-12-28: **RE12 — Conformance closure remains IN PROGRESS; `RT148`–`RT160` and
 `RT163`–`RT171` are DONE (`RT160` and `RT164`–`RT171` in the closeout PR `PR #42`,
-branch `topic/re12-rt160-rt171-closeout`), `RT161`/`RT162` are PENDING owner-run, and the TCC lane
-is green on `main`.** PR #36 (`RT149`) merged as squash `86cb91e` (green `main` run `52124309141`);
+branch `topic/re12-rt160-rt171-closeout`), `RT161`/`RT162` are PENDING owner-run (superseded
+2026-12-31: `PR-16`/`RT161` closed as superseded by the zero-FDA Safari setup design, `RT162`
+remains open owner-run), and the TCC lane is green on `main`.** PR #36 (`RT149`) merged as squash `86cb91e` (green `main` run `52124309141`);
 the failed run `52055812800` on `240b4ab` is superseded by green `main` runs `52124309141`
 (`86cb91e`) and `52168596690` (`90be0fc`). PR #38 (`RT156`–`RT159`) merged to `main`
 as squash `9c2bc79`; PR #39 (`RT155`, the `tcc-integration` lane in `.github/workflows/ci.yml`)
@@ -301,7 +361,9 @@ secret patterns + stale-ref prune (`RT171`); verification on the branch: 4,914 R
 4,961 feature-on, 92.12% lines / 90.70% branches, Swift 34 app / 256 ShellKit tests, 58 manifest
 fixtures + 8 conformance vectors. `RT161` (`PR-16`) and `RT162` (`OPEN-1`) remain PENDING
 owner-run (the agent session lacks Full Disk Access; procedures in `docs/runbooks/safari-automation.md`;
-rows in `docs/ui/UI-GAP-REGISTER.md` §4). This supersedes the
+rows in `docs/ui/UI-GAP-REGISTER.md` §4) — superseded 2026-12-31: `PR-16`/`RT161` closed as
+superseded by the zero-FDA Safari setup design; `RT162` remains the one open owner-run Safari
+Settings checkbox verification. This supersedes the
 `OPEN-7` remains / planned-lane wording in the 2026-12-20 (RE7), 2026-12-22 (RE8/RE9), 2026-12-23
 (RE9) and 2026-12-24 (RE10) entries; those dated records remain as history. `RE13` remains
 **PENDING** (needs `RE12` exit); the release
@@ -332,5 +394,81 @@ read; attempt 2 `publish` green, cask PR #46 closed and branch deleted; `round-t
 `gh release download` without `--repo` after `cd`; `v0.9.1` marked pre-release; fix PR #47, squash
 `3d5a6ba`). The owner Homebrew/install smoke is NOT yet run — pending owner acceptance (the owner
 installs and tests 0.9.2 next; pkg/cask install needs admin). `RT161`/`RT162` remain PENDING
-owner-run (on hold until the app is installed/verified by the owner); `RT174`–`RT176` (1.0.0)
-remain PENDING. The 2026-12-27 and 2026-12-28 entries above are preserved as history.
+owner-run at that revision (superseded 2026-12-31: `PR-16`/`RT161` closed as superseded by the
+zero-FDA Safari setup design; `RT162` remains the one open owner-run Safari Settings checkbox
+verification); `RT174`–`RT176` (1.0.0) remain PENDING. The 2026-12-27 and 2026-12-28 entries above are preserved as history.
+
+Status 2026-12-31 (zero-FDA Safari setup revision, uncommitted working tree on `topic/permission-guide`,
+owner-approved mockups; not merged and not released): registry **9 screens, 137 controls** (01=35,
+02=9, 03=17, 04=22, 05=16, 06=7, 07=8, 08=11, 09=12), **319 copy keys**; frozen admin ops **16
+(11 + 5)** — `mcp.safari.enable` removed, `mcp.safari.get`/`set`/`check` remain; `PR-16`/`RT161`
+closed as superseded by the zero-FDA design; `RT162` remains the one open owner-run Safari Settings
+checkbox verification; earlier UI review findings (guide docking side, duplicate dialogs,
+Accessibility copy, 27.4 Settings pane naming) remain open. Verification: workspace tests pass;
+ShellKit 359 tests / 57 suites; app 35 tests; SwiftLint and SwiftFormat clean; `gen-ui-registry
+--check` 137 controls + copy keys OK; `measure-mockups --check` 22 measurements match. `RE12`
+remains IN PROGRESS (only `RT162` open); `RE13` remains IN PROGRESS (`RT174`–`RT176` 1.0.0 PENDING
+owner tag go-ahead). See `docs/REVIEW-FINDINGS.md` 2026-12-31 (zero-FDA round).
+
+Status 2027-01-01 (`topic/permission-guide` working tree, uncommitted on top of `f9f400d`; not
+merged and not released): the Anton identity, the four permission-guide review closures, own-code
+UI capture and CLI/MCP parity landed. Registry **9 screens, 136 controls** (01=35, 02=9, 03=17,
+04=22, 05=16, 06=7, 07=8, **08=10**, 09=12) and **312 copy keys** (English only) — superseding the
+137 controls / 319 copy keys above. Screen 08's menu-bar icon chooser (`choose-menu-bar-icon` plus
+five copy keys) is removed; `menu_bar_icon` stays in the `settings.get`/`settings.set` contract and
+is ignored by the shell; screens 08/09 render no Proposal block while their `origin: proposal`
+provenance stays. Route geometry: 01 420×736 (overflows, 84 hidden px), 02 560×683, 03 430×367
+floating, 04 560×736 (overflows, 25), 05 560×736 (overflows, 243), 06 319×42 hud, 07 320×278
+preview, 08 560×639, 09 560×676 — **only three routes overflow (01, 04, 05)**; 02/08/09 match the
+approved mockup panel heights (the earlier 08 560×714 / 09 560×695 figures are superseded;
+`fixtures/kimicu-0.7.10/ui/panel-navigation.json` carries the new geometry, manifest sha256
+`e6ccef24de888ba11c00db53efc7c6699d956cbfdd450fbb4185bf4dd2b7d745`, `scripts/fixtures-verify.sh`
+OK 58 fixtures). Permission guide: one floating guide panel (the onboarding card is the separate
+first-run surface) docked 16 pt left or right of the System Settings window inside that screen's
+`visibleFrame` and clamped, never below, centred in the main screen's visible frame when Settings
+is absent; `beginPermissionGuide` probes first and short-circuits when both permissions are already
+granted; the next pane opens on a user-started Accessibility → Screen Recording transition;
+macOS 27.4 panes are **System & App Protection Override** and **Screen & System Audio Recording**
+with the 27.3+ `+` → **Choose App** copy (drag copy stays below 27.3); the four UI review findings
+the 2026-12-31 note listed as open are **closed**; Full Disk Access stays removed. UI capture is
+own-code (`apps/AntonCU/Sources/AntonCU/WindowCapture.swift`: `CALayer` primary, `cacheDisplay`
+fallback; no `/usr/sbin/screencapture`) via `scripts/capture-app.sh` and
+`scripts/visual-conformance.sh` → `build/ui-captures/report.md` (latest live run 14 PASS / 6
+REVIEW, overall PASS). CLI: per-tool kebab-case subcommands mirroring the MCP tool names (24 in the
+release build = 20 invoke + 4 recording; 25 with `--features cu-service/debug-tap`), `session`,
+global `--deadline-ms` (default 180000), `--attachment-dir`, `--json`, recording consent by TTY
+prompt or `--consent`; `get_app_state` reports `screenshot: W×H px`; MCP results carry the additive
+`attachments` array; no `KIMI_CU_*` environment variables remain, update staging prefix
+`anton-cu-upgrade-`, `debug_tap` prefix `/tmp/anton-cu-pidtap-`, `scripts/uds-probe.sh` defaults
+`~/Library/Application Support/AntonCU/runtime.sock` and `ANTON-CU-UDS-1`. Verification: Swift 60 app
+/ 397 ShellKit tests pass; Swift coverage last verified at 94.56% line before the final capture
+edits and Rust tests/coverage before the final naming edits (final gate runs pending); mockup
+Vitest passes; `gen-ui-registry --check` 9 screens / 136 controls + copy keys OK;
+`measure-mockups --check` 22 measurements match. `RE12` remains IN PROGRESS (only `RT162` — the
+owner-run Safari Settings checkbox verification — open); `RE13` remains IN PROGRESS (`RT174`–`RT176`
+1.0.0 PENDING owner tag go-ahead). See `docs/REVIEW-FINDINGS.md` 2027-01-01.
+
+Status 2027-01-01 (RE13 release `v1.0.0` and register closeout): **`RE12` and `RE13` are DONE, the
+register (`RT148`–`RT176`) is exhausted, and `v1.0.0` is released** — superseding the `IN
+PROGRESS`/`PENDING` wording in the 2026-12-31 and 2027-01-01 entries above and the "not merged and
+not released" wording of the 2027-01-01 reconciliation note. PR #56 (permission guide, Anton
+identity, own-code UI capture, CLI/MCP parity, zero-FDA Safari) squash-merged `d04a299` (PR-head CI
+run `53161907436` green; registry **9 screens / 136 controls / 312 copy keys**); PR #57
+`chore(release): bump version to 1.0.0` squash-merged `e107aa3` (PR CI run `53164319860` green;
+`RT174` DONE); `main` CI run **`53166668150`** on `e107aa3` is fully green (`Lint and static
+checks`, `Tests and coverage`, `Swift shell`, `UI registry`, `TCC integration`, `Gate success` —
+the earlier `d04a299` push run `53164147546` had the TCC lane fail on the sleeping display, `no
+display`, harness grant intact; `e107aa3` is green with the display awake and no pipeline change).
+Annotated tag `v1.0.0` on `e107aa3` ran `Release` run **`53168611630`** all-green (`Release guard`,
+`Build and sign`, `Publish release`, `Round-trip verify`, `Release success`) with a non-prerelease
+release carrying exactly four assets: `anton-cu-1.0.0-arm64.dmg` (3,371,738 B, sha256
+`2bf696652f9bfc59b47332b7faff87937d4ba2a411d60b61500b1df1c83f7d0b`), `anton-cu-1.0.0-arm64.pkg`
+(2,978,393 B, sha256 `7d1d46e0c101ca49a17ba57bee1582d3c9b03bfd0953b589a66287ee5c22e8c5`),
+`SHA256SUMS` (182 B) and `SHA256SUMS.minisig` (305 B) — `RT175` DONE; cask PR #58
+(`chore/cask-1.0.0`) squash-merged `d15837d` with `Casks/anton-cu.rb` at `version "1.0.0"` and the
+PKG sha256; the post-release local smoke passed (`minisign`, `shasum`, `spctl` DMG/PKG, `pkgutil`,
+mounted app 1.0.0). `RT176` is the closeout PR on `topic/re13-rt176-1-0-0-records` (PR number not
+yet assigned). **Residual owner-run items, kept open and NOT claimed done:** the clean-host
+Homebrew install smoke of 1.0.0 (needs admin/owner) and `RT162` (owner-run Safari Settings checkbox
+verification on macOS 27.4). Every other register row is complete (`RT148`–`RT161` and
+`RT163`–`RT176` DONE; `RT162` open owner-run), and the topic branches are pruned.

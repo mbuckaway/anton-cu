@@ -188,3 +188,22 @@ fn test_tools_entry_unknown_name_returns_an_empty_object_schema() {
     // Assert
     assert_eq!(value, expected);
 }
+
+#[test]
+fn test_tools_catalogue_uses_only_anton_names() {
+    // Arrange & Act
+    let serialized = serde_json::to_string(&catalogue()).expect("catalogue serializes");
+    let lower = serialized.to_lowercase();
+
+    // Assert
+    assert!(
+        !lower.contains("kimi") && !lower.contains("moonshot"),
+        "MCP tool catalogue must not expose Kimi oracle names"
+    );
+    assert!(
+        names()
+            .iter()
+            .all(|name| !name.to_lowercase().contains("kimi")),
+        "MCP tool names must not expose Kimi oracle names"
+    );
+}
