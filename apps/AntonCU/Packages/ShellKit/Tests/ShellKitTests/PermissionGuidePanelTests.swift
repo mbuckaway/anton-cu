@@ -141,11 +141,13 @@ import Testing
 
     private func makeDockTracker(
         windows: @escaping () -> [[String: Any]],
-        flipHeight: CGFloat = 900
+        flipHeight: CGFloat = 700
     ) -> SettingsWindowTracker {
+        // A 700-point-tall fake screen keeps the docked panel inside the visible frame of the
+        // smallest headless runner display, so AppKit's window constraint never shifts it.
         let screen = SettingsScreenGeometry(
-            frame: CGRect(x: 0, y: 0, width: 1440, height: 900),
-            visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 900)
+            frame: CGRect(x: 0, y: 0, width: 1440, height: 700),
+            visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 700)
         )
         let dependencies = SettingsWindowTracker.Dependencies(
             windows: windows,
@@ -193,7 +195,7 @@ import Testing
 
         #expect(controller.panel.isVisible)
         #expect(controller.panel.frame.minX == 816)
-        #expect(controller.panel.frame.maxY == 800)
+        #expect(controller.panel.frame.maxY == 600)
         #expect(controller.panel.frame.width == Size.onboardingCardWidth)
         let source = try RepoPaths.text(
             at: "apps/AntonCU/Packages/ShellKit/Sources/ShellKit/Permissions/PermissionGuidePanel.swift"
@@ -230,20 +232,20 @@ import Testing
         let controller = PermissionGuidePanelController(presenter: presenter, tracker: tracker)
         presenter.show(.dashboard)
         await presenter.beginPermissionGuide(from: .dashboard)
-        #expect(controller.panel.frame.maxY == 800)
+        #expect(controller.panel.frame.maxY == 600)
 
         origin = CGPoint(x: 400, y: 200)
         await presenter.guide.refreshOnce()
         #expect(presenter.guide.phase == .screenRecording)
-        #expect(controller.panel.frame.maxY == 700)
+        #expect(controller.panel.frame.maxY == 500)
 
         origin = CGPoint(x: 400, y: 300)
         NotificationCenter.default.post(
             name: NSApplication.didChangeScreenParametersNotification, object: nil
         )
-        for _ in 0 ..< 50 where controller.panel.frame.maxY != 600 {
+        for _ in 0 ..< 50 where controller.panel.frame.maxY != 400 {
             await Task.yield()
         }
-        #expect(controller.panel.frame.maxY == 600)
+        #expect(controller.panel.frame.maxY == 400)
     }
 }

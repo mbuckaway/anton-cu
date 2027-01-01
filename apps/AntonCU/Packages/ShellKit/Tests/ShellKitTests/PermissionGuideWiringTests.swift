@@ -336,6 +336,31 @@ import Testing
         #expect(presenter.onboarding.guideVariant == nil)
         #expect(presenter.onboarding.guideState == .unavailable(.unavailable(op: "permissions.guide")))
     }
+
+    @Test("raising the onboarding card while the guide is visible closes the guide first")
+    func raiseOnboardingClosesVisibleGuide() async throws {
+        let environment = try TestEnvironment()
+        defer { environment.cleanup() }
+        let server = try makeServer(environment, admin: [
+            "permissions.guide": [.ok(guideJSON(
+                variant: "legacy_accessibility", pane: "accessibility", accessibility: false, screen: false
+            ))],
+            "permissions.ensure": [.ok(ensureJSON(accessibility: false, screen: false))],
+        ])
+        defer { server.stop() }
+        let presenter = PanelPresenter(
+            client: environment.client(), defaults: makeDefaults(), openPane: { _ in },
+            relaunch: {}, guideSleep: { _ in }, guideRunTask: { _ in nil }
+        )
+        presenter.show(.dashboard)
+        await presenter.beginPermissionGuide(from: .dashboard)
+        #expect(presenter.isGuideVisible)
+
+        await presenter.raiseOnboarding(from: .dashboard)
+
+        #expect(!presenter.isGuideVisible)
+        #expect(presenter.isOnboardingVisible)
+    }
 }
 
 @MainActor

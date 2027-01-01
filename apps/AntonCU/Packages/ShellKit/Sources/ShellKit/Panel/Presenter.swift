@@ -35,6 +35,11 @@ public enum HostActions {
     @MainActor
     static func openNewInstance(_ url: URL) async -> Bool {
         await openNewInstance(url) { url, configuration, completion in
+            // Never hand a missing bundle to LaunchServices: report the failure directly.
+            guard FileManager.default.fileExists(atPath: url.path) else {
+                completion(nil, nil)
+                return
+            }
             NSWorkspace.shared.openApplication(at: url, configuration: configuration) { app, error in
                 completion(app, error)
             }

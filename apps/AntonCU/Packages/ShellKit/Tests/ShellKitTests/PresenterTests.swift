@@ -222,7 +222,7 @@ struct PresenterTests {
         #expect(createsNewInstance)
     }
 
-    @Test("opening a missing app bundle reports failure through the workspace")
+    @Test("opening a missing app bundle reports failure without launching")
     @MainActor
     func openNewInstanceMissingBundleFails() async {
         let opened = await HostActions.openNewInstance(URL(fileURLWithPath: "/nonexistent/AntonCU.app"))
