@@ -330,11 +330,25 @@ assemble() {
   echo "assembled $APP (version $VERSION, bundle $BUNDLE_VERSION)"
 }
 
+# Sign one nested Mach-O with the app's bundle identifier. The UDS peer gate
+# compares the peer's code-signing identifier (kSecCodeInfoIdentifier) with the
+# app bundle id; codesign defaults a nested helper to its filename, which makes
+# the running `anton-cu mcp` front-end fail the gate as "rejected peer identity".
 sign_macho() {
   local bin="$1"
   run "codesign $bin" \
     codesign --force --options runtime --timestamp \
+      --identifier "$APP_BUNDLE_ID" \
       --sign "$DEVELOPER_ID_APPLICATION_IDENTITY" "$bin"
+}
+
+# Assert a signed Mach-O carries the app identity the UDS peer gate requires.
+assert_macho_identifier() {
+  local bin="$1" got
+  got="$(codesign -dv --verbose=2 "$bin" 2>&1 | awk -F= '/^Identifier=/{print $2; exit}')"
+  if [ "$got" != "$APP_BUNDLE_ID" ]; then
+    die "signed Identifier of $bin is '$got', expected '$APP_BUNDLE_ID'"
+  fi
 }
 
 notarize_submit() {
@@ -406,6 +420,8 @@ sign_release() {
   # Sign every nested Mach-O inside-out, then the bundle (§5.3).
   sign_macho "$APP/Contents/MacOS/anton-cu"
   sign_macho "$APP/Contents/MacOS/AntonCU"
+  assert_macho_identifier "$APP/Contents/MacOS/anton-cu"
+  assert_macho_identifier "$APP/Contents/MacOS/AntonCU"
 
   local nested_list="$SCRATCH/nested.txt"
   if ! find "$APP/Contents" -type f -not -path "*/_CodeSignature/*" > "$nested_list"; then

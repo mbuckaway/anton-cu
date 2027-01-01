@@ -871,6 +871,9 @@ fn install_uninstall_bootstrap_bundle_expectations() -> Result<(), Box<dyn std::
     assert!(release.contains("lipo -archs"));
     assert!(release.contains("assert_arm64 \"$anton_bin\""));
     assert!(release.contains("assert_arm64 \"$ui_bin\""));
+    assert!(release.contains("--identifier \"$APP_BUNDLE_ID\""));
+    assert!(release.contains("assert_macho_identifier \"$APP/Contents/MacOS/anton-cu\""));
+    assert!(release.contains("assert_macho_identifier \"$APP/Contents/MacOS/AntonCU\""));
     assert!(release.contains("productbuild --component \"$APP\" /Applications"));
     assert!(release.contains("--sign \"$DEVELOPER_ID_INSTALLER_IDENTITY\""));
     assert!(release.contains("--timestamp \"$pkg\""));

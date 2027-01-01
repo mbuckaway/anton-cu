@@ -1088,9 +1088,11 @@ The script signs every Mach-O before the bundle, in this order:
 
 ```sh
 codesign --force --options runtime --timestamp \
+  --identifier "$APP_BUNDLE_ID" \
   --sign "$DEVELOPER_ID_APPLICATION_IDENTITY" \
   "dist/AntonCU.app/Contents/MacOS/anton-cu"
 codesign --force --options runtime --timestamp \
+  --identifier "$APP_BUNDLE_ID" \
   --sign "$DEVELOPER_ID_APPLICATION_IDENTITY" \
   "dist/AntonCU.app/Contents/MacOS/AntonCU"
 codesign --force --options runtime --timestamp \
@@ -1099,6 +1101,12 @@ codesign --force --options runtime --timestamp \
 codesign --verify --deep --strict --verbose=2 "dist/AntonCU.app"
 ```
 
+- Every nested Mach-O is signed with `--identifier io.github.mbuckaway.anton-cu` (the app bundle
+  id). The UDS peer gate reads the peer's code-signing identifier (`kSecCodeInfoIdentifier`); a
+  nested helper left at the `codesign` default of its filename (`anton-cu`) is rejected as
+  `rejected peer identity`, so the shipped `anton-cu mcp` front-end could not connect (fixed
+  2026-12-30). `scripts/release-macos.sh` asserts each signed binary's `Identifier` equals
+  `APP_BUNDLE_ID` before sealing the bundle.
 - `packaging/AntonCU.entitlements` is **empty**. Accessibility, Screen Recording, and Input
   Monitoring are TCC grants, not entitlements (`docs/runbooks/permissions-and-tcc.md`). An
   entitlement is added only when a spike proves it necessary, with the reason recorded; never
