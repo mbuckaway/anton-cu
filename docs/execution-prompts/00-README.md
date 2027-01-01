@@ -1,5 +1,35 @@
 # Execution prompts — index
 
+> **2027-01-01 RE13 closeout note (supersession note).** `RE12` and `RE13` are **DONE**, the
+> register (`RT148`–`RT176`) is exhausted, and **`v1.0.0` is released**. This supersedes the
+> "uncommitted; **not merged and not released**" wording in the reconciliation note below, the
+> `IN PROGRESS` / `PENDING` wording in the notes below, and the `RT162` / `RT174`–`RT176` open
+> wording in the 2027-01-01 note at the foot of this file; the history is not rewritten. PR #56
+> (permission guide, Anton identity, own-code UI capture, CLI/MCP parity, zero-FDA Safari)
+> squash-merged as `d04a299` with PR-head CI run `53161907436` green — registry **9 screens / 136
+> controls / 312 copy keys**; PR #57 `chore(release): bump version to 1.0.0` merged as `e107aa3`
+> with PR CI run `53164319860` green (`RT174` DONE); `main` CI run **`53166668150`** on `e107aa3`
+> is fully green (`Lint and static checks`, `Tests and coverage`, `Swift shell`, `UI registry`,
+> `TCC integration`, `Gate success` — the earlier `d04a299` push run `53164147546` had the TCC lane
+> fail on the sleeping display, `no display`, with the harness grant intact; `e107aa3` is green
+> with the display awake and no pipeline change). Annotated tag `v1.0.0` on `e107aa3` ran `Release`
+> run **`53168611630`** all-green (`Release guard`, `Build and sign`, `Publish release`,
+> `Round-trip verify`, `Release success`); the release is non-prerelease with exactly four assets —
+> `anton-cu-1.0.0-arm64.dmg` (3,371,738 B, sha256
+> `2bf696652f9bfc59b47332b7faff87937d4ba2a411d60b61500b1df1c83f7d0b`),
+> `anton-cu-1.0.0-arm64.pkg` (2,978,393 B, sha256
+> `7d1d46e0c101ca49a17ba57bee1582d3c9b03bfd0953b589a66287ee5c22e8c5`), `SHA256SUMS` (182 B) and
+> `SHA256SUMS.minisig` (305 B) — `RT175` DONE. Cask PR #58 (`chore/cask-1.0.0`) squash-merged as
+> `d15837d`; `main:Casks/anton-cu.rb` reads `version "1.0.0"` with the published `.pkg` sha256, and
+> the post-release local smoke passed (`minisign -Vm`, `shasum -a 256 -c`, `spctl` on DMG and PKG,
+> `pkgutil --check-signature`, mounted-app `--version` = 1.0.0). `RT176` is the closeout PR on
+> `topic/re13-rt176-1-0-0-records` (branch; PR number not yet assigned). **Residual owner-run items,
+> kept open and not claimed done:** the clean-host Homebrew install smoke of 1.0.0 (needs
+> admin/owner) and `RT162` (owner-run Safari Settings checkbox verification on macOS 27.4). Every
+> other register row is complete (`RT148`–`RT161` and `RT163`–`RT176` DONE; `RT162` open
+> owner-run); the `Depends on` columns below are unchanged (`RE12`: `RE1`–`RE11`; `RE13`: `RE12` —
+> all DONE). All `topic/*` and `chore/cask-*` branches are pruned.
+
 > **2027-01-01 reconciliation note (supersedes the counts, geometry and behaviour claims in the notes and rows below).** The `topic/permission-guide` working tree also holds the Anton identity, permission-guide closure, own-code UI-capture and CLI/MCP-parity work (uncommitted; **not merged and not released**). Where the 2026-12-31 note below or any row in this file says **137 controls** / **319 copy keys** (08=11), read **9 screens, 136 controls** (01=35, 02=9, 03=17, 04=22, 05=16, 06=7, 07=8, **08=10**, 09=12) and **312 copy keys** (English only) in `Localizable.xcstrings` and `CopyKeys.swift`. Screen 08's menu-bar icon chooser (`choose-menu-bar-icon` plus five copy keys) is removed while the `menu_bar_icon` wire field stays server-side and is ignored by the shell, and screens 08/09 render no Proposal block while their `origin: proposal` provenance stays. Route geometry (`apps/AntonCU/Packages/ShellKit/Sources/ShellKit/Route.swift`): 01 420×736 (overflows, 84 hidden px), 02 560×683, 03 430×367 floating, 04 560×736 (overflows, 25), 05 560×736 (overflows, 243), 06 319×42 hud, 07 320×278 preview, 08 560×639, 09 560×676 — **only three routes overflow (01, 04, 05)**; 02/08/09 match the approved mockup panel heights, so the earlier 08 560×714 / 09 560×695 figures and the 03 card 430×293 figure (now 430×337, guide 430×366) are superseded. Permission guide: one floating guide panel (the onboarding card is the separate first-run surface) docked 16 pt left or right of the System Settings window inside that screen's `visibleFrame` and clamped, never below, centred in the main screen's visible frame when Settings is absent; probe-first (`beginPermissionGuide` short-circuits when both permissions are already granted) with the next pane opening on a user-started Accessibility → Screen Recording transition; macOS 27.4 panes are **System & App Protection Override** and **Screen & System Audio Recording** with the 27.3+ `+` → **Choose App** copy (drag copy stays below 27.3); the four UI review findings the 2026-12-31 note left open (guide docking side, duplicate dialogs, Accessibility copy, 27.4 pane naming) are **closed**; Full Disk Access stays removed. UI capture is own-code and in-process (`apps/AntonCU/Sources/AntonCU/WindowCapture.swift`: `CALayer` primary, `cacheDisplay` fallback; no `/usr/sbin/screencapture`), driven by `scripts/capture-app.sh` and `scripts/visual-conformance.sh` → `build/ui-captures/report.md` (latest live run 14 PASS / 6 REVIEW, overall PASS). The CLI mirrors the MCP tool names as kebab-case subcommands (24 release = 20 invoke + 4 recording / 25 with `--features cu-service/debug-tap`), adds `session` (stdin loop over one persistent UDS connection), global `--deadline-ms` (default 180000), `--attachment-dir` and `--json`, recording consent by TTY prompt or `--consent`; `get_app_state` reports `screenshot: W×H px`; MCP tool results carry the additive `attachments` array (including `data_base64`) when the UDS reply returns attachments; no `KIMI_CU_*` environment variables remain, update staging prefix `anton-cu-upgrade-`, `debug_tap` prefix `/tmp/anton-cu-pidtap-`, `scripts/uds-probe.sh` defaults `~/Library/Application Support/AntonCU/runtime.sock` and `ANTON-CU-UDS-1`. Fixture `fixtures/kimicu-0.7.10/ui/panel-navigation.json` carries the geometry above (manifest sha256 `e6ccef24de888ba11c00db53efc7c6699d956cbfdd450fbb4185bf4dd2b7d745`; `scripts/fixtures-verify.sh` OK, 58 fixtures). Verification on the working tree: Swift 60 app / 397 ShellKit tests pass (Swift coverage last verified at 94.56% line before the final capture edits; Rust tests/coverage last verified before the final naming edits — final gate runs pending); mockup Vitest passes; `gen-ui-registry --check` 9 screens / 136 controls + copy keys OK; `measure-mockups --check` 22 measurements match. Still open: `RT162` (owner-run Safari Settings checkbox verification) and `RT174`–`RT176` (1.0.0, owner tag go-ahead); the branch is not merged or released. Full record: `docs/REVIEW-FINDINGS.md` 2027-01-01.
 
 > **2026-12-31 zero-FDA update (supersession note).** Owner approved the mockup changes and the
@@ -158,3 +188,23 @@ mockup Vitest passes; `gen-ui-registry --check` 9 screens / 136 controls + copy 
 `measure-mockups --check` 22 measurements match; `fixtures-verify.sh` OK (58 fixtures). Open:
 `RT162` (owner-run Safari Settings checkbox verification), `RT174`–`RT176` (1.0.0, owner tag
 go-ahead). Full record: `docs/REVIEW-FINDINGS.md` 2027-01-01.
+
+Dated supersession note (2027-01-01, RE13 closeout): **`RE12` and `RE13` are DONE; the register is
+exhausted; `v1.0.0` is released.** PR #56 (permission guide, Anton identity, own-code UI capture,
+CLI/MCP parity, zero-FDA Safari; 9 screens / 136 controls / 312 copy keys) is squash `d04a299`
+(PR-head CI run `53161907436` green); PR #57 `chore(release): bump version to 1.0.0` is squash
+`e107aa3` (PR CI run `53164319860` green; `RT174` DONE); `main` CI run `53166668150` on `e107aa3`
+is fully green including `TCC integration` and `Gate success` (the `d04a299` push run `53164147546`
+TCC lane failure was a sleeping display, `no display`, harness grant intact — no pipeline change).
+Annotated tag `v1.0.0` on `e107aa3` ran `Release` run **`53168611630`** all-green (`Release
+guard`, `Build and sign`, `Publish release`, `Round-trip verify`, `Release success`) with a
+non-prerelease release carrying four assets (`anton-cu-1.0.0-arm64.dmg` sha256
+`2bf696652f9bfc59b47332b7faff87937d4ba2a411d60b61500b1df1c83f7d0b`, `anton-cu-1.0.0-arm64.pkg`
+sha256 `7d1d46e0c101ca49a17ba57bee1582d3c9b03bfd0953b589a66287ee5c22e8c5`, `SHA256SUMS`,
+`SHA256SUMS.minisig`); cask PR #58 (`chore/cask-1.0.0`) squash-merged `d15837d` with
+`Casks/anton-cu.rb` at `version "1.0.0"` + the PKG sha256; post-release local smoke passed
+(`minisign`, `shasum`, `spctl` DMG/PKG, `pkgutil`, mounted app 1.0.0). `RT176` closeout is the PR
+on `topic/re13-rt176-1-0-0-records`. Residual owner-run, kept open: the clean-host Homebrew install
+smoke of 1.0.0 (needs admin/owner) and `RT162` (owner-run Safari Settings checkbox verification on
+macOS 27.4). Topic branches are pruned. The 2027-01-01 note above and the earlier `IN PROGRESS` /
+`PENDING` wording are the historical record.

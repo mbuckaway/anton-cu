@@ -76,7 +76,10 @@ are DONE; only the two owner-run spikes `RT161`/`RT162` remain PENDING; further 
 
 **Status (2026-12-28, RT160–RT171 closeout): `RT160`, `RT163`, `RT164`–`RT171` DONE; `RT161`/`RT162`
 PENDING (owner-run).** (Superseded 2026-12-31: `PR-16`/`RT161` closed as superseded by the zero-FDA
-Safari setup design; `RT162` remains open owner-run.) `RT163` is DONE — merged with PR #41 (squash `6ae4d01`, branch
+Safari setup design; `RT162` remains open owner-run. Superseded 2027-01-01: `RE12` is DONE — the last of it landed
+in PR #56 (squash `d04a299`, 9 screens / 136 controls / 312 copy keys) and `v1.0.0` is released
+(`e107aa3`, `Release` run `53168611630`, cask PR #58 `d15837d`); `RT162` and the clean-host
+Homebrew install smoke of 1.0.0 remain owner-run.) `RT163` is DONE — merged with PR #41 (squash `6ae4d01`, branch
 `topic/re12-rt163-closeout`; post-merge `main` run `52232432635` green); earlier squashes stay as
 recorded: PR #38 squash `9c2bc79`, PR #39
 squash `edfed53`, PR #40 squash `142493e`, PR #37 squash `90be0fc`, PR #35 squash `240b4ab` run
@@ -106,6 +109,25 @@ revision): `PR-16`/`RT161` closed as superseded by the zero-FDA design (no FDA p
 involved; `OPEN-1` copy-only). Phase 4 is complete except `RT162`; Phase 5
 is complete pending this PR's merge; `RE13` `RT172`–`RT176` remain PENDING and need the owner's tag
 go-ahead. The 2026-12-27 and earlier 2026-12-28 status paragraphs above are the historical record.
+
+**Status (2027-01-01): DONE — `RE12` is closed; `RT162` remains the one owner-run residual.**
+`RT148`–`RT171` are all DONE or closed (`RT148`, `RT150`–`RT154` PR #37 squash `90be0fc`; `RT149`
+PR #36 squash `86cb91e`; `RT155` PR #39 squash `edfed53`; `RT156`–`RT159` PR #38 squash `9c2bc79`;
+`RT160` and `RT164`–`RT171` PR #42, branch `topic/re12-rt160-rt171-closeout`; `RT163` PR #41
+squash `6ae4d01`; `RT161` superseded/closed by the zero-FDA Safari setup design). The closing
+`RE12` work landed in PR #56 (permission guide, Anton identity, own-code UI capture, CLI/MCP
+parity, zero-FDA Safari), squash `d04a299`, PR-head CI run `53161907436` green: registry **9
+screens / 136 controls / 312 copy keys** (01=35, 02=9, 03=17, 04=22, 05=16, 06=7, 07=8, **08=10**,
+09=12) — superseding the 137/319 counts above — with the earlier UI review findings closed and the
+macOS 27.4 permission panes **System & App Protection Override** / **Screen & System Audio
+Recording**. **Open and NOT claimed done:** `RT162`, the owner-run Safari Settings checkbox
+verification on macOS 27.4 (copy-only `OPEN-1`, no FDA involved), and the owner-run clean-host
+Homebrew install smoke of 1.0.0. `RE13` `RT172`–`RT176` are DONE and **`v1.0.0` is released**
+(`e107aa3`; `main` CI run `53166668150` fully green; tag `v1.0.0`; `Release` run `53168611630`
+all-green with a non-prerelease release carrying exactly four assets; cask PR #58 squash `d15837d`;
+post-release local smoke passed) — see `RE13-release-0-9-0-1-0-0.md`. The register `RT148`–`RT176`
+is exhausted and the topic branches are pruned. The 2026-12-27 and 2026-12-28 paragraphs above are
+the historical record.
 
 **Writer and coverage mandates.** Strict TDD, tests first: every code task commits its named
 failing test before the implementation (for docs tasks the "test" is the recorded stale-fact or
@@ -304,6 +326,10 @@ PR #42, branch `topic/re12-rt160-rt171-closeout`); 121 controls / 313 copy keys;
 `RT162` remains the one open owner-run Safari Settings checkbox verification; registry 137 controls /
 319 copy keys. Phase 4 is complete except `RT162`; Phase 5 is complete pending the
 closeout PR's merge; `RE13` `RT172`–`RT176` remain PENDING pending the owner's tag go-ahead.
+**Status 2027-01-01:** `RE12` is DONE (PR #56, squash `d04a299`, closed the last of it — 9
+screens / 136 controls / 312 copy keys) and `RE13` is DONE with `v1.0.0` released (`e107aa3`,
+`main` CI run `53166668150`, `Release` run `53168611630`, cask PR #58 `d15837d`); `RT162` and the
+clean-host Homebrew install smoke of 1.0.0 remain owner-run and are not claimed done.
 
 **Entry condition.** `RE1`–`RE11` DONE at `240b4ab`; no tags/releases exist; `RT148` merged before
 other `RE12` tasks land; Phase 0 exit before Phase 2; Phase 4 needs the unlocked signing keychain,
@@ -610,7 +636,13 @@ Hand back:
    zero-FDA revision supersedes/closes `PR-16`/`RT161`, leaves `RT162` as the one open owner-run
    Safari Settings checkbox verification, and sets the registry to 137 controls / 319 copy keys;
    `RE13` `RT172`–`RT176`
-   remain PENDING and need the owner's tag go-ahead.
+   remain PENDING and need the owner's tag go-ahead. **Status 2027-01-01:** the hand-off is
+   complete — PR #56 (squash `d04a299`, 9 screens / 136 controls / 312 copy keys), PR #57 (squash
+   `e107aa3`, `chore(release): bump version to 1.0.0`), `main` CI run `53166668150` green, tag
+   `v1.0.0` on `e107aa3`, `Release` run `53168611630` all-green with four assets, cask PR #58
+   squash `d15837d`, post-release local smoke passed; `RE13` DONE and the register exhausted;
+   `RT162` (owner-run Safari Settings checkbox verification) and the clean-host Homebrew install
+   smoke of 1.0.0 remain owner-run and are not claimed done.
 5. Any `BLOCKING:` still open: the exact prerequisite that is false (e.g. the locked signing
    keychain), the last green commit, the branch left green at the last completed task, and the
    precise state needed to continue. Never describe unfinished work as done.
