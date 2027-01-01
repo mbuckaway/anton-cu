@@ -474,7 +474,7 @@ on:
 | Job id | Job `name:` | Needs | What it does | Proof it carries |
 |---|---|---|---|---|
 | `guard` | `Release guard` | — | §5.1: tag peel, tag/version, tag-new-or-unchanged (with re-run recorded-commit immutability proof), ancestor check only for publish runs, gate-green, dispatch-tag rules; writes `tag`, `tag_commit`, `version`, `bundle_version`, `publish` outputs | the commit is releasable |
-| `build-sign` | `Build and sign` | `guard` | §5.2–§5.6: pinned XcodeGen 2.49.1 and minisign 2.0.1 install with exact version asserts (`xcodegen --version` = `Version: 2.49.1`, `minisign -v` = `minisign 2.0.1`), arm64 cargo build, XcodeGen manifest generate, unsigned `xcodebuild archive` + `ditto` to `dist/AntonCU.app`, `.app` structural asserts (launch-agent `ProgramArguments`/`BundleProgram`, workspace-version `--version`, unsigned-override assert), keychain import, inside-out sign, notarize/staple app, DMG (§5.5), PKG signed with the Developer ID Installer identity and `--identifier io.github.mbuckaway.anton-cu` (§5.5.1), `SHA256SUMS` (two lines: DMG + PKG), `SHA256SUMS.minisig`, signed-artifact verification (§5.9), unsigned-nested negative and `scripts/release-negative.sh` | the artifacts are signed, notarized, stapled, and checksummed |
+| `build-sign` | `Build and sign` | `guard` | §5.2–§5.6: pinned XcodeGen 2.49.1 and minisign 2.0.1 install with exact version asserts (`xcodegen --version` = `Version: 2.49.1`, `minisign -v` = `minisign 2.0.1`), arm64 cargo build, XcodeGen manifest generate, unsigned `xcodebuild archive` + `ditto` to `dist/AntonCU.app`, `.app` structural asserts (launch-agent `ProgramArguments`/`BundleProgram`, workspace-version `--version`, unsigned-override assert), keychain import, inside-out sign, notarize/staple app, DMG (§5.5), PKG signed with the Developer ID Installer identity and `--identifier io.github.mbuckaway.anton-cu` and `--scripts packaging/pkg-scripts` (§5.5.1), `SHA256SUMS` (two lines: DMG + PKG), `SHA256SUMS.minisig`, signed-artifact verification (§5.9), unsigned-nested negative and `scripts/release-negative.sh` | the artifacts are signed, notarized, stapled, and checksummed |
 | `publish` | `Publish release` | `guard`, `build-sign` | §5.7: `gh release view` / `gh release create` / `gh release upload --clobber`, then assert all four asset names are attached; §5.7.1: update `Casks/anton-cu.rb`, run `brew style` and offline `brew audit --cask`, open/update the `chore/cask-<version>` PR; `if: needs.guard.outputs.publish == 'true'` | the release carries the artifacts and the cask tracks the published `.pkg` |
 | `round-trip` | `Round-trip verify` | `guard`, `publish` | §5.8: download from the release, verify minisign then digests, DMG leg, PKG leg (`pkgutil --check-signature`, `spctl --assess --type install`, `stapler validate`, expanded-payload app signature/version/`anton-cu --version`/`CFBundleVersion`), `codesign -dvvv` / `spctl` / both staplers / version asserts, two negative cases (the minisign tamper negative uses explicit `-x SHA256SUMS.minisig`); `if: needs.guard.outputs.publish == 'true'` | **the published release installs and runs** |
 | `success` | `Release success` | `guard`, `build-sign`, `publish`, `round-trip` | the terminal aggregator below, `if: always()` | a release run whose publish **and** round-trip both succeeded — or were both withheld by a rehearsal |
@@ -1165,7 +1165,8 @@ spctl --assess --type open --context context:primary-signature -vv "dist/anton-c
 **PKG is now a required release asset per owner direction 2026-12-17.** It is signed with the
 Developer ID Installer identity (`DEVELOPER_ID_INSTALLER_IDENTITY`), notarized and stapled, and
 installs `AntonCU.app` to `/Applications`. It is built from the same **stapled** app as the DMG,
-carries no scripts or pre/postinstall hooks, and adds no privileged helper; the combined
+carries one `postinstall` script (`packaging/pkg-scripts/postinstall`) that links the bundled CLI
+as `/usr/local/bin/anton-cu`, and adds no privileged helper; the combined
 `DEVELOPER_ID_APPLICATION_P12` secret already supplies both the Developer ID Application and
 Developer ID Installer certificate+key.
 
@@ -1173,6 +1174,7 @@ Developer ID Installer certificate+key.
 productbuild --component "dist/AntonCU.app" /Applications \
   --identifier "io.github.mbuckaway.anton-cu" \
   --version "$VERSION" \
+  --scripts "packaging/pkg-scripts" \
   --sign "$DEVELOPER_ID_INSTALLER_IDENTITY" --timestamp \
   "dist/anton-cu-$VERSION-arm64.pkg"
 xcrun notarytool submit "dist/anton-cu-$VERSION-arm64.pkg" \
@@ -1185,12 +1187,22 @@ spctl --assess --type install -vv "dist/anton-cu-$VERSION-arm64.pkg"
 ```
 
 - `productbuild --component dist/AntonCU.app /Applications --identifier io.github.mbuckaway.anton-cu
-  --version "$VERSION"` builds a product archive that installs the stapled app into `/Applications`;
-  it is not a privileged helper and installs no system extension. The identifier is the installer
-  receipt identity (`pkgutil` records it, and the Homebrew cask uninstalls with
-  `pkgutil: "io.github.mbuckaway.anton-cu"`); `scripts/release-macos.sh` expands the PKG and asserts
-  the `PackageInfo` `identifier` is exactly `io.github.mbuckaway.anton-cu`, and `build-sign` repeats
-  the identifier assertion before publish.
+  --version "$VERSION" --scripts packaging/pkg-scripts` builds a product archive that installs the
+  stapled app into `/Applications` and embeds the postinstall script; it is not a privileged helper
+  and installs no system extension. The identifier is the installer receipt identity (`pkgutil`
+  records it, and the Homebrew cask uninstalls with `pkgutil: "io.github.mbuckaway.anton-cu"`);
+  `scripts/release-macos.sh` expands the PKG and asserts the `PackageInfo` `identifier` is exactly
+  `io.github.mbuckaway.anton-cu`, and `build-sign` repeats the identifier assertion before publish.
+- `Scripts/postinstall` runs as root after the app is installed: it checks
+  `/Applications/AntonCU.app/Contents/MacOS/anton-cu` is executable, creates `/usr/local/bin` if
+  absent, and runs `ln -sfn /usr/local/bin/anton-cu -> /Applications/AntonCU.app/Contents/MacOS/anton-cu`.
+  It touches no user data or TCC state, uses no network and no `sudo`. `scripts/release-macos.sh`
+  asserts the expanded PKG carries an executable `Scripts/postinstall` naming both paths
+  (`assert_pkg_cli_link`), and `scripts/verify-release-artifacts.sh pkg` repeats that assertion in
+  `build-sign` and `round-trip`; `scripts/release-negative.sh` case (h) rejects a PKG with a missing
+  script, a wrong link path or a wrong bundled-CLI path. The cask's `uninstall pkgutil:` removes the
+  app and receipt but not the symlink; README documents removing `/usr/local/bin/anton-cu` manually.
+  The drag-to-Applications DMG install carries no installer script and therefore no symlink.
 - `pkgutil --check-signature` must show a signature from `Developer ID Installer: <org> (<TEAMID>)`
   with an Apple-issued developer certificate; `spctl --assess --type install` must accept the
   package; `stapler validate` must pass for the package itself.
@@ -1387,6 +1399,7 @@ Notes that make this a proof rather than a ritual:
 | PKG accepted as an installer | `spctl --assess --type install -vv anton-cu-$VERSION-arm64.pkg` | accepted |
 | PKG identifier is the bundle id | expand the PKG and inspect `PackageInfo` (or `Distribution`) | `identifier="io.github.mbuckaway.anton-cu"` |
 | PKG payload app verifies | `pkgutil --expand-full anton-cu-$VERSION-arm64.pkg <dir>`; then `codesign --verify --deep --strict --verbose=2 <app>`, `CFBundleShortVersionString`, `CFBundleVersion` and `anton-cu --version` | exit 0; short version = `$VERSION`, build = `$BUNDLE_VERSION`, binary `--version` = `$VERSION` |
+| PKG installs the CLI symlink | `pkgutil --expand anton-cu-$VERSION-arm64.pkg <dir>`; inspect `Scripts/postinstall` (asserted by `scripts/verify-release-artifacts.sh pkg`) | executable script linking `/usr/local/bin/anton-cu` → `/Applications/AntonCU.app/Contents/MacOS/anton-cu` |
 | Checksums valid | `shasum -a 256 -c SHA256SUMS` | every line `OK` (both `.dmg` and `.pkg`) |
 | Signature valid | `minisign -Vm SHA256SUMS -x SHA256SUMS.minisig -p packaging/minisign.pub` | `Signature and comment signature verified` |
 | No unsigned-peer override compiled in | `strings -a AntonCU.app/Contents/MacOS/anton-cu \| grep -c ANTON_CU_ALLOW_UNSIGNED_PEERS`, the same for `dev-allow-unsigned`, and both over `nm -a` | `0` on all four — §5.2 asserts this at assembly time too |
@@ -1483,7 +1496,8 @@ Each exclusion is a decision (RD-9), not an omission. Do not add one back withou
 
 **PKG is now a required release asset per owner direction 2026-12-17**: `anton-cu-<version>-arm64.pkg`
 is signed with the Developer ID Installer identity (`DEVELOPER_ID_INSTALLER_IDENTITY`), notarized and
-stapled, installs `AntonCU.app` to `/Applications`, and carries no scripts or privileged helper. It is
+stapled, installs `AntonCU.app` to `/Applications`, carries one `postinstall` script that links the
+bundled CLI as `/usr/local/bin/anton-cu` (§5.5.1), and adds no privileged helper. It is
 therefore not an exclusion; the combined `.p12` already carries both Developer ID certificates.
 
 | Not shipped | Why | What would be needed |

@@ -511,6 +511,21 @@ EOF
   then
     die "cannot write the case (h) PackageInfo at $dir/io.github.mbuckaway.anton-cu.pkg/PackageInfo"
   fi
+  if ! mkdir -p "$dir/Scripts"; then
+    die "cannot create the case (h) Scripts directory at $dir/Scripts"
+  fi
+  if ! cat > "$dir/Scripts/postinstall" <<'EOF'
+#!/bin/bash
+TARGET="/Applications/AntonCU.app/Contents/MacOS/anton-cu"
+LINK="/usr/local/bin/anton-cu"
+/bin/ln -sfn "$TARGET" "$LINK"
+EOF
+  then
+    die "cannot write the case (h) postinstall at $dir/Scripts/postinstall"
+  fi
+  if ! chmod +x "$dir/Scripts/postinstall"; then
+    die "cannot make the case (h) postinstall executable"
+  fi
 }
 write_pkg_fixture "$CASE_H/valid" io.github.mbuckaway.anton-cu /Applications \
   io.github.mbuckaway.anton-cu /Applications "valid"
@@ -579,6 +594,26 @@ then
 fi
 helper_expect_failure "h-pkg-multiline-distribution" "has no id attribute" \
   pkg "$CASE_H/multiline-dist-tag" io.github.mbuckaway.anton-cu /Applications
+# The PKG must carry the postinstall CLI symlink script.
+write_pkg_fixture "$CASE_H/no-postinstall" io.github.mbuckaway.anton-cu /Applications \
+  io.github.mbuckaway.anton-cu /Applications "missing postinstall"
+rm -f "$CASE_H/no-postinstall/Scripts/postinstall"
+helper_expect_failure "h-pkg-missing-postinstall" "has no Scripts/postinstall" \
+  pkg "$CASE_H/no-postinstall" io.github.mbuckaway.anton-cu /Applications
+write_pkg_fixture "$CASE_H/wrong-cli-link" io.github.mbuckaway.anton-cu /Applications \
+  io.github.mbuckaway.anton-cu /Applications "wrong CLI link target"
+printf '#!/bin/bash\n/bin/ln -sfn "/Applications/AntonCU.app/Contents/MacOS/anton-cu" "/opt/anton-cu"\n' \
+  > "$CASE_H/wrong-cli-link/Scripts/postinstall"
+chmod +x "$CASE_H/wrong-cli-link/Scripts/postinstall"
+helper_expect_failure "h-pkg-wrong-cli-link" "does not install /usr/local/bin/anton-cu" \
+  pkg "$CASE_H/wrong-cli-link" io.github.mbuckaway.anton-cu /Applications
+write_pkg_fixture "$CASE_H/no-bundled-cli" io.github.mbuckaway.anton-cu /Applications \
+  io.github.mbuckaway.anton-cu /Applications "wrong bundled CLI path"
+printf '#!/bin/bash\n/bin/ln -sfn "/opt/anton-cu" "/usr/local/bin/anton-cu"\n' \
+  > "$CASE_H/no-bundled-cli/Scripts/postinstall"
+chmod +x "$CASE_H/no-bundled-cli/Scripts/postinstall"
+helper_expect_failure "h-pkg-no-bundled-cli" "does not link the bundled CLI" \
+  pkg "$CASE_H/no-bundled-cli" io.github.mbuckaway.anton-cu /Applications
 
 # Case (i)-(k) RT147: the bundled LaunchAgent plist contract.
 mutate_agent_plist() {
