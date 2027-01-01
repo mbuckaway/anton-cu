@@ -1,6 +1,11 @@
 # TODO — Anton-CU
 
 ## Delivery
+- Release (2027-01-01): PR #56 (permission guide, Anton identity, own-code capture, CLI/MCP parity,
+  zero-FDA Safari automation) merged to `main` via squash `d04a299`; PR-head CI run `53161907436`
+  green (`Gate success`). `topic/re13-rt174-version-1-0-0` is the `0.9.3` → `1.0.0` version-bump
+  PR (`RT174`). Next: the v1.0.0 tag and Release run (`RT175`), then the `RT176` closeout. The
+  branch-state entries below describe the pre-merge working tree and are history.
 - Current work (2027-01-01): **permission guide, Anton identity, CLI/MCP parity and own-code capture
   on branch `topic/permission-guide`** (branch tip `f9f400d` plus uncommitted working tree; Phases
   0–5 complete; **not merged and not released**). The UI registry is **9 screens, 136 controls**
