@@ -8,7 +8,25 @@
 Updated: 2027-01-01
 
 ## Phase
-**2027-01-01 — `v1.0.1` release preparation:** PR #55 (`fix(release): sign nested Mach-Os with the
+**2027-01-01 — `v1.0.2` release preparation (fixes the v1.0.1 PKG postinstall defect):** `v1.0.1`
+was released (PR #55 `c0e310c`, PR #60 `bf21daf`, bump PR #61 `696acbc`, Release run `53199333640`,
+cask PR #62 `4b0b76f`), but the local install verification showed the PKG postinstall script never
+ran: `productbuild --component … --scripts` had placed it at the product-level `Scripts/`, which
+`installer -pkg` does not execute, so `/usr/local/bin/anton-cu` was not created. PR #63
+(`fix(pkg): embed the CLI postinstall script in the component package`, squash `4a5a3fc`) builds
+the component with `pkgbuild --component … --scripts packaging/pkg-scripts`, renders
+`packaging/pkg-distribution.xml` (`<scripts><postinstall …/></scripts>` in the component
+`PackageInfo`) and wraps it with `productbuild --distribution`; `assert_pkg_cli_link`,
+`verify-release-artifacts.sh pkg` and `release-negative.sh` case (h) assert the component script and
+declaration; a local prototype install confirmed the postinstall creates
+`/usr/local/bin/anton-cu -> /Applications/AntonCU.app/Contents/MacOS/anton-cu`. PR #63 also
+initialised `NSApplication` in `AppVerificationTests.hooksApplyAppearanceSynchronously` (fixes a
+parallel-order NSApp trap). The `1.0.1` → `1.0.2` version bump is its own PR
+(`topic/re13-version-1-0-2`). **Next: the v1.0.2 tag and Release run, cask PR, local install
+verification, and the release records update.**
+
+**2027-01-01 — `v1.0.1` release preparation (history; v1.0.1 shipped with the product-level
+postinstall defect fixed in v1.0.2):** PR #55 (`fix(release): sign nested Mach-Os with the
 app bundle identifier`) merged to `main` as `c0e310c`, and PR #60 (`feat(pkg): link the bundled CLI
 as /usr/local/bin/anton-cu`) merged as `bf21daf`: the installer PKG now embeds
 `packaging/pkg-scripts/postinstall`, which links `/usr/local/bin/anton-cu` to
