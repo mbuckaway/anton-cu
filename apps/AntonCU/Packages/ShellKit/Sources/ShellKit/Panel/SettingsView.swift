@@ -5,10 +5,6 @@ import SwiftUI
 
 // swiftlint:disable file_length
 
-public enum MenuBarIcon: String, CaseIterable, Equatable, Sendable {
-    case aMark = "a-mark", shield, grid
-}
-
 enum UpdateBadgeState: String, CaseIterable, Equatable, Sendable {
     case checking, available, verifying, applying, failed
     case upToDate = "up-to-date"
@@ -75,7 +71,6 @@ struct UpdatePayload: Equatable, Sendable {
 
 @MainActor
 @Observable
-// swiftlint:disable:next type_body_length
 final class SettingsModel {
     private let client: UDSClient
     private let updateHelper: any UpdateHelperRunner
@@ -85,8 +80,6 @@ final class SettingsModel {
     private(set) var isVisible = false
     private(set) var isUpdating = false
     private(set) var launchAtLogin = true
-    private(set) var menuBarIcon: MenuBarIcon = .shield
-    private(set) var unknownIconReported = false
     private(set) var updateState: UpdateBadgeState
     private(set) var pendingUpdate: UpdatePayload?
     private(set) var staged = false
@@ -95,7 +88,6 @@ final class SettingsModel {
     private(set) var runtimeVersion: String?
     private(set) var writeError: AdminError?
     private var lastAnnouncedBadgeKey: String?
-    @ObservationIgnored var onMenuBarIconChanged: ((MenuBarIcon) -> Void)?
 
     init(
         client: UDSClient,
@@ -189,15 +181,6 @@ final class SettingsModel {
         if let login = value["launch_at_login"]?.bool {
             launchAtLogin = login
         }
-        if let raw = value["menu_bar_icon"]?.string, let icon = MenuBarIcon(rawValue: raw) {
-            menuBarIcon = icon
-            unknownIconReported = false
-            onMenuBarIconChanged?(icon)
-        } else if value["menu_bar_icon"] != nil {
-            menuBarIcon = .shield
-            unknownIconReported = true
-            onMenuBarIconChanged?(.shield)
-        }
     }
 
     func setLanguage(_ code: String) {
@@ -211,10 +194,6 @@ final class SettingsModel {
         switch testID {
         case "toggle-launch-at-login":
             await writeSetting(["launch_at_login": .bool(!launchAtLogin)])
-        case "choose-menu-bar-icon":
-            let icons = MenuBarIcon.allCases
-            let next = icons[((icons.firstIndex(of: menuBarIcon) ?? 1) + 1) % icons.count]
-            await writeSetting(["menu_bar_icon": .string(next.rawValue)])
         case "choose-language":
             guard showsLanguagePicker,
                   let index = availableLocalizations.firstIndex(of: selectedLanguage) else { return }
@@ -367,9 +346,8 @@ final class SettingsModel {
 extension SettingsModel {
     var texts: [TextSpec] {
         specs("""
-        settings.subtitle settings.proposal.tag settings.proposal.note settings.section.general
-        settings.launch-at-login.subtitle settings.menu-bar-icon.title settings.menu-bar-icon.subtitle
-        settings.menu-bar-icon.value settings.menu-bar-icon.a11y settings.language.title settings.language.subtitle
+        settings.subtitle settings.section.general
+        settings.launch-at-login.subtitle settings.language.title settings.language.subtitle
         settings.language.value settings.language.a11y settings.section.updates
         settings.updates.note settings.updates.row settings.updates.verify-note settings.section.privacy
         settings.privacy.telemetry.subtitle settings.privacy.cloud.subtitle settings.privacy.loopback.subtitle
@@ -382,8 +360,6 @@ extension SettingsModel {
         return [
             ctl(route, "settings-updates", "group", "panel", "settings.title"),
             ctl(route, "toggle-launch-at-login", "switch", "switch", "settings.launch-at-login", on: launchAtLogin),
-            ctl(route, "choose-menu-bar-icon", "button", "button", "settings.menu-bar-icon",
-                a11yLabel: "settings.menu-bar-icon.a11y"),
             ctl(route, "choose-language", "button", "button", "settings.language", vis: showsLanguagePicker,
                 a11yLabel: "settings.language.a11y"),
             ctl(route, "settings-check-updates", "button", "button", "settings.check-updates",
@@ -416,7 +392,6 @@ struct SettingsView: View {
             footer: { EmptyView() },
             content: {
                 VStack(alignment: .leading, spacing: 0) {
-                    proposalNote
                     generalSection
                     updatesSection
                     privacySection
@@ -439,24 +414,11 @@ struct SettingsView: View {
         model.controls
     }
 
-    private var proposalNote: some View {
-        HStack(spacing: Space.sm) {
-            ProposalTagView()
-            CopyText(key: "settings.proposal.note")
-                .font(.antonTiny)
-                .foregroundStyle(Color.antSecondaryText)
-        }
-        .padding(.horizontal, Space.sm)
-        .padding(.bottom, Space.xs)
-    }
-
     private var generalSection: some View {
         SectionView("settings.section.general") {
             CardView {
                 VStack(spacing: 0) {
                     launchRow
-                    RowDivider()
-                    menuBarIconRow
                     if model.showsLanguagePicker {
                         RowDivider()
                         languageRow
@@ -475,24 +437,6 @@ struct SettingsView: View {
         ) {
             SpecSwitch(spec: spec, isOn: model.launchAtLogin) {
                 Task { await model.handle(spec.testID) }
-            }
-        }
-    }
-
-    private var menuBarIconRow: some View {
-        let spec = controls.spec("choose-menu-bar-icon")
-        return RowView(
-            icon: .shield,
-            titleKey: "settings.menu-bar-icon.title",
-            subtitleKey: "settings.menu-bar-icon.subtitle"
-        ) {
-            HStack(spacing: Size.rowTrailingGap) {
-                CopyText(key: "settings.menu-bar-icon.value")
-                    .font(.antonTiny)
-                    .foregroundStyle(Color.antSecondaryText)
-                SpecButton(spec: spec, small: true) {
-                    Task { await model.handle(spec.testID) }
-                }
             }
         }
     }

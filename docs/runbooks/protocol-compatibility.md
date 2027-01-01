@@ -2,13 +2,21 @@
 
 **Status:** Current. The protocol is design-frozen in `DESIGN.md` §4.2 and §6 and implemented in
 `crates/cu-core::uds` and `crates/cu-service`: framing, `hello`, `invoke`, `cancel`, `finish_cell`,
-the additive `admin` tier (17 frozen ops), the 21-tool catalog (20 active tools in the release build;
+the additive `admin` tier (16 frozen ops), the 21-tool catalog (20 active tools in the release build;
 `debug_tap` only under the `debug-tap` feature), the 14 capabilities, the five message types, the
 update error codes, `settings.get`/`settings.set`, the four recording MCP tools, and the eight `fixtures/conformance/` client vectors (RE12 RT170). RE1–RE11 are merged to `main` (RE5 control surfaces, RE6
 app/onboarding, RE7 lifecycle, RE8 record/replay, RE9 distribution/update via PR #31, squash `68391f9`; RE10 parity closure via PR #33, squash `e6e56aa`; RE11 UI contract conformance via PR #35, squash
-`240b4ab`), and RE12 is in progress (`RT148`–`RT163` DONE; `RT160` and `RT164`–`RT171` DONE in the closeout PR; `RT161`/`RT162` PENDING owner-run). Field-by-field shapes and the
+`240b4ab`), and RE12 is in progress (`RT148`–`RT163` DONE; `RT160` and `RT164`–`RT171` DONE in the closeout PR; `RT161` is closed as superseded by the 2026-12-31 zero-FDA Safari setup design and `RT162` remains owner-run copy-only verification, no longer on the product path). The admin set drops `mcp.safari.enable` (2026-12-31) and the Safari error codes `webdriver_plist_denied` and `safari_restart_required` are removed. Field-by-field shapes and the
 `match`/`fixed` disposition of every wire element are owned by `PARITY.md`; this runbook owns
-the **compatibility rules** and the pin.
+the **compatibility rules** and the pin. **Updated 2027-01-01 (`topic/permission-guide`, uncommitted
+working tree; not merged and not released):** the `anton-cu` tool client gained per-tool kebab-case
+subcommands mirroring the MCP tool names (24 in the release build: 20 invoke + 4 recording; 25 with
+`--features cu-service/debug-tap`), a `session` loop over one persistent UDS connection, global
+`--deadline-ms`/`--attachment-dir`/`--json` flags, and recording consent via a TTY prompt or
+`--consent`; MCP tool results carry additive `attachments` (including `data_base64`) when the UDS
+reply returns attachments; `get_app_state` reports `screenshot: W×H px` (§1.6, §1.9).
+`scripts/uds-probe.sh` defaults to `~/Library/Application Support/AntonCU/runtime.sock` and
+`ANTON-CU-UDS-1`.
 
 **Decides:** RD-2 (one authenticated UDS control plane, no NSXPC — a deliberate `fixed` divergence),
 RD-4 (capability in the service, front-ends orchestrate), RD-5 (observation contract), RD-7 (loopback
@@ -18,8 +26,9 @@ correction.
 
 **Applies to:** `crates/cu-service` (the server), the MCP stdio front-end (`anton-cu mcp`, whose
 `tools/list` advertises the observation tools and the four recording tools; the recording tools are
-implemented in `cu-service::mcp::recording` and appended by `mcp::server::tools_list`), the SwiftUI
-shell's UDS client, and any third-party same-user agent that speaks the protocol directly.
+implemented in `cu-service::mcp::recording` and appended by `mcp::server::tools_list`), the
+`anton-cu` tool client and `anton-cu session` loop (§1.9), the SwiftUI shell's UDS client, and any
+third-party same-user agent that speaks the protocol directly.
 
 **Companions:** `DESIGN.md` §4.2 and §6 (the frozen data contract), `PARITY.md` (the wire matrix
 and the oracle pin), `docs/CI-AND-RELEASE.md` §4 step 10 (registry drift) and §4 step 4 (the suite that
@@ -37,8 +46,8 @@ protocol artifact (`artifacts/kimicu-uds-protocol.json` sha256
 0.7.10 binary sha256 `30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398`, repo pin
 `f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca` (`fixtures/kimicu-0.7.10/manifest.json`); 14 capability
 keys (`crates/cu-core/src/uds/json/wire_keys_golden.rs` `CAPABILITY_KEYS`); eight frozen protocol
-error codes (`crates/cu-core/src/uds/dispatch.rs` `ERROR_CODES`); 17 admin ops
-(`crates/cu-service/src/admin.rs` `FROZEN_ADMIN_OPS`); recording tools
+error codes (`crates/cu-core/src/uds/dispatch.rs` `ERROR_CODES`); 16 admin ops
+(`crates/cu-service/src/admin.rs` `FROZEN_ADMIN_OPS`, 11 + 5); recording tools
 (`crates/cu-service/src/mcp/recording.rs` `TOOL_NAMES`); update error codes
 (`crates/cu-core/src/update/mod.rs` `UpdateError::error_code`). Verify the pin with
 `shasum -a 256 artifacts/kimicu-uds-protocol.json artifacts/tool-schemas.json
@@ -71,8 +80,11 @@ f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca HEAD`.
    authentication: the eight frozen codes (`unauthorized`, `invalid_request`, `invalid_menu_owner`,
    `duplicate_request`, `request_not_found`, `deadline_exceeded`, `approval_required`, `cancelled`)
    plus `desktop_access_denied`. Tool-level: `stale_window`, `native_sheet_guard`, `ax_window_move`,
-   `unverifiable`. Permission and Safari: `webdriver_plist_denied` (with a recovery record naming
-   `SystemPolicyAllFiles`) and `safari_restart_required`. Recording: `session_busy`,
+   `unverifiable`. There are no Safari error codes: Safari automation has no service write path
+   (`mcp.safari.enable` and `webdriver_plist_denied`/`safari_restart_required` are removed) and
+   setup is manual UI guidance; `mcp.safari.check` returns a probe state
+   (`not_verified`/`disabled`/`enabled`/`unknown`), not a typed error (`ARCHITECTURE.md` RD-16).
+   Recording: `session_busy`,
    `invalid_session`, `consent_required`, `write_failure`, `limit_expired`, `journal_cap`,
    `traversal`; the MCP recording front-end returns the tool error `consent_denied` when consent is
    declined or unanswered. Update: `update_signature_mismatch`, `update_checksum_mismatch`,
@@ -203,12 +215,18 @@ Five version-1 message types: the four source types `hello`, `finish_cell`, `can
 - `finish_cell` requires a live, open menu-owner input session and no in-flight request; the other
   combinations are `invalid_menu_owner` or `invalid_request`.
 - `admin` carries `type:"admin"`, `admin_version: 1`, `op`, `id`, `session_id`, `args`, and reuses the
-  result envelope. The op set is frozen (`ARCHITECTURE.md` §4.2, 17 ops): `status.get`, `settings.get`,
-  `settings.set`, `permissions.ensure`, `permissions.guide`, `desktop_access.set`, `preview.get`,
-  `mcp.safari.get`, `mcp.safari.set`, `mcp.safari.check`, `mcp.safari.enable`, `recording.start`,
-  `recording.stop`, `recording.discard`, `recording.status`, `update.check`, `update.prepare`. Admin ops
-  are refused for tool-tier peers with `error_code:"unauthorized"`; only peers matching the Anton-CU
-  app identity may call them. The `session_id` must match the authenticated session. An unknown op is
+  result envelope. The op set is frozen (`ARCHITECTURE.md` §4.2, 16 ops: 11 + 5): `status.get`,
+  `settings.get`, `settings.set`, `permissions.ensure`, `permissions.guide`, `desktop_access.set`,
+  `preview.get`, `mcp.safari.get`, `mcp.safari.set`, `mcp.safari.check`, `recording.start`,
+  `recording.stop`, `recording.discard`, `recording.status`, `update.check`, `update.prepare`.
+  `mcp.safari.enable` is removed (2026-12-31 zero-FDA Safari setup; there is no Safari write path).
+  `permissions.ensure` takes `{needs_ax, needs_screen, timeout_ms?}` and replies
+  `{ok, accessibility, screen_recording, input_monitoring:"not_required"}`; `status.get.permissions`
+  is `{state, accessibility, screen_recording, input_monitoring}` and `permissions.guide.permissions`
+  is `{accessibility, screen_recording, input_monitoring}` — neither carries `full_disk_access`
+  (`ARCHITECTURE.md` RD-16; `docs/runbooks/permissions-and-tcc.md`). Admin ops are refused for
+  tool-tier peers with `error_code:"unauthorized"`; only peers matching the Anton-CU app identity
+  may call them. The `session_id` must match the authenticated session. An unknown op is
   `invalid_request`; adding an op is additive and does not change `admin_version` unless the envelope
   changes.
 
@@ -231,6 +249,14 @@ A result may carry attachments with `id`, `screenshot_id`, optional `window_id`,
 `byte_length`, `data_base64`, and `sha256` (`DESIGN.md` §6.3). `sha256` is computed over the decoded
 bytes, not the base64 text. Attachment bytes are data; the framing body cap still applies. A client
 that does not expect an attachment ignores it; it never treats a missing payload as an empty file.
+When a UDS reply carries attachments, the `anton-cu mcp` tool result adds the additive
+`attachments` array (including `data_base64`) to an object value, or wraps a non-object value as
+`{"value": ..., "attachments": [...]}` (`crates/cu-service/src/mcp/result.rs`); a reply without
+attachments keeps the value unchanged. The `anton-cu` CLI with `--attachment-dir <DIR>` writes
+returned image attachments into `<DIR>` and adds `attachment_files` (the written paths) to the JSON
+reply instead of inlining the base64 payload (`crates/cu-service/src/cli/dispatch.rs`).
+`get_app_state` reports its primary screenshot as `screenshot: W×H px` in the rendered observation
+text (`crates/cu-core/src/observation/render.rs`).
 
 ### 1.7 MCP stdio front-end
 
@@ -302,6 +328,32 @@ nothing.
   failures).
 - Both update ops return the same failure envelope on a typed error; clients treat the code as
   additive and apply rule 6's unknown-code mapping.
+
+### 1.9 CLI tool client and session
+
+`anton-cu` (the same binary as `anton-cu service` / `anton-cu mcp`) is also a UDS client of the
+version-1 protocol; every subcommand uses the same frame, handshake and result-envelope rules as
+the other clients.
+
+- Per-tool subcommands mirror the MCP tool names in kebab-case: 24 in the release build (20 invoke
+  tools + the four recording subcommands `event-stream-start`, `event-stream-status`,
+  `event-stream-stop`, `event-stream-start-task`) and 25 with `--features cu-service/debug-tap`
+  (adds `debug-tap`). The verb subcommands are `service`, `mcp`, `update`, and `session`.
+- `anton-cu session` reads one tool (or recording) subcommand per line from stdin until EOF over a
+  single persistent UDS connection; `service`, `mcp`, `update` and `session` are rejected as
+  session lines. Recording state (the last started session id) is remembered across session lines.
+- Global flags: `--deadline-ms <MS>` (default `180000`), `--attachment-dir <DIR>` (writes returned
+  image attachments into `<DIR>` and adds `attachment_files` to the JSON reply), and `--json`
+  (one-line JSON output).
+- Recording starts (`event-stream-start`, `event-stream-start-task`) require consent: an
+  interactive TTY prompt, or `--consent` to grant consent without a prompt. A non-TTY without
+  `--consent` returns the `consent_denied` error and forwards nothing to the service; the service
+  still enforces `consent:true` on `recording.start`.
+- `get_app_state` reports the primary screenshot as `screenshot: W×H px` in its rendered text. A
+  tool result with attachments becomes the `anton-cu mcp` additive `attachments` array (including
+  `data_base64`) when the UDS reply returns attachments (§1.6).
+- The `anton-cu update` helper keeps its one-line result contract (`{"ok":true}` or
+  `{"ok":false,"error_code":"update_..."}`, §1.8).
 
 ## 2. Changing the protocol
 
@@ -449,4 +501,5 @@ The gate proves the pin two ways: the fixture tests decode the committed artifac
 | The peer-identity policy | Rule 10, §2, and the `fixed` parity row that records the divergence |
 | An artifact's contents | §3 (bytes and SHA-256) in the same PR |
 | The MCP framing or the recording front-end | §1.7 and `DESIGN.md` §4.2 |
+| The CLI tool client, `session` loop, consent, or attachment mapping | §1.6, §1.9, `crates/cu-service/src/cli/`, `crates/cu-service/src/mcp/result.rs` |
 | The oracle pin | `PARITY.md` §Oracle pin; never only here |

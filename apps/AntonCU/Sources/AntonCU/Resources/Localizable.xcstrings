@@ -467,6 +467,16 @@
         }
       }
     },
+    "browser-bridge.copy-safaridriver-enable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy command / Copied"
+          }
+        }
+      }
+    },
     "browser-bridge.failed.body": {
       "localizations": {
         "en": {
@@ -507,6 +517,16 @@
         }
       }
     },
+    "browser-bridge.open-safari-settings": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Safari Settings"
+          }
+        }
+      }
+    },
     "browser-bridge.pin": {
       "localizations": {
         "en": {
@@ -537,12 +557,22 @@
         }
       }
     },
+    "browser-bridge.safari-driver-optional": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optional: if Safari's Developer checkbox doesn't stick, paste this command into Terminal and enter your administrator password:"
+          }
+        }
+      }
+    },
     "browser-bridge.safari-steps": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "In Safari, open Settings ▸ Advanced and turn on Show features for web developers. / Open Settings ▸ Developer and turn on Allow remote automation and external agents. / Point your MCP client at `/usr/bin/safaridriver --mcp` (e.g. `claude mcp add safari-mcp -- /usr/bin/safaridriver --mcp`). / Quit Safari fully (`Cmd+Q`) and reopen it once after enabling."
+            "value": "In Safari, open Settings ▸ Advanced and turn on Show features for web developers. / Open Settings ▸ Developer and turn on Allow remote automation and external agents. / Point your MCP client at `/usr/bin/safaridriver --mcp` (e.g. `claude mcp add safari-mcp -- /usr/bin/safaridriver --mcp`). / Quit Safari fully (`Cmd+Q`) and reopen it once after enabling. / Optional: if the checkbox doesn't stick, run `/usr/bin/safaridriver --enable` in Terminal (it asks for your administrator password)."
           }
         }
       }
@@ -887,27 +917,17 @@
         }
       }
     },
-    "computer-apps.note.full-disk-access": {
+    "computer-apps.note.safari-automation": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Not promptable — add Anton-CU in Privacy & Security ▸ Full Disk Access."
+            "value": "Safari automation (Safari MCP) needs no TCC permission — enable it in Safari Settings from the Dashboard."
           }
         }
       }
     },
     "computer-apps.open-accessibility": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open Settings"
-          }
-        }
-      }
-    },
-    "computer-apps.open-full-disk-access": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -933,16 +953,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Accessibility"
-          }
-        }
-      }
-    },
-    "computer-apps.permission-full-disk-access": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Full Disk Access"
           }
         }
       }
@@ -973,16 +983,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Click, type, and scroll in app interfaces."
-          }
-        }
-      }
-    },
-    "computer-apps.permission.full-disk-access.subtitle": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Only for Safari automation; one plist key."
           }
         }
       }
@@ -1137,16 +1137,6 @@
         }
       }
     },
-    "error.safari_restart_required": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The Safari setting is saved, but Safari has not read it yet. Quit Safari (⌘Q), open it again, then check the status."
-          }
-        }
-      }
-    },
     "error.unauthorized": {
       "localizations": {
         "en": {
@@ -1163,16 +1153,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Something went wrong, so the request did not run. Check the current state and try again."
-          }
-        }
-      }
-    },
-    "error.webdriver_plist_denied": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Anton-CU does not have Full Disk Access, so it did not change the Safari setting. Add Anton-CU in System Settings ▸ Privacy & Security ▸ Full Disk Access, then relaunch the app and try again."
           }
         }
       }
@@ -1212,7 +1192,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Guiding — Anton-CU opens the exact System Settings pane and polls until the switch is on."
+            "value": "Permission guide — docked 16 pt beside System Settings (left or right), never below; shown alone while a permission is missing. Preview `?variant=legacy` and `?phase=accessibility|screen-recording-on|done`."
           }
         }
       }
@@ -1257,26 +1237,6 @@
         }
       }
     },
-    "onboarding.full-disk-access": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Full Disk Access"
-          }
-        }
-      }
-    },
-    "onboarding.full-disk-access.subtitle": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Only needed to turn on Safari automation"
-          }
-        }
-      }
-    },
     "onboarding.guide": {
       "localizations": {
         "en": {
@@ -1287,12 +1247,32 @@
         }
       }
     },
+    "onboarding.guide.choose-app": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+ → Choose App…"
+          }
+        }
+      }
+    },
+    "onboarding.guide.done": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
+          }
+        }
+      }
+    },
     "onboarding.guide.drag": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Drag Anton-CU into the Accessibility list above, then turn on its switch. / Use + and Choose App in System & App Protection Override to select Anton-CU, then enable it."
+            "value": "Drag Anton-CU into the Accessibility list above, then turn on its switch. / Use + → Choose App… in System & App Protection Override to select Anton-CU and approve the request."
           }
         }
       }
@@ -1302,7 +1282,47 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "In the Accessibility list, turn on the switch for Anton-CU. If it isn't listed, drag Anton-CU into the list, then turn it on. / In System Settings ▸ Privacy & Security ▸ System & App Protection Override, choose + and Choose App, select Anton-CU, and enable it."
+            "value": "In the Accessibility list, turn on the switch for Anton-CU. If it isn't listed, drag Anton-CU into the list, then turn it on. / In System Settings ▸ Privacy & Security ▸ System & App Protection Override, click +, choose Choose App…, select Anton-CU, and approve the request."
+          }
+        }
+      }
+    },
+    "onboarding.guide.screen-recording": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System Settings · Privacy & Security · Screen Recording / System Settings · Privacy & Security · Screen & System Audio Recording"
+          }
+        }
+      }
+    },
+    "onboarding.guide.screen-recording.hint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In the Screen Recording list, turn on the switch for Anton-CU. If it isn't listed, drag Anton-CU into the list, then turn it on. Then choose Finish & apply to relaunch Anton-CU. / In System Settings ▸ Privacy & Security ▸ Screen & System Audio Recording, click + (Add), select Anton-CU, and turn it on. Then choose Finish & apply to relaunch Anton-CU."
+          }
+        }
+      }
+    },
+    "onboarding.guide.screen-recording.on": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screen Recording is on. Choose Finish & apply to relaunch Anton-CU. / Screen & System Audio Recording is on. Choose Finish & apply to relaunch Anton-CU."
+          }
+        }
+      }
+    },
+    "onboarding.guide.screen-recording.waiting": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for the Screen Recording switch to be turned on. / Waiting for Anton-CU to be enabled in Screen & System Audio Recording."
           }
         }
       }
@@ -1312,7 +1332,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Accessibility is on. / Anton-CU is enabled in System & App Protection Override."
+            "value": "Accessibility is on. / Anton-CU is allowed in System Settings ▸ Privacy & Security ▸ System & App Protection Override."
           }
         }
       }
@@ -1322,7 +1342,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Waiting for the Accessibility switch to be turned on. / Waiting for Anton-CU to be enabled in System & App Protection Override."
+            "value": "Waiting for the Accessibility switch to be turned on. / Waiting for Anton-CU to be allowed in System Settings ▸ Privacy & Security ▸ System & App Protection Override."
           }
         }
       }
@@ -1332,7 +1352,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Turning on Screen Recording may require relaunching Anton-CU. Full Disk Access cannot be prompted: add Anton-CU in System Settings ▸ Privacy & Security ▸ Full Disk Access, and it is only needed for Safari automation. / Turning on Screen Recording may require relaunching Anton-CU. To allow app control, use System Settings ▸ Privacy & Security ▸ System & App Protection Override: choose +, then Choose App, select Anton-CU, and enable it. Full Disk Access cannot be prompted: add Anton-CU in System Settings ▸ Privacy & Security ▸ Full Disk Access, and it is only needed for Safari automation."
+            "value": "Turning on Screen Recording may require relaunching Anton-CU. / Turning on Screen Recording may require relaunching Anton-CU. To allow app control, use System Settings ▸ Privacy & Security ▸ System & App Protection Override: click +, choose Choose App…, select Anton-CU, and approve the request."
           }
         }
       }
@@ -1567,12 +1587,32 @@
         }
       }
     },
+    "panel.close-safari-setup": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close"
+          }
+        }
+      }
+    },
     "panel.computer-apps": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Computer apps"
+          }
+        }
+      }
+    },
+    "panel.copy-safaridriver-enable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy command / Copied"
           }
         }
       }
@@ -1667,6 +1707,26 @@
         }
       }
     },
+    "panel.open-safari-settings": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Safari Settings"
+          }
+        }
+      }
+    },
+    "panel.open-safari-setup": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set up"
+          }
+        }
+      }
+    },
     "panel.open-settings": {
       "localizations": {
         "en": {
@@ -1692,7 +1752,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Screen Recording is missing. Accessibility is granted."
+            "value": "Accessibility and Screen Recording are granted. / Screen Recording is missing. Accessibility is granted. / Accessibility is missing. Screen Recording is granted. / Accessibility and Screen Recording are missing. / Checking permissions… / Permissions could not be checked."
           }
         }
       }
@@ -1732,7 +1792,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The setting is saved, but Safari only reads it when it starts. In Safari, choose Safari ▸ Quit Safari (⌘Q), then open Safari again."
+            "value": "Safari only reads the new setting when it starts. In Safari, choose Safari ▸ Quit Safari (⌘Q), then open Safari again."
           }
         }
       }
@@ -1777,12 +1837,32 @@
         }
       }
     },
+    "panel.safari-automation-steps": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Settings ▸ Advanced and turn on Show features for web developers. / Open Settings ▸ Developer and turn on Allow remote automation and external agents. / Quit Safari fully (Cmd+Q) and reopen it once after enabling."
+          }
+        }
+      }
+    },
     "panel.safari-automation.side-effect": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Checking opens a brief Safari automation window when it is enabled."
+          }
+        }
+      }
+    },
+    "panel.safari-driver-optional": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optional: if Safari's checkbox doesn't stick, paste `/usr/bin/safaridriver --enable` into Terminal and enter your administrator password. Anton-CU never opens Terminal for you."
           }
         }
       }
@@ -1802,7 +1882,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Off — no agent configuration is written. / Added to Claude Code, Codex, Gemini and Kimi Code. Safari automation is written by Anton-CU; restart Safari when prompted."
+            "value": "Off — no agent configuration is written. / Added to Claude Code, Codex, Gemini and Kimi Code. Safari automation is enabled in Safari Settings; restart Safari when prompted."
           }
         }
       }
@@ -1822,7 +1902,27 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Turning this on writes one Safari setting; a running Safari picks it up after a restart."
+            "value": "Safari automation is enabled in Safari Settings; no extra permission is needed."
+          }
+        }
+      }
+    },
+    "panel.safari-setup-dialog": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enable Safari automation"
+          }
+        }
+      }
+    },
+    "panel.safari-setup-done": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I've enabled it"
           }
         }
       }
@@ -2297,16 +2397,6 @@
         }
       }
     },
-    "security.permission-full-disk-access": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Full Disk Access"
-          }
-        }
-      }
-    },
     "security.permission-input-monitoring": {
       "localizations": {
         "en": {
@@ -2337,16 +2427,6 @@
         }
       }
     },
-    "security.permission.full-disk-access.subtitle": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Only for Safari automation; the service writes one plist key."
-          }
-        }
-      }
-    },
     "security.permission.input-monitoring.subtitle": {
       "localizations": {
         "en": {
@@ -2363,16 +2443,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Screen and window capture."
-          }
-        }
-      }
-    },
-    "security.proposal.note": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Design proposal — the original UI has no equivalent security view."
           }
         }
       }
@@ -2547,56 +2617,6 @@
         }
       }
     },
-    "settings.menu-bar-icon": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose"
-          }
-        }
-      }
-    },
-    "settings.menu-bar-icon.a11y": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose menu-bar icon"
-          }
-        }
-      }
-    },
-    "settings.menu-bar-icon.subtitle": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Status item shown in the menu bar."
-          }
-        }
-      }
-    },
-    "settings.menu-bar-icon.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Menu-bar icon"
-          }
-        }
-      }
-    },
-    "settings.menu-bar-icon.value": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shield"
-          }
-        }
-      }
-    },
     "settings.open-security": {
       "localizations": {
         "en": {
@@ -2683,26 +2703,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "No analytics, crash reporting, or usage data."
-          }
-        }
-      }
-    },
-    "settings.proposal.note": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Design proposal — settings and update states are consolidated here."
-          }
-        }
-      }
-    },
-    "settings.proposal.tag": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Proposal"
           }
         }
       }
@@ -2963,16 +2963,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Not required"
-          }
-        }
-      }
-    },
-    "state.permission.optional": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Optional"
           }
         }
       }

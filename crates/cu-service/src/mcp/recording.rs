@@ -42,7 +42,7 @@ pub const TOOL_NAMES: [&str; 4] = [
 ];
 
 /// The admin op that starts a recording session.
-const OP_RECORDING_START: &str = "recording.start";
+pub const OP_RECORDING_START: &str = "recording.start";
 
 /// The admin op that reports the recording state.
 const OP_RECORDING_STATUS: &str = "recording.status";
@@ -108,6 +108,20 @@ fn mapping(tool: &str) -> Option<&'static ToolMapping> {
 #[must_use]
 pub fn requires_consent(name: &str) -> bool {
     mapping(name).is_some_and(|entry| entry.consent)
+}
+
+/// Return the admin op that one recording tool forwards to, or `None` when
+/// `tool` is not a recording tool.
+#[must_use]
+pub fn admin_op(tool: &str) -> Option<&'static str> {
+    mapping(tool).map(|entry| entry.op)
+}
+
+/// Build the admin args for one recording tool with an optional remembered
+/// session id, or `None` when `tool` is not a recording tool.
+#[must_use]
+pub fn admin_arguments(tool: &str, session_id: Option<&str>) -> Option<Map<String, Value>> {
+    mapping(tool).map(|entry| build_admin_args(entry, session_id))
 }
 
 /// Return the tool failure object for a start without granted consent.
@@ -342,17 +356,22 @@ pub(crate) fn call_recording_tool<R: BufRead, W: Write, E: Write>(
         return Ok(consent_denied_value());
     }
     let args = admin_args(state, entry);
-    let value = client
+    let reply = client
         .call_admin(entry.op, args)
         .map_err(|error| RpcError::from_client(&error))?;
     if entry.op == OP_RECORDING_START {
-        remember_session(state, &value);
+        remember_session(state, &reply.value);
     }
-    Ok(value)
+    Ok(reply.into_mcp_result())
 }
 
 /// Build the admin args for one recording tool.
 fn admin_args(state: &RecordingState, entry: &ToolMapping) -> Map<String, Value> {
+    build_admin_args(entry, state.recording_session.as_deref())
+}
+
+/// Build the admin args for one mapping entry and remembered session id.
+fn build_admin_args(entry: &ToolMapping, session_id: Option<&str>) -> Map<String, Value> {
     let mut args = Map::new();
     if entry.consent {
         args.insert("consent".to_owned(), Value::Bool(true));
@@ -361,7 +380,7 @@ fn admin_args(state: &RecordingState, entry: &ToolMapping) -> Map<String, Value>
         args.insert("task_only".to_owned(), Value::Bool(true));
     }
     if entry.op == OP_RECORDING_STOP {
-        if let Some(session_id) = state.recording_session.as_deref() {
+        if let Some(session_id) = session_id {
             args.insert(
                 "session_id".to_owned(),
                 Value::String(session_id.to_owned()),

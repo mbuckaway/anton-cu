@@ -2,7 +2,6 @@
 
 //! Unit tests for the TCC permission runtime, waiter and OS-aware guide (RT71).
 
-use std::os::unix::fs::PermissionsExt;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -10,9 +9,9 @@ use std::time::Duration;
 use cu_core::clock::MockClock;
 
 use super::{
-    DEFAULT_TIMEOUT_MS, EnsureOutcome, EnsureRequest, FullDiskAccessError, FullDiskAccessState,
-    GuideKind, GuidePane, GuideResult, GuideVariant, MAX_TIMEOUT_MS, POLL_INTERVAL,
-    PermissionRuntime, PermissionSeams, PermissionValues, map_fda_errno, parse_os_version,
+    DEFAULT_TIMEOUT_MS, EnsureOutcome, EnsureRequest, GuideKind, GuidePane, GuideResult,
+    GuideVariant, MAX_TIMEOUT_MS, POLL_INTERVAL, PermissionRuntime, PermissionSeams,
+    PermissionValues, parse_os_version,
 };
 
 fn unused_clock() -> MockClock {
@@ -25,7 +24,6 @@ fn test_seams() -> PermissionSeams {
     PermissionSeams {
         probe_ax: Arc::new(|| false),
         probe_screen: Arc::new(|| false),
-        probe_fda: Arc::new(|| Ok(FullDiskAccessState::Absent)),
         clock: Arc::new(unused_clock()),
         sleeper: Arc::new(|_| {}),
         os_version: Arc::new(|| (27, 3)),
@@ -90,7 +88,6 @@ fn run_timeout(timeout_ms: u64, now_calls: usize) -> TimeoutRun {
     let request = EnsureRequest {
         needs_ax: true,
         needs_screen: true,
-        needs_fda: false,
         timeout_ms,
     };
     let outcome = runtime.ensure(&request);
@@ -110,10 +107,13 @@ fn guide_runtime(os_version: (u32, u32), verified: bool) -> PermissionRuntime {
     PermissionRuntime::with_seams(seams).with_override_pane_verified(verified)
 }
 
-fn fda_runtime(result: Result<FullDiskAccessState, FullDiskAccessError>) -> PermissionRuntime {
-    let mut seams = test_seams();
-    seams.probe_fda = Arc::new(move || result);
-    PermissionRuntime::with_seams(seams)
+fn default_system_runtime(os_version: (u32, u32)) -> PermissionRuntime {
+    PermissionRuntime::with_seams(PermissionSeams {
+        probe_ax: Arc::new(|| true),
+        probe_screen: Arc::new(|| false),
+        os_version: Arc::new(move || os_version),
+        ..super::system_seams()
+    })
 }
 
 #[test]
@@ -191,7 +191,6 @@ fn test_permissions_ensure_satisfied_immediately_returns_without_sleeping() {
     let request = EnsureRequest {
         needs_ax: true,
         needs_screen: true,
-        needs_fda: false,
         timeout_ms: 240_000,
     };
 
@@ -216,7 +215,6 @@ fn test_permissions_ensure_no_requirements_is_satisfied_immediately() {
     let request = EnsureRequest {
         needs_ax: false,
         needs_screen: false,
-        needs_fda: false,
         timeout_ms: 240_000,
     };
 
@@ -243,7 +241,6 @@ fn test_permissions_ensure_accessibility_only_ignores_missing_screen() {
     let request = EnsureRequest {
         needs_ax: true,
         needs_screen: false,
-        needs_fda: false,
         timeout_ms: 240_000,
     };
 
@@ -270,7 +267,6 @@ fn test_permissions_ensure_screen_only_ignores_missing_accessibility() {
     let request = EnsureRequest {
         needs_ax: false,
         needs_screen: true,
-        needs_fda: false,
         timeout_ms: 240_000,
     };
 
@@ -285,38 +281,6 @@ fn test_permissions_ensure_screen_only_ignores_missing_accessibility() {
             screen_recording: true,
         })
     );
-}
-
-#[test]
-fn test_permissions_ensure_needs_fda_never_waits_or_probes_fda() {
-    // Arrange
-    let fda_calls = Arc::new(AtomicUsize::new(0));
-    let counter = Arc::clone(&fda_calls);
-    let mut seams = test_seams();
-    seams.probe_fda = Arc::new(move || {
-        counter.fetch_add(1, Ordering::SeqCst);
-        Ok(FullDiskAccessState::Denied)
-    });
-    let runtime = PermissionRuntime::with_seams(seams);
-    let request = EnsureRequest {
-        needs_ax: false,
-        needs_screen: false,
-        needs_fda: true,
-        timeout_ms: 240_000,
-    };
-
-    // Act
-    let outcome = runtime.ensure(&request);
-
-    // Assert
-    assert_eq!(
-        outcome,
-        EnsureOutcome::Satisfied(PermissionValues {
-            accessibility: false,
-            screen_recording: false,
-        })
-    );
-    assert_eq!(fda_calls.load(Ordering::SeqCst), 0);
 }
 
 #[test]
@@ -339,7 +303,6 @@ fn test_permissions_ensure_polls_every_500ms_until_satisfied() {
     let request = EnsureRequest {
         needs_ax: true,
         needs_screen: false,
-        needs_fda: false,
         timeout_ms: 10_000,
     };
 
@@ -472,7 +435,6 @@ fn test_permissions_ensure_stop_before_sleep_returns_timed_out() {
     let request = EnsureRequest {
         needs_ax: true,
         needs_screen: false,
-        needs_fda: false,
         timeout_ms: 240_000,
     };
 
@@ -516,7 +478,6 @@ fn test_permissions_ensure_stop_after_one_poll_returns_timed_out() {
     let request = EnsureRequest {
         needs_ax: true,
         needs_screen: false,
-        needs_fda: false,
         timeout_ms: 240_000,
     };
 
@@ -633,6 +594,42 @@ fn test_permissions_guide_at_27_3_verified_returns_override_pane() {
 }
 
 #[test]
+fn test_permissions_system_default_at_27_3_routes_to_override_pane() {
+    // Arrange
+    let runtime = default_system_runtime((27, 3));
+
+    // Act
+    let result = runtime.guide(GuideKind::Accessibility);
+
+    // Assert
+    assert_eq!(
+        result,
+        GuideResult {
+            variant: GuideVariant::SystemAppProtectionOverride,
+            pane: GuidePane::SystemAppProtectionOverride,
+            values: PermissionValues {
+                accessibility: true,
+                screen_recording: false,
+            },
+        }
+    );
+    assert_eq!(result.pane.as_str(), "system_app_protection_override");
+}
+
+#[test]
+fn test_permissions_system_default_at_27_4_routes_to_override_pane() {
+    // Arrange
+    let runtime = default_system_runtime((27, 4));
+
+    // Act
+    let result = runtime.guide(GuideKind::Accessibility);
+
+    // Assert
+    assert_eq!(result.variant, GuideVariant::SystemAppProtectionOverride);
+    assert_eq!(result.pane, GuidePane::SystemAppProtectionOverride);
+}
+
+#[test]
 fn test_permissions_guide_wire_strings_avoid_bypass_wording() {
     // Act
     let strings = [
@@ -698,146 +695,6 @@ fn test_permissions_guide_reinvokes_probes_without_cache() {
 }
 
 #[test]
-fn test_permissions_full_disk_access_returns_granted() {
-    // Arrange
-    let runtime = fda_runtime(Ok(FullDiskAccessState::Granted));
-
-    // Act
-    let state = runtime.full_disk_access();
-
-    // Assert
-    assert_eq!(state, Ok(FullDiskAccessState::Granted));
-}
-
-#[test]
-fn test_permissions_full_disk_access_returns_denied() {
-    // Arrange
-    let runtime = fda_runtime(Ok(FullDiskAccessState::Denied));
-
-    // Act
-    let state = runtime.full_disk_access();
-
-    // Assert
-    assert_eq!(state, Ok(FullDiskAccessState::Denied));
-}
-
-#[test]
-fn test_permissions_full_disk_access_returns_absent() {
-    // Arrange
-    let runtime = fda_runtime(Ok(FullDiskAccessState::Absent));
-
-    // Act
-    let state = runtime.full_disk_access();
-
-    // Assert
-    assert_eq!(state, Ok(FullDiskAccessState::Absent));
-}
-
-#[test]
-fn test_permissions_full_disk_access_returns_platform_error() {
-    // Arrange
-    let runtime = fda_runtime(Err(FullDiskAccessError::Platform(5)));
-
-    // Act
-    let state = runtime.full_disk_access();
-
-    // Assert
-    assert_eq!(state, Err(FullDiskAccessError::Platform(5)));
-}
-
-#[test]
-fn test_permissions_full_disk_access_reinvokes_probe_without_cache() {
-    // Arrange
-    let calls = Arc::new(AtomicUsize::new(0));
-    let counter = Arc::clone(&calls);
-    let mut seams = test_seams();
-    seams.probe_fda = Arc::new(move || match counter.fetch_add(1, Ordering::SeqCst) {
-        0 => Ok(FullDiskAccessState::Granted),
-        _ => Ok(FullDiskAccessState::Denied),
-    });
-    let runtime = PermissionRuntime::with_seams(seams);
-
-    // Act
-    let first = runtime.full_disk_access();
-    let second = runtime.full_disk_access();
-
-    // Assert
-    assert_eq!(first, Ok(FullDiskAccessState::Granted));
-    assert_eq!(second, Ok(FullDiskAccessState::Denied));
-    assert_eq!(calls.load(Ordering::SeqCst), 2);
-}
-
-#[test]
-fn test_permissions_full_disk_access_state_as_str_covers_variants() {
-    assert_eq!(FullDiskAccessState::Granted.as_str(), "granted");
-    assert_eq!(FullDiskAccessState::Denied.as_str(), "denied");
-    assert_eq!(FullDiskAccessState::Absent.as_str(), "absent");
-}
-
-#[test]
-fn test_permissions_full_disk_access_error_display_names_the_platform_code() {
-    // Act
-    let text = FullDiskAccessError::Platform(13).to_string();
-
-    // Assert
-    assert_eq!(text, "full disk access probe failed with platform error 13");
-}
-
-#[test]
-fn full_disk_access_probe() -> Result<(), Box<dyn std::error::Error>> {
-    // Arrange: a real directory, a missing path and a mode-000 directory.
-    let temp = tempfile::tempdir()?;
-    let directory = temp.path().join("WebDriver");
-    std::fs::create_dir(&directory)?;
-
-    // Act: the probe opens the directory with open(O_RDONLY|O_DIRECTORY|O_CLOEXEC).
-    let granted = super::full_disk_access_probe(&directory);
-    let absent = super::full_disk_access_probe(&temp.path().join("missing"));
-
-    // Assert
-    assert_eq!(granted, Ok(FullDiskAccessState::Granted));
-    assert_eq!(absent, Ok(FullDiskAccessState::Absent));
-
-    // Arrange: mode 000 is visible to stat but the open call fails with the real errno.
-    let locked = temp.path().join("locked");
-    std::fs::create_dir(&locked)?;
-    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000))?;
-
-    // Act
-    let denied = super::full_disk_access_probe(&locked);
-    let stat = std::fs::metadata(&locked);
-    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755))?;
-
-    // Assert: a stat-based probe would return Granted, so this proves the open-based probe.
-    assert_eq!(stat.map(|metadata| metadata.is_dir()).ok(), Some(true));
-    assert_eq!(denied, Err(FullDiskAccessError::Platform(libc::EACCES)));
-    Ok(())
-}
-
-#[test]
-fn test_permissions_map_fda_errno_eperm_returns_denied() {
-    assert_eq!(map_fda_errno(libc::EPERM), Ok(FullDiskAccessState::Denied));
-}
-
-#[test]
-fn test_permissions_map_fda_errno_enoent_returns_absent() {
-    assert_eq!(map_fda_errno(libc::ENOENT), Ok(FullDiskAccessState::Absent));
-}
-
-#[test]
-fn test_permissions_map_fda_errno_eacces_returns_platform_error() {
-    assert_eq!(
-        map_fda_errno(libc::EACCES),
-        Err(FullDiskAccessError::Platform(libc::EACCES))
-    );
-}
-
-#[test]
-fn test_permissions_map_fda_errno_arbitrary_returns_platform_error() {
-    assert_eq!(map_fda_errno(42), Err(FullDiskAccessError::Platform(42)));
-}
-
-#[test]
 fn test_permissions_fda_sources_forbid_escalation_and_tcc_database_writes() {
     // Arrange
     let permissions = include_str!("../permissions.rs");
@@ -883,14 +740,14 @@ fn test_permissions_parse_os_version_rejects_malformed_input() {
 }
 
 #[test]
-fn test_permissions_system_runtime_debug_reports_the_override_flag() {
+fn test_permissions_system_runtime_debug_reports_verified_override_flag() {
     // Act
     let runtime = PermissionRuntime::system();
 
     // Assert
     assert_eq!(
         format!("{runtime:?}"),
-        "PermissionRuntime { override_pane_verified: false, .. }"
+        "PermissionRuntime { override_pane_verified: true, .. }"
     );
 }
 

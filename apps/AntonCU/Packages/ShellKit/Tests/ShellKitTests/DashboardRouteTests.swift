@@ -51,9 +51,11 @@ import Testing
         #expect(model.controls.map(\.a11y) == screen.controls.map(\.a11y))
         #expect(model.controls.map(\.role) == screen.controls.map(\.role))
         #expect(model.controls.map(\.copyKey) == screen.controls.map(\.copyKey))
-        #expect(model.controls.count == 27)
+        #expect(model.controls.count == 35)
         #expect(server.adminRequestCount(op: "status.get") == 1)
 
+        #expect(model.permissionSummaryKey == "panel.permissions.summary")
+        #expect(model.permissionSummaryVariant == 1)
         let securityLine = try #require(model.controls.first { $0.testID == "security-line" })
         #expect(securityLine.copyKey == "panel.security-line")
         let securityCopy = try #require(try CatalogFixture.value(for: "panel.security-line"))
@@ -99,7 +101,7 @@ import Testing
 
         #expect(model.statusError == .disconnected)
         #expect(model.statusError?.copyKey == "error.disconnected")
-        #expect(model.controls.count == 27)
+        #expect(model.controls.count == 35)
         #expect(model.agentRows.isEmpty)
     }
 
@@ -139,7 +141,7 @@ import Testing
         #expect(control.isEnabled == true)
         #expect(model.updateStateKey == "state.update.up-to-date")
         #expect(model.footerKeys == ["common.footer.version", "state.update.up-to-date"])
-        #expect(model.controls.count == 27)
+        #expect(model.controls.count == 35)
         let copy = try #require(try CatalogFixture.value(for: "state.update.up-to-date"))
         #expect(!copy.isEmpty)
     }
@@ -202,7 +204,7 @@ import Testing
         #expect(model.footerKeys == ["common.footer.version", "state.update.up-to-date"])
         #expect(model.runtimeVersion == "0.7.10")
         #expect(model.controls.map(\.copyKey).contains("panel.check-updates"))
-        #expect(model.controls.count == 27)
+        #expect(model.controls.count == 35)
         let viewSource = try RepoPaths.text(
             at: "apps/AntonCU/Packages/ShellKit/Sources/ShellKit/Panel/DashboardView.swift"
         )

@@ -3,7 +3,6 @@
 //! Unit tests for the safe FFI decision wrappers (TCC-free, injected callbacks).
 
 use std::os::fd::AsRawFd;
-use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
 use std::ptr;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -35,8 +34,8 @@ use super::{
     decode_elements_list, decode_jpeg_rgba, element_pid, element_window_id, elements_equal,
     encode_jpeg_rgba, flock_exclusive_nonblocking, framework_string_key, get_pid_with,
     image_to_rgba, is_ax_value, is_tap_disabled_event_type, no_prompt_options, nsstring_to_string,
-    number_description, open_directory, pasteboard_is_plain_text_only, peer_audit_token_raw,
-    peer_euid, prime_chromium_ax, prime_chromium_ax_with, raw_cg_window, read_ax_string_with,
+    number_description, pasteboard_is_plain_text_only, peer_audit_token_raw, peer_euid,
+    prime_chromium_ax, prime_chromium_ax_with, raw_cg_window, read_ax_string_with,
     read_bulk_attributes_raw, read_cg_bounds, readback_capture, readback_with, recv_with_timeout,
     resolve_element_with, retain_cgimage, screen_recording_granted, scroll_event_fields,
     scroll_event_integer_field, scroll_event_location, sec_code_identity,
@@ -3901,63 +3900,6 @@ fn test_ffi_accessibility_trust_without_prompt_matches_the_plain_probe() {
 
     // Assert
     assert_eq!(with_options, plain);
-}
-
-#[test]
-fn test_ffi_open_directory_missing_path_returns_enoent() -> Result<(), Box<dyn std::error::Error>> {
-    // Arrange
-    let temp = tempfile::tempdir()?;
-    let missing = temp.path().join("absent");
-
-    // Act
-    let result = open_directory(&missing);
-
-    // Assert
-    assert_eq!(result, Err(libc::ENOENT));
-    Ok(())
-}
-
-#[test]
-fn test_ffi_open_directory_real_directory_returns_ok() -> Result<(), Box<dyn std::error::Error>> {
-    // Arrange
-    let temp = tempfile::tempdir()?;
-
-    // Act
-    let result = open_directory(temp.path());
-
-    // Assert
-    assert_eq!(result, Ok(()));
-    Ok(())
-}
-
-#[test]
-fn test_ffi_open_directory_mode_zero_directory_returns_eacces()
--> Result<(), Box<dyn std::error::Error>> {
-    // Arrange
-    let temp = tempfile::tempdir()?;
-    let locked = temp.path().join("locked");
-    std::fs::create_dir(&locked)?;
-    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000))?;
-
-    // Act
-    let result = open_directory(&locked);
-    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755))?;
-
-    // Assert
-    assert_eq!(result, Err(libc::EACCES));
-    Ok(())
-}
-
-#[test]
-fn test_ffi_open_directory_interior_nul_path_returns_einval() {
-    // Arrange
-    let path = std::path::Path::new("bad\0path");
-
-    // Act
-    let result = open_directory(path);
-
-    // Assert
-    assert_eq!(result, Err(libc::EINVAL));
 }
 
 #[test]

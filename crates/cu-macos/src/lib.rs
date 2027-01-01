@@ -27,4 +27,3 @@ pub mod record;
 pub mod safari_automation;
 pub mod signals;
 pub mod skylight;
-pub mod webdriver;

@@ -1,240 +1,248 @@
 // SPDX-License-Identifier: MIT
 
-//! Unit tests for the binary entry point's start-up checks.
+//! Unit tests for the binary entry point's exit codes, version and update result.
 
-use std::cell::Cell;
-use std::io::{self, Write};
+use std::io::{self, Cursor};
 
 use cu_core::update::UpdateError;
 use cu_service::update::UpdateOutcome;
 
-use super::{StartupError, finish_update, home_from, start};
-use crate::cli::RunError;
+use super::cli::{
+    EXIT_FAILURE, EXIT_OK, EXIT_USAGE, RunError, entry_with, finish_update, version_banner,
+};
 
 #[test]
-fn test_main_home_from_a_path_returns_it() {
+fn test_main_entry_version_without_home_writes_the_banner() {
     // Arrange
-    let home = Some("/Users/ada".to_owned());
-
-    // Act
-    let result = home_from(home);
-
-    // Assert
-    assert_eq!(result, Ok("/Users/ada".to_owned()));
-}
-
-#[test]
-fn test_main_home_from_an_empty_value_returns_the_typed_error() {
-    // Arrange
-    let home = Some(String::new());
-
-    // Act
-    let result = home_from(home);
-
-    // Assert
-    assert_eq!(result, Err(StartupError::HomeUnset));
-}
-
-#[test]
-fn test_main_home_from_none_returns_the_typed_error() {
-    // Arrange
-    let home = None;
-
-    // Act
-    let result = home_from(home);
-
-    // Assert
-    assert_eq!(result, Err(StartupError::HomeUnset));
-}
-
-#[test]
-fn test_main_startup_error_display_names_the_missing_home() {
-    // Arrange
-    let error = StartupError::HomeUnset;
-
-    // Act
-    let message = error.to_string();
-
-    // Assert
-    assert_eq!(message, "the HOME environment variable is not set");
-}
-
-#[test]
-fn test_main_startup_error_display_forwards_a_verb_failure() {
-    // Arrange
-    let error = StartupError::Run(super::cli::RunError::Verb(super::cli::VerbError::Missing));
-
-    // Act
-    let message = error.to_string();
-
-    // Assert
-    assert_eq!(message, "missing command verb; use service, mcp or update");
-}
-
-#[test]
-fn test_main_startup_error_display_names_the_version_output_failure() {
-    // Arrange
-    let error = StartupError::Output(io::ErrorKind::BrokenPipe);
-
-    // Act
-    let message = error.to_string();
-
-    // Assert
-    assert_eq!(message, "failed to write the version: BrokenPipe");
-}
-
-#[test]
-fn test_main_start_version_without_home_writes_the_version() {
-    // Arrange
+    let mut stdin = Cursor::new(Vec::new());
     let mut stdout = Vec::new();
-    let calls = Cell::new(0_usize);
+    let mut stderr = Vec::new();
 
     // Act
-    let result = start(vec!["--version".to_owned()], None, &mut stdout, |_, _| {
-        calls.set(calls.get().saturating_add(1));
-        Ok(())
-    });
-
-    // Assert
-    assert_eq!(result, Ok(()));
-    assert_eq!(
-        stdout,
-        format!("{}\n", env!("CARGO_PKG_VERSION")).into_bytes()
-    );
-    assert_eq!(calls.get(), 0);
-}
-
-#[test]
-fn test_main_start_version_with_home_skips_the_verb() {
-    // Arrange
-    let mut stdout = Vec::new();
-    let calls = Cell::new(0_usize);
-
-    // Act
-    let result = start(
+    let code = entry_with(
         vec!["--version".to_owned()],
-        Some("/Users/ada".to_owned()),
+        None,
+        false,
+        &mut stdin,
         &mut stdout,
-        |_, _| {
-            calls.set(calls.get().saturating_add(1));
-            Ok(())
-        },
+        &mut stderr,
+        |_| None,
     );
 
     // Assert
-    assert_eq!(result, Ok(()));
+    assert_eq!(code, EXIT_OK);
+    assert_eq!(stdout, version_banner().as_bytes().to_vec());
+    assert_eq!(stderr, Vec::<u8>::new());
+}
+
+#[test]
+fn test_main_entry_version_output_failure_returns_failure() {
+    // Arrange
+    let mut stdin = Cursor::new(Vec::new());
+    let mut stdout: &mut [u8] = &mut [];
+    let mut stderr = Vec::new();
+
+    // Act
+    let code = entry_with(
+        vec!["--version".to_owned()],
+        None,
+        false,
+        &mut stdin,
+        &mut stdout,
+        &mut stderr,
+        |_| None,
+    );
+
+    // Assert
+    assert_eq!(code, EXIT_FAILURE);
     assert_eq!(
-        stdout,
-        format!("{}\n", env!("CARGO_PKG_VERSION")).into_bytes()
+        String::from_utf8(stderr).unwrap_or_default(),
+        "failed to write the version: WriteZero\n"
     );
-    assert_eq!(calls.get(), 0);
 }
 
 #[test]
-fn test_main_start_version_failure_reports_the_output_error() {
+fn test_main_entry_help_output_failure_returns_failure() {
     // Arrange
-    let mut stdout = FailingWriter;
-    let calls = Cell::new(0_usize);
+    let mut stdin = Cursor::new(Vec::new());
+    let mut stdout: &mut [u8] = &mut [];
+    let mut stderr = Vec::new();
 
     // Act
-    let result = start(vec!["--version".to_owned()], None, &mut stdout, |_, _| {
-        calls.set(calls.get().saturating_add(1));
-        Ok(())
-    });
-
-    // Assert
-    assert_eq!(result, Err(StartupError::Output(io::ErrorKind::BrokenPipe)));
-    assert_eq!(calls.get(), 0);
-}
-
-#[test]
-fn test_main_start_service_without_home_returns_home_unset() {
-    // Arrange
-    let mut stdout = Vec::new();
-    let calls = Cell::new(0_usize);
-
-    // Act
-    let result = start(vec!["service".to_owned()], None, &mut stdout, |_, _| {
-        calls.set(calls.get().saturating_add(1));
-        Ok(())
-    });
-
-    // Assert
-    assert_eq!(result, Err(StartupError::HomeUnset));
-    assert!(stdout.is_empty());
-    assert_eq!(calls.get(), 0);
-}
-
-#[test]
-fn test_main_start_service_with_home_runs_the_verb() {
-    // Arrange
-    let mut stdout = Vec::new();
-    let mut seen_home = None;
-    let mut seen_args = Vec::new();
-
-    // Act
-    let result = start(
-        vec!["service".to_owned()],
-        Some("/Users/ada".to_owned()),
+    let code = entry_with(
+        vec!["--help".to_owned()],
+        None,
+        false,
+        &mut stdin,
         &mut stdout,
-        |home, command_args| {
-            seen_home = Some(home);
-            seen_args = command_args;
-            Ok(())
-        },
+        &mut stderr,
+        |_| None,
     );
 
     // Assert
-    assert_eq!(result, Ok(()));
-    assert!(stdout.is_empty());
-    assert_eq!(seen_home, Some("/Users/ada".to_owned()));
-    assert_eq!(seen_args, ["service".to_owned()]);
+    assert_eq!(code, EXIT_FAILURE);
 }
 
 #[test]
-fn test_main_start_verb_failure_is_wrapped_as_run() {
+fn test_main_entry_help_without_home_lists_tools_and_session() {
     // Arrange
+    let mut stdin = Cursor::new(Vec::new());
     let mut stdout = Vec::new();
+    let mut stderr = Vec::new();
 
     // Act
-    let result = start(
-        vec!["mcp".to_owned()],
-        Some("/Users/ada".to_owned()),
+    let code = entry_with(
+        vec!["--help".to_owned()],
+        None,
+        false,
+        &mut stdin,
         &mut stdout,
-        |_, _| Err(RunError::McpExit(2)),
+        &mut stderr,
+        |_| None,
     );
+    let text = String::from_utf8(stdout).unwrap_or_default();
 
     // Assert
-    assert_eq!(result, Err(StartupError::Run(RunError::McpExit(2))));
+    assert_eq!(code, EXIT_OK);
+    assert_eq!(stderr, Vec::<u8>::new());
+    assert!(text.contains("list-apps"));
+    assert!(text.contains("get-app-state"));
+    assert!(text.contains("event-stream-start"));
+    assert!(text.contains("session"));
+    assert!(text.contains("service"));
+    assert!(text.contains("mcp"));
+    assert!(text.contains("update"));
 }
 
 #[test]
-fn test_main_startup_error_display_reports_already_running() {
+fn test_main_entry_unknown_subcommand_returns_usage_exit_code() {
     // Arrange
-    let error = StartupError::Run(RunError::Server(crate::server::ServerError::AlreadyRunning));
+    let mut stdin = Cursor::new(Vec::new());
+    let mut stdout = Vec::new();
+    let mut stderr = Vec::new();
 
     // Act
-    let message = error.to_string();
+    let code = entry_with(
+        vec!["bogus".to_owned()],
+        Some("/Users/ada".to_owned()),
+        false,
+        &mut stdin,
+        &mut stdout,
+        &mut stderr,
+        |_| None,
+    );
+    let text = String::from_utf8(stderr).unwrap_or_default();
 
     // Assert
+    assert_eq!(code, EXIT_USAGE);
+    assert!(text.contains("bogus"), "stderr: {text}");
+}
+
+#[test]
+fn test_main_entry_missing_subcommand_returns_usage_exit_code() {
+    // Arrange
+    let mut stdin = Cursor::new(Vec::new());
+    let mut stdout = Vec::new();
+    let mut stderr = Vec::new();
+
+    // Act
+    let code = entry_with(
+        Vec::new(),
+        Some("/Users/ada".to_owned()),
+        false,
+        &mut stdin,
+        &mut stdout,
+        &mut stderr,
+        |_| None,
+    );
+    let text = String::from_utf8(stderr).unwrap_or_default();
+
+    // Assert
+    assert_eq!(code, EXIT_USAGE);
+    assert!(text.contains("Usage"), "stderr: {text}");
+}
+
+#[test]
+fn test_main_entry_missing_home_returns_failure() {
+    // Arrange
+    let mut stdin = Cursor::new(Vec::new());
+    let mut stdout = Vec::new();
+    let mut stderr = Vec::new();
+
+    // Act
+    let code = entry_with(
+        vec!["list-apps".to_owned()],
+        None,
+        false,
+        &mut stdin,
+        &mut stdout,
+        &mut stderr,
+        |_| None,
+    );
+
+    // Assert
+    assert_eq!(code, EXIT_FAILURE);
     assert_eq!(
-        message,
-        "already running: the single-instance lock is held by another instance"
+        String::from_utf8(stderr).unwrap_or_default(),
+        "the HOME environment variable is not set\n"
     );
 }
 
 #[test]
-fn test_main_run_mcp_without_token_reports_client_error() -> Result<(), Box<dyn std::error::Error>>
+fn test_main_entry_mcp_without_token_reports_client_error() -> Result<(), Box<dyn std::error::Error>>
 {
-    // Arrange: an explicit temp home and an injected lookup that ignores ambient ANTON_CU_DATA_DIR.
+    // Arrange
     let temp = tempfile::tempdir()?;
     let home = temp.path().to_string_lossy().into_owned();
+    let mut stdin = Cursor::new(Vec::new());
+    let mut stdout = Vec::new();
+    let mut stderr = Vec::new();
 
     // Act
-    let result = super::run_mcp_with_env(&home, |_| None);
+    let code = entry_with(
+        vec!["mcp".to_owned()],
+        Some(home),
+        false,
+        &mut stdin,
+        &mut stdout,
+        &mut stderr,
+        |_| None,
+    );
+    let text = String::from_utf8(stderr)?;
 
     // Assert
-    assert!(matches!(result, Err(RunError::McpClient(_))));
+    assert_eq!(code, EXIT_FAILURE);
+    assert!(stdout.is_empty());
+    assert!(text.starts_with("client failed: unavailable: cannot read the runtime token: "));
+    Ok(())
+}
+
+#[test]
+fn test_main_entry_tool_without_token_reports_client_error()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let temp = tempfile::tempdir()?;
+    let home = temp.path().to_string_lossy().into_owned();
+    let mut stdin = Cursor::new(Vec::new());
+    let mut stdout = Vec::new();
+    let mut stderr = Vec::new();
+
+    // Act
+    let code = entry_with(
+        vec!["list-apps".to_owned()],
+        Some(home),
+        false,
+        &mut stdin,
+        &mut stdout,
+        &mut stderr,
+        |_| None,
+    );
+    let text = String::from_utf8(stderr)?;
+
+    // Assert
+    assert_eq!(code, EXIT_FAILURE);
+    assert!(stdout.is_empty());
+    assert!(text.starts_with("client failed: unavailable: cannot read the runtime token: "));
     Ok(())
 }
 
@@ -268,6 +276,10 @@ fn test_main_finish_update_failure_writes_error_code_and_returns_update_error() 
         out,
         b"{\"ok\":false,\"error_code\":\"update_not_prepared\"}\n".to_vec()
     );
+    assert_eq!(
+        RunError::Update(UpdateError::NotPrepared).to_string(),
+        "update failed: no prepared update exists"
+    );
 }
 
 #[test]
@@ -283,16 +295,4 @@ fn test_main_finish_update_output_failure_returns_output_error() {
 
     // Assert
     assert_eq!(result, Err(RunError::Output(io::ErrorKind::WriteZero)));
-}
-
-struct FailingWriter;
-
-impl Write for FailingWriter {
-    fn write(&mut self, _buffer: &[u8]) -> io::Result<usize> {
-        Err(io::Error::new(io::ErrorKind::BrokenPipe, "closed"))
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
 }

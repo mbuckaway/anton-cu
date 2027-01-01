@@ -17,7 +17,7 @@ use crate::observation::render::{
     NodePage, RenderOptions, node_page_with_filter, render_app_state,
 };
 use crate::observation::snapshot::store::{ObservedSnapshotStore, SnapshotPublish};
-use crate::observation::snapshot::{AxSnapshot, Bounds};
+use crate::observation::snapshot::{AxSnapshot, Bounds, ScreenshotDimensions};
 use crate::platform::{
     AppClassification, Capture, CaptureRequest, ObservationProvider, Permissions, PlatformError,
     PlatformWindow, ProcessAndWindows,
@@ -610,7 +610,7 @@ fn run_ax(context: AxRun<'_>) -> Result {
             return Result::failure(error.to_string());
         }
     }
-    let (attachments, screenshot_extras) = if args.mode == Mode::Full {
+    let (attachments, screenshot_dimensions, screenshot_extras) = if args.mode == Mode::Full {
         match screenshots_for(
             capture,
             pid,
@@ -623,14 +623,14 @@ fn run_ax(context: AxRun<'_>) -> Result {
             captured_extras,
             cap_hit,
         ) {
-            Ok((attachments, final_cap_hit, attached_extras)) => {
+            Ok((attachments, dimensions, final_cap_hit, attached_extras)) => {
                 cap_hit = final_cap_hit;
-                (attachments, attached_extras)
+                (attachments, dimensions, attached_extras)
             }
             Err(result) => return *result,
         }
     } else {
-        (Vec::new(), captured_extras)
+        (Vec::new(), None, captured_extras)
     };
     let accounted_extras = if args.mode == Mode::Full && capture.is_some() {
         screenshot_extras
@@ -645,6 +645,7 @@ fn run_ax(context: AxRun<'_>) -> Result {
         snapshot.app = app_bundle.clone().unwrap_or_default();
     }
     snapshot.node_count = node_count;
+    snapshot.screenshot = screenshot_dimensions;
     let (has_more, next_offset) = pagination(args, node_count);
     let window_title = target_window
         .as_ref()
@@ -694,12 +695,17 @@ fn run_ax(context: AxRun<'_>) -> Result {
         next_offset,
         has_cef: classification.has_cef,
         has_chromium_input_surface: classification.has_chromium_input_surface,
+        screenshot_width: screenshot_dimensions.map(|dimensions| i64::from(dimensions.width)),
+        screenshot_height: screenshot_dimensions.map(|dimensions| i64::from(dimensions.height)),
         recovery: None,
         attachments,
         error: None,
         ..Result::default()
     }
 }
+
+/// The screenshot attachments, primary dimensions, cap state and extra count.
+type ScreenshotOutcome = (Vec<Attachment>, Option<ScreenshotDimensions>, bool, usize);
 
 #[expect(
     clippy::too_many_arguments,
@@ -716,9 +722,9 @@ fn screenshots_for(
     started: Duration,
     captured_extras: usize,
     cap_hit: bool,
-) -> std::result::Result<(Vec<Attachment>, bool, usize), Box<Result>> {
+) -> std::result::Result<ScreenshotOutcome, Box<Result>> {
     let Some(capture) = capture else {
-        return Ok((Vec::new(), cap_hit, 0));
+        return Ok((Vec::new(), None, cap_hit, 0));
     };
     let detail = args.screenshot_detail.unwrap_or_default();
     let crop_to_rect = args.rect.as_ref().map(|rect| Bounds {
@@ -742,13 +748,17 @@ fn screenshots_for(
         maintain_window_capture: false,
         session_owner: None,
     };
-    match capture.capture(&primary_request) {
+    let dimensions = match capture.capture(&primary_request) {
         Ok(result) => {
             let data_base64 = encode_base64(&result.image_data);
             attachments.extend(top_level(&data_base64, Some("screenshot")));
+            ScreenshotDimensions {
+                width: result.pixel_width,
+                height: result.pixel_height,
+            }
         }
         Err(error) => return Err(Box::new(Result::failure(error.to_string()))),
-    }
+    };
     let mut attached_extras = 0_usize;
     let mut cap_hit = cap_hit;
     if include_extras {
@@ -789,7 +799,7 @@ fn screenshots_for(
             }
         }
     }
-    Ok((attachments, cap_hit, attached_extras))
+    Ok((attachments, Some(dimensions), cap_hit, attached_extras))
 }
 
 fn classify_and_prime(provider: &dyn ObservationProvider, pid: i32) -> AppClassification {
@@ -850,7 +860,7 @@ fn image_result(
     } else {
         Duration::ZERO
     };
-    let (attachments, _, _) = match screenshots_for(
+    let (attachments, dimensions, _, _) = match screenshots_for(
         capture,
         pid,
         args,
@@ -870,6 +880,8 @@ fn image_result(
         pid,
         app_bundle: app_bundle.unwrap_or_default(),
         tree_text: String::new(),
+        screenshot_width: dimensions.map(|dimensions| i64::from(dimensions.width)),
+        screenshot_height: dimensions.map(|dimensions| i64::from(dimensions.height)),
         attachments,
         ..Result::default()
     }

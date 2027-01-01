@@ -22,7 +22,7 @@ import Testing
     private func ensureJSON(accessibility: Bool, screen: Bool) -> String {
         """
         {"ok":true,"accessibility":\(accessibility),"screen_recording":\(screen),
-         "input_monitoring":"not_required","full_disk_access":"optional"}
+         "input_monitoring":"not_required"}
         """
     }
 
@@ -119,7 +119,7 @@ import Testing
         presenter.show(.dashboard)
         presenter.push(.computerApps)
 
-        presenter.raiseOnboarding(from: .computerApps)
+        await presenter.raiseOnboarding(from: .computerApps)
 
         #expect(presenter.isOnboardingVisible)
         await presenter.handleOnboardingAction("close-onboarding")
@@ -140,8 +140,7 @@ import Testing
         let presenter = PanelPresenter(client: environment.client(), defaults: defaults)
         presenter.show(.dashboard)
         presenter.push(.computerApps)
-        presenter.raiseOnboarding(from: .computerApps)
-        await presenter.onboarding.panelDidOpen()
+        await presenter.raiseOnboarding(from: .computerApps)
         let before = presenter.onboarding.permissions
 
         await presenter.handleOnboardingAction("close-onboarding")
@@ -165,8 +164,7 @@ import Testing
         let presenter = PanelPresenter(client: environment.client(), defaults: defaults)
         presenter.show(.dashboard)
         presenter.push(.computerApps)
-        presenter.raiseOnboarding(from: .computerApps)
-        await presenter.onboarding.panelDidOpen()
+        await presenter.raiseOnboarding(from: .computerApps)
 
         await presenter.handleOnboardingAction("permissions-turned-on")
         await presenter.handleOnboardingAction("permissions-finish")
@@ -194,8 +192,7 @@ import Testing
         let presenter = PanelPresenter(
             client: environment.client(), defaults: makeDefaults(), openPane: { opened.append($0) }
         )
-        presenter.raiseOnboarding(from: .dashboard)
-        await presenter.onboarding.panelDidOpen()
+        await presenter.raiseOnboarding(from: .dashboard)
 
         let guide = try #require(presenter.onboarding.controls.first { $0.testID == "onboarding-guide" })
         #expect(guide.valueText == pane)
@@ -204,7 +201,11 @@ import Testing
         await presenter.handleOnboardingAction("settings-accessibility-toggle")
 
         #expect(opened == [expected])
-        #expect(presenter.isOnboardingVisible)
+        #expect(!presenter.isOnboardingVisible)
+        #expect(presenter.isGuideVisible)
+        let expectedVariant: GuideVariant = variant == "legacy_accessibility"
+            ? .legacyAccessibility : .systemAppProtectionOverride
+        #expect(presenter.guide.variant == expectedVariant)
         let forbidden = "By" + "pass"
         let keys = try CatalogFixture.allKeys().filter { $0.hasPrefix("onboarding.") }
         for key in keys {

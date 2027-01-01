@@ -27,7 +27,7 @@ are planned for later; all OS-specific behaviour is isolated behind the platform
 - [`source-inventory.md`](source-inventory.md) — the evidence fact base for the original
   implementation.
 - [`../mockups/README.md`](../mockups/README.md) — the nine UI routes (six panel routes plus the
-  floating onboarding card, HUD and preview), their states and the frozen test ids.
+  floating onboarding card and guide panel, HUD and preview), their states and the frozen test ids.
 
 ---
 
@@ -81,8 +81,11 @@ One product, several roles:
   panel, status, and the update UI;
 - a per-user **service daemon** (`anton-cu service`) that owns the tool engine and accepts
   authenticated local clients on one Unix-domain socket;
-- **front-ends** — an MCP stdio server and local agents — that are `ANTON-CU-UDS-1` clients of the
-  service; the menu-bar app is one too (RD-2).
+- **front-ends** — an MCP stdio server, a local CLI client (`anton-cu <tool>` subcommands and
+  `anton-cu session`, built with `clap` 4.6.10; 24 tool subcommands in release, 25 with
+  `debug-tap`; global `--deadline-ms` default 180000, `--attachment-dir`, `--json`; recording
+  consent via a TTY prompt or `--consent`) and local agents — that are `ANTON-CU-UDS-1` clients
+  of the service; the menu-bar app is one too (RD-2).
 
 The original's browser **bridge** — extension plus local bridge daemon — is **not** shipped
 (RD-10). It is excluded, not deferred: there is no extension, no daemon, no installer and no
@@ -259,7 +262,9 @@ Unix socket.
 - **Error codes:** `unauthorized`, `invalid_request`, `invalid_menu_owner`, `duplicate_request`,
   `request_not_found`, `deadline_exceeded`, `approval_required`, `cancelled`.
 - **Attachment delivery:** results can carry attachments (MIME type, byte length, SHA-256, and
-  optional base64 payload). This is how screenshots and PDFs reach a client.
+  optional base64 payload). This is how screenshots and PDFs reach a client; the MCP front-end
+  exposes the envelope's attachments additively on its tool result under `attachments` and omits
+  the key when empty.
 - **Observation semantics:** actions bind a snapshot id + element index + screenshot id
   (+ optional window id). **Snapshot entries are cached per pid without a TTL**; the **60 s**
   expiry applies to the saved accessibility *page lease*, and an expired lease yields the
@@ -278,7 +283,20 @@ MCP host reaches the tool engine through a separate process over `ANTON-CU-UDS-1
 
 Anton-CU does not bundle a vendor agent kernel. A third-party agent connects through the MCP
 front-end or speaks `ANTON-CU-UDS-1` directly. The MCP surface contains the same 21 tools as the
-UDS surface.
+UDS surface. MCP tool results expose the UDS envelope's attachments additively under `attachments`
+(including `data_base64` when the reply carries attachment bytes) and omit the key when empty.
+
+### 4.3A Local CLI client
+
+The same binary is also a local tool client built with `clap` 4.6.10: per-tool subcommands mirror
+the MCP tool names in kebab-case — 24 in a release build (20 invoke tools plus the 4 recording
+tools) and 25 with the `cu-service/debug-tap` feature. Global flags are `--deadline-ms` (default
+180000), `--attachment-dir` (writes returned image attachments as files and adds
+`attachment_files` to `--json` output) and `--json`. `anton-cu session` reads tool subcommand lines
+from stdin over one persistent UDS connection so snapshot-bound sequences share one session.
+Recording subcommands require consent from a TTY prompt or the explicit `--consent` flag and
+forward nothing otherwise. Tool and admin dispatch reuses the same `UdsClient` paths as the MCP
+front-end and adds no admin op.
 
 ### 4.4 Menu-bar app and control panel
 
@@ -294,54 +312,116 @@ The panel is a compact, translucent, self-sizing window with a route stack and a
   line and the independent `Safari automation` line, **Automatic connection** (four detected local
   agents — Claude Code, Codex, Gemini, Kimi Code — with connect toggles), a **Permissions required**
   row with a "Grant permissions" action, and a version footer with update state. Turning on
-  `Use Safari MCP` writes the agent entries and the Safari plist; when Safari is running a
-  **Restart Safari** dialog follows instead of a probe. A settings gear opens settings.
+  `Use Safari MCP` writes the agent entries only; when Safari automation is not enabled it opens the
+  **Enable Safari automation** setup dialog (3-step instructions, an optional copy-only
+  `/usr/bin/safaridriver --enable` command, Open Safari Settings, Close and "I've enabled it"), and
+  "I've enabled it" opens the **Restart Safari** dialog instead of a probe. A settings gear opens
+  settings.
 - **Computer apps** — the desktop-access toggle, a warning that turning it off blocks new
   requests but lets an in-progress operation finish safely, and Accessibility / Screen Recording /
-  Input Monitoring / Full Disk Access status rows. The Full Disk Access row opens the pane and cannot
-  prompt.
-- **Browser bridge** — the presentation-only route: static state copy and loopback help text.
-  There is no install, download, status poll, WebSocket or network call (§10, RD-10).
+  Input Monitoring status rows. A note states that Safari automation (Safari MCP) needs no TCC
+  permission and is enabled in Safari Settings from the Dashboard.
+- **Browser bridge** — the presentation-only route: static state copy, the Safari setup card (Safari
+  Settings steps, Open Safari Settings, and the optional copy-only `/usr/bin/safaridriver --enable`
+  command) and loopback help text. There is no install, download, status poll, WebSocket or network
+  call (§10, RD-10).
 - **Agent connection** — detected agents, per-agent connect switches, a copyable MCP setup block and
   the Kimi Code config block. States: `Detected` / `None`, with per-agent `enabled` / `installed`;
   there is no detecting or failed state.
-- **Permissions onboarding** — a separate floating card, not a route (§4.5).
-- **Settings & updates** (panel heading "Settings & About") — version, user-initiated update
-  check, provenance/licenses.
+- **Permissions onboarding** — a separate floating surface, not a route: the first-run card plus
+  the user-started guide panel (§4.5).
+- **Settings & updates** (panel heading "Settings & About") — version, launch at login, the
+  conditional language picker, user-initiated update check, privacy status, provenance/licenses and
+  About; the Anton mark is the app identity, there is no menu-bar icon chooser (the wire
+  `menu_bar_icon` field is retained server-side and ignored by the shell), and no Proposal block is
+  shown (the registry keeps `origin: proposal` as provenance).
 - **Security & privacy** — a read-only view of the local-only guarantees (loopback-only, no
-  telemetry, no cloud, permission state). An Anton-CU addition; the original has no equivalent.
+  telemetry, no cloud, permission state). An Anton-CU addition; the original has no equivalent, the
+  registry keeps `origin: proposal` as provenance, and the mockup renders no Proposal block.
 
 The panel is a design surface, not a fixed asset: route heights are frozen in
 [`ui/UI-GEOMETRY.md`](ui/UI-GEOMETRY.md) from the measured mockups, not chosen per route at runtime.
 The screen inventory, states, test ids, and visual references are in [`../mockups/README.md`](../mockups/README.md).
+The Anton mark is the single product identity across the app icon, panel header logo, status item,
+guide app row, drag source and menu-bar status item.
 
 ### 4.5 Permissions and desktop access
 
-Two TCC permissions are required for the core capability, one is conditional, and one is advisory:
+Two TCC permissions are required for the core capability and one is advisory:
 
 - **Accessibility** — app interfaces (click, type, scroll, read the tree).
 - **Screen Recording** — screen capture.
-- **Full Disk Access** — conditional: only the Safari automation write needs it, because
-  `~/Library/WebDriver` is gated by `kTCCServiceSystemPolicyAllFiles`. It cannot be prompted; the app
-  probes with `open(2)`, guides to the pane, and refuses the write with `webdriver_plist_denied` when
-  the grant is missing. It is asked for just in time, never at first run.
 - **Input Monitoring** — required only by listeners that observe global input; not part of the
   core tool path unless a feature needs it.
+
+**Safari automation needs no TCC permission and no Full Disk Access.** There is no FDA probe and no
+`full_disk_access` field; Anton-CU never reads or writes `~/Library/WebDriver/com.apple.Safari.plist`
+or Safari's container preferences. The user enables automation manually in Safari (Settings ▸
+Advanced ▸ Show features for web developers; Settings ▸ Developer ▸ Allow remote automation and
+external agents) and quits/reopens Safari. The UI provides the steps and an optional copy-only
+`/usr/bin/safaridriver --enable` command for the user to paste into Terminal; Anton-CU never opens
+Terminal, never runs `--enable`, never uses `sudo`, and never asks for or stores credentials (RD-16).
 
 `PermissionFlow` has two paths:
 
 - **probe/ensure** — check both permissions without prompting; if satisfied, complete
   immediately; otherwise start a waiter that polls (about 0.5 s) until granted or a timeout
   (about 240 s) is reached. A timeout returns the current values, not an error.
-- **guide** — open the relevant System Settings pane, show a floating onboarding card docked
-  beside the Settings window, and poll. The service produces the guide variant and the shell
-  renders it: below macOS 27.3 the pane is Privacy & Security → Accessibility; on macOS 27.3 and
-  later it is Privacy & Security → System & App Protection Override, where the card instructs
-  `+` → **Choose App** for per-app scoping of the signed Anton-CU app (RD-21). **Bypass System
-  Protections** is never instructed, requested, required or relied on (RD-22); `probe` and
-  `ensure` keep their no-prompt and timeout semantics. The card explains the benefit, offers a
-  draggable app icon for the TCC list, and advances through "I've turned it on" → "Finish & apply".
-  Granting Screen Recording may require relaunching the app; the UI says so.
+- **guide** — guidance only: open the relevant System Settings pane, show the single
+  non-activating floating guide panel docked 16 pt to the left or right of the System Settings
+  window within the visible frame (never below), and poll while the panel is visible. An explicit
+  user start probes first and short-circuits when both required permissions are already granted
+  (nothing opens). The service produces the guide variant and pane token (`permissions.guide`) and the
+  shell renders them: below macOS 27.3 the pane is Privacy & Security → Accessibility
+  (`x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility`)
+  and the panel offers a draggable app icon for the TCC list; on macOS 27.3 and later the service
+  returns `variant` `system_app_protection_override` and `pane` `system_app_protection_override`
+  (`override_pane_verified: true`; Q15 re-resolved 2026-12-31, record 28) and the panel opens the
+  same modern extension URL, which measured reports confirm opens the pane titled **System & App
+  Protection Override**, instructing `+` → **Choose App** for per-app scoping of the signed
+  Anton-CU app (RD-21). Screen Recording opens
+  `x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_ScreenCapture`.
+  The legacy `com.apple.preference.security?…` URL and the `privacy_and_security_root` pane are
+  only the fallback when the modern URL fails to open. **Bypass System Protections** is never
+  instructed, requested, required or relied on (RD-22); `probe` and `ensure` keep their no-prompt
+  and timeout semantics. No new admin op is added and `admin_version` stays 1.
+
+**Guide flow and boundary.**
+
+- **First run shows the card only.** The onboarding card auto-opens at launch (once per install,
+  while a required permission is missing) and never opens System Settings.
+- **The guide is user-started.** Dashboard **Grant permissions** (or the card's Open Settings/Allow
+  action) probes first and short-circuits when both required permissions are already granted
+  (nothing opens — no panel, no System Settings); otherwise it opens the first unmet required pane
+  — Accessibility, then Screen Recording — and shows the guide panel; the dashboard action hides
+  the main panel while the guide is shown.
+- **Guide panel.** A single non-activating floating panel (clear, rounded, shadowed; floating/modal-panel
+  level) docked 16 pt to the left or right of the System Settings window — whichever side has more
+  room inside the screen `visibleFrame`, top-aligned with Settings, clamped within the visible frame
+  and never below it. It tracks Settings by window owner process whose bundle id is
+  `com.apple.systempreferences` and by window bounds only — it never reads the window title, so
+  tracking needs no Accessibility or Screen Recording grant. It centers on the main screen when
+  Settings is absent and re-docks when Settings closes and reopens (round-trip). The first-run card
+  is the separate first-run surface, not part of the guide panel; starting the guide probes first and
+  short-circuits when both required permissions are already granted (nothing opens). The 27.4 copy
+  names System & App Protection Override and Screen & System Audio Recording.
+- **Live refresh.** While visible it runs an immediate `permissions.ensure` probe (waiter
+  conditions off, `needs_ax:false, needs_screen:false`) and then every 0.5 s; it does not poll while
+  hidden. The service remains the permission probe authority.
+- **Advance and transition.** It advances Accessibility → Screen Recording → Done; the Done step
+  holds 1 s (a design choice) and then closes. When Accessibility flips to granted while the
+  guide is user-started and visible, it opens the next required Screen Recording pane once
+  (amendment to runbook rules 3 and 4 and G-4); launch, card-only and hidden states still never
+  open System Settings.
+- **Apply and close.** On the Screen Recording step, **Finish & apply** terminates and relaunches
+  the app. Closing the guide restores the remembered route that raised it (and shows the panel
+  again when it was hidden).
+- **Card.** The onboarding card explains the benefit, offers the drag-the-app hint below macOS
+  27.3 (`+` → **Choose App** on 27.3+), advances through "I've turned it on" → "Finish & apply",
+  and warns that Screen Recording may require relaunching the app.
+- **Never programmatic.** The user performs every toggle. The app never grants, prompts,
+  auto-clicks or adds itself to a permission list: no TCC prompt API, no `TCC.db`, no `tccutil`
+  grant path, no `sudo`, no private API and no **Bypass System Protections**.
 
 TCC grants follow the signed bundle's code identity: on macOS 27.3 and later an app-control grant
 is attributed to the LaunchServices-launched signed bundle, not a shell child attributed to its
@@ -482,7 +562,22 @@ object tracks capture stages. Window previews are driven by a separate stream.
 **Delivery:** image bytes reach the caller as UDS **attachments** on the invoke response (MIME
 type, byte length, SHA-256, optional base64) — the observation/action loop's "what did I see"
 half. `get_app_state` caps capture time, attaches a bounded number of extra window screenshots,
-and warns when a window is barely on screen.
+and warns when a window is barely on screen. When the primary capture succeeds it populates the
+screenshot dimensions (`- screenshot: W×H px` in the rendered text and `screenshot_width`/
+`screenshot_height` on the result); a capture failure keeps the D-38 typed-failure path.
+
+**Own-code verification capture.** The service's screenshots use ScreenCaptureKit; the app's own
+visual-conformance captures are separate and own-code: `scripts/capture-app.sh` launches the built
+app with a verification hook (`ANTON_CU_UI_PREVIEW`, `ANTON_CU_UI_ROUTE`,
+`ANTON_CU_UI_ONBOARDING`, `ANTON_CU_UI_GUIDE`, `ANTON_CU_UI_HUD`, `ANTON_CU_UI_FLASH_PREVIEW`,
+`ANTON_CU_UI_APPEARANCE=light|dark`, `ANTON_CU_CAPTURE_WINDOW=<png path>`) and `WindowCapture`
+renders the window in-process (`CALayer` render primary for layer-backed views, `cacheDisplay`
+fallback), with no `/usr/sbin/screencapture` or subprocess and no TCC grant.
+`scripts/visual-conformance.sh` runs the capture then `scripts/compare-ui-captures.swift` (png/jpg,
+retina normalization, route 03 card/guide, route 07 top-left crop review-only, `--self-test`). The
+latest live comparison: 14 PASS (deltas 11.1–19.9), 6 REVIEW (03 card/guide = host permission state
+differs; 07 primary = state differs in the mockup), overall PASS. The guide capture uses the
+presenter-only `showPermissionGuideForVerification` path (no probe, no System Settings pane).
 
 On Windows and Linux the same contract is implemented by the platform layer; the protocol and
 attachment shape do not change.
@@ -494,8 +589,11 @@ attachment shape do not change.
 Recording is an **opt-in, visible, local** feature. It never starts without consent.
 
 - **Control surface:** start/stop/status are exposed as the `recording.*` `admin` ops on the UDS
-  plane (RD-4A, app-identity peers only) and through a record/replay MCP front-end whose
-  `elicitation/create` asks for consent. The UDS handshake can attach a `recording_task_id` to a
+  plane (RD-4A, app-identity peers only), through a record/replay MCP front-end whose
+  `elicitation/create` asks for consent, and through the CLI recording subcommands
+  (`event-stream-start`, `event-stream-start-task`, `event-stream-status`, `event-stream-stop`),
+  which require an interactive TTY prompt or explicit `--consent` and otherwise print
+  `recording consent denied` and forward nothing. The UDS handshake can attach a `recording_task_id` to a
   session so tool activity is attributed to a recording. The recording HUD is the user's
   stop/discard control.
 - **Pipeline:** capture sources emit normalised events; a normaliser/projector turns them into a
@@ -573,7 +671,7 @@ the frozen states `checking`, `available`, `verifying`, `applying`, `failed` and
 2. **Prepare (press 2):** once a release is available, the label becomes `Download update`; the
    press sends `update.prepare` with the cached version, asset URL, expected SHA-256 and
    signature URL. The service re-verifies the signature and digest, downloads the DMG, verifies
-   its SHA-256, stages it under `$TMPDIR/kimi-cu-upgrade-<UUID>` (mode 0700), verifies the app
+   its SHA-256, stages it under `$TMPDIR/anton-cu-upgrade-<UUID>` (mode 0700), verifies the app
    signature, bundle id and version, and writes the `update-recovery.json` journal. A signature
    or checksum mismatch aborts typed before any state or staging write. The reply carries the
    additive `staged: true` field and the label becomes `Apply update`.
@@ -606,6 +704,7 @@ both consume the same four published assets (`.dmg`, `.pkg`, `SHA256SUMS`, `SHA2
 |---|---|---|
 | `anton-cu` app + service | Rust + platform layer | menu-bar UI, onboarding, permissions, tool engine, IPC, recording control |
 | MCP stdio front-end | Rust | JSON-RPC over stdio; UDS client of the service |
+| CLI tool client | Rust | `clap` 4.6.10 per-tool subcommands (`anton-cu <tool>`) and `session` stdin loop; same `UdsClient` paths as MCP; recording consent via TTY prompt or `--consent` |
 
 There is no browser-bridge daemon and no browser extension: the bridge is excluded (RD-10), and
 only the `Browser bridge` panel route is carried, presentation only (§10).
@@ -638,12 +737,22 @@ following are design requirements, not aspirations.
   requirement. Unsigned same-user clients are rejected by default, and the developer override is
   off by default and absent from release builds (RD-2). No Mach service exists.
 - **Permissions:** Accessibility, Screen Recording, and (where needed) Input Monitoring are
-  TCC-granted. Full Disk Access is a fourth, conditional grant: it is only needed for the Safari
-  automation write, cannot be prompted, and is refused with a typed error rather than escalated. The
-  app explains each one and never bypasses TCC; the release entitlements file stays empty. The guide
+  TCC-granted. Safari automation needs no TCC permission and no Full Disk Access: there is no FDA
+  probe, no plist read or write, and no `full_disk_access` field; the user enables it manually in
+  Safari Settings (with an optional copy-only `/usr/bin/safaridriver --enable` command that Anton-CU
+  never executes) and the FDA-free `mcp.safari.check` probe reports the state. The app explains each
+  TCC permission and never bypasses TCC; the release entitlements file stays empty. The guide
   is OS-aware: Privacy & Security → Accessibility below macOS 27.3, and on macOS 27.3 and later
-  Privacy & Security → System & App Protection Override with `+` → **Choose App** per-app scoping
-  for the signed Anton-CU app (RD-21, RD-22). **Bypass System Protections** is never instructed,
+  the pane titled System & App Protection Override (`pane` `system_app_protection_override`,
+  opened with the modern Privacy & Security extension URL; Q15 re-resolved 2026-12-31, record 28)
+  with `+` → **Choose App** per-app scoping for the signed Anton-CU app (RD-21, RD-22), with the
+  27.4 copy names System & App Protection Override and Screen & System Audio Recording. The guide
+  is guidance only: the user performs every toggle, first-run launch shows the card only and never
+  opens System Settings, the guide panel is a single non-activating floating panel docked 16 pt
+  left or right of the System Settings window within the visible frame (never below), and starting
+  it probes first and short-circuits when both required permissions are already granted; only an
+  explicitly user-started, visible guide may open the next required pane on a permission flip
+  (runbook rules 3/4 and G-4 amendment). **Bypass System Protections** is never instructed,
   requested, required or relied on (RD-22). Grants follow the LaunchServices-launched signed bundle
   identity rather than a shell child (RD-20).
 - **Capability:** input is posted to a target pid (no global events); observation and screenshots
@@ -679,6 +788,13 @@ cancellation returns a typed failure.
 tool, args, and a positive deadline → the runtime resolves the tool, enqueues it, and replies
 with the result and optional attachments. Failure paths: `unauthorized`, duplicate request id,
 `approval_required` when policy demands it, and `deadline_exceeded`.
+
+**A tool call (CLI).** `anton-cu <tool>` connects, handshakes, sends one `invoke` with the global
+`--deadline-ms` default (180000) and exits; `anton-cu session` keeps one UDS connection across
+subcommand lines and remembers the recording session id, and `--attachment-dir` writes returned
+image attachments (adding `attachment_files` to `--json` output). Recording subcommands require a
+TTY prompt or `--consent`; without consent they print `recording consent denied` and forward
+nothing.
 
 **Observe → act → verify.** `get_app_state` returns a rendered tree plus a snapshot id; a
 `click`/`type_text`/`set_value` references that snapshot and is verified by readback or
@@ -717,8 +833,9 @@ These are mandatory for Anton-CU; they are the parts that make the design work.
 6. **Make recording opt-in and visible:** explicit consent, a stop/discard HUD, redaction and
    exclusion filters, local-only storage.
 7. **Be explicit about permissions:** Accessibility, Screen Recording and Input Monitoring are
-   first-class onboarding, not an afterthought; Full Disk Access is a just-in-time, guide-only grant
-   for the Safari write and is never requested at first run.
+   first-class onboarding, not an afterthought; Safari automation is not a TCC permission and is
+   enabled manually in Safari Settings through guidance copy and a copy-only optional
+   `/usr/bin/safaridriver --enable` command (RD-16).
 8. **Keep every OS-specific path behind the platform layer:** the core must not depend on macOS
    APIs, so Windows and Linux can be added without forking.
 9. **Do not add telemetry, analytics, crash reporting, remote configuration, or a background

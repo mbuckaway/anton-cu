@@ -13,7 +13,6 @@ public enum GuidePane: String, Equatable, Sendable {
     case accessibility
     case systemAppProtectionOverride = "system_app_protection_override"
     case privacyAndSecurityRoot = "privacy_and_security_root"
-    case fullDiskAccess = "full_disk_access"
     case screenRecording = "screen_recording"
 }
 
@@ -70,11 +69,6 @@ final class OnboardingModel {
         guideVariant == .systemAppProtectionOverride ? 1 : 0
     }
 
-    let guideCopyKey = "onboarding.guide"
-    let guideHintKey = "onboarding.guide.hint"
-    let guideDragKey = "onboarding.guide.drag"
-    let settingsToggleKey = "onboarding.settings-toggle"
-
     var hasMissingRequiredPermission: Bool {
         permissions.accessibility != .granted || permissions.screenRecording != .granted
     }
@@ -91,7 +85,13 @@ final class OnboardingModel {
     }
 
     var errorKeys: [String] {
-        lastError.map { [$0.copyKey] } ?? []
+        if let lastError {
+            return [lastError.copyKey]
+        }
+        if case let .unavailable(error) = guideState {
+            return [error.copyKey]
+        }
+        return []
     }
 
     func shouldAutoOpen(permissionMissing: Bool) -> Bool {
@@ -118,6 +118,7 @@ final class OnboardingModel {
                 lastError = nil
             case let .failure(error):
                 guideState = .unavailable(error)
+                lastError = error
             }
         } catch {
             guideState = .unavailable(error)
@@ -125,11 +126,16 @@ final class OnboardingModel {
         }
     }
 
+    /// Probe the current values without waiting.
+    ///
+    /// `needs_ax:false, needs_screen:false` makes the service's `wait_satisfied` true on the
+    /// first probe, so the reply returns immediately instead of waiting up to the 240 s default.
+    /// The service remains the permission authority; this only reads its probe result.
     @discardableResult
     func ensurePermissions() async -> Bool {
         do {
             let args: [String: JSONValue] = [
-                "needs_ax": .bool(true), "needs_screen": .bool(true), "needs_fda": .bool(true),
+                "needs_ax": .bool(false), "needs_screen": .bool(false),
             ]
             let reply = try await client.admin(op: "permissions.ensure", args: args)
             guard let value = reply.value else {
@@ -179,12 +185,11 @@ final class OnboardingModel {
         let variant = variantIndex
         let base = specs("""
         onboarding.subtitle onboarding.accessibility.subtitle onboarding.screen-recording.subtitle
-        onboarding.full-disk-access.subtitle onboarding.step-1 onboarding.step-2 onboarding.result.checked
+        onboarding.step-1 onboarding.step-2 onboarding.result.checked
         onboarding.result.applied
         """)
-        let keys = ["onboarding.note.permissions", "onboarding.guide.hint", "onboarding.guide.drag",
-                    "onboarding.guide", "onboarding.settings-toggle"]
-        return base + keys.map { TextSpec($0, variant: variant) } + errorKeys.map { TextSpec($0) }
+        let guideKeys = ["onboarding.note.permissions"]
+        return base + guideKeys.map { TextSpec($0, variant: variant) } + errorKeys.map { TextSpec($0) }
     }
 
     var controls: [ControlSpec] {
@@ -198,10 +203,6 @@ final class OnboardingModel {
                 "onboarding.accessibility", v: permissions.accessibility.copyKey),
             ctl(route, "onboarding-permission-screen-recording", "status", "status-row",
                 "onboarding.screen-recording", v: permissions.screenRecording.copyKey),
-            ctl(route, "onboarding-permission-full-disk-access", "status", "status-row",
-                "onboarding.full-disk-access", v: permissions.fullDiskAccess.copyKey),
-            ctl(route, "settings-accessibility-toggle", "button", "row", "onboarding.settings-toggle",
-                tag: variantIndex),
             ctl(route, "permissions-turned-on", "button", "button", "onboarding.turned-on", en: step == .idle),
             ctl(route, "permissions-finish", "button", "button", "onboarding.finish", en: step == .checked),
         ]

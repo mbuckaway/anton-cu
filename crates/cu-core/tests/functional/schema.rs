@@ -160,6 +160,12 @@ fn sch23_tool_descriptions() -> Result<(), Box<dyn std::error::Error>> {
         })
         .count();
     let description_keys = count_description_keys(&catalog);
+    // The oracle debug_tap description names the Kimi log path; the Anton-CU
+    // build intentionally logs to the anton-cu path instead.
+    let expected_descriptions: Vec<String> = fixture_descriptions
+        .iter()
+        .map(|description| description.replace("/tmp/kimicu-pidtap-", "/tmp/anton-cu-pidtap-"))
+        .collect();
 
     // Assert
     assert!(
@@ -170,7 +176,14 @@ fn sch23_tool_descriptions() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(observed["tool_count"], json!(21));
     assert_eq!(observed["names"], json!(fixture_names));
     assert_eq!(fixture_names, expected_names);
-    assert_eq!(source_descriptions, fixture_descriptions);
+    assert_eq!(source_descriptions, expected_descriptions);
+    assert!(
+        source_descriptions.iter().all(|description| {
+            let lower = description.to_lowercase();
+            !lower.contains("kimi") && !lower.contains("moonshot")
+        }),
+        "MCP tool descriptions must use Anton-CU names, never Kimi oracle names"
+    );
     assert_eq!(
         observed["encoding_validation"]["tool_descriptions_utf8_valid"],
         json!(true)

@@ -1,6 +1,5 @@
 anton-cu.settings-updates.settings-updates|group
 anton-cu.settings-updates.toggle-launch-at-login|switch
-anton-cu.settings-updates.choose-menu-bar-icon|button
 anton-cu.settings-updates.settings-check-updates|button
 anton-cu.settings-updates.update-state|status
 anton-cu.settings-updates.privacy-telemetry|status

@@ -13,7 +13,7 @@ use super::{
 };
 use crate::mcp::client::{ClientError, MockToolClient, ToolCall};
 use crate::mcp::recording::{self, recording_tool_names};
-use crate::mcp::result::{ERROR_CODE_INVALID_ARGUMENTS, ERROR_MALFORMED_ARGUMENTS};
+use crate::mcp::result::{ERROR_CODE_INVALID_ARGUMENTS, ERROR_MALFORMED_ARGUMENTS, ToolReply};
 use crate::mcp::tools;
 
 fn arguments(pairs: &[(&str, Value)]) -> Map<String, Value> {
@@ -59,11 +59,12 @@ fn expect_call(
     expected: ToolCall,
     result: Result<Value, ClientError>,
 ) {
+    let reply = result.map(ToolReply::value_only);
     client
         .expect_call_tool()
         .with(eq(expected))
         .times(1)
-        .returning(move |_| result.clone());
+        .returning(move |_| reply.clone());
 }
 
 fn tool_call(method: &str, arguments: Map<String, Value>, deadline_ms: Option<i64>) -> ToolCall {
@@ -958,11 +959,12 @@ fn expect_admin(
     args: &Map<String, Value>,
     result: Result<Value, ClientError>,
 ) {
+    let reply = result.map(ToolReply::value_only);
     client
         .expect_call_admin()
         .with(eq(op.to_owned()), eq(args.clone()))
         .times(1)
-        .returning(move |_, _| result.clone());
+        .returning(move |_, _| reply.clone());
 }
 
 #[test]
@@ -1250,4 +1252,131 @@ fn test_server_run_recording_consent_output_failure_returns_failure()
     let err_text = String::from_utf8(err)?;
     assert!(err_text.starts_with(&format!("{DIAGNOSTIC_PREFIX}output failed: ")));
     Ok(())
+}
+
+#[test]
+fn test_server_run_tools_call_surfaces_attachments_in_result()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let attachment =
+        cu_core::attachment::top_level("aGVsbG8=", Some("shot-1")).expect("top-level attachment");
+    let value = json!({"ok": true, "apps": []});
+    let reply = ToolReply {
+        value: value.clone(),
+        attachments: vec![attachment.clone()],
+    };
+    let mut client = MockToolClient::new();
+    client
+        .expect_call_tool()
+        .with(eq(tool_call("list_apps", Map::new(), None)))
+        .times(1)
+        .returning(move |_| Ok(reply.clone()));
+    let input = format!(
+        "{}\n",
+        json!({
+            "jsonrpc": "2.0",
+            "id": "attachments",
+            "method": "tools/call",
+            "params": {"name": "list_apps", "arguments": {}},
+        })
+    );
+
+    // Act
+    let (code, out, err) = run_lines(&input, &mut client);
+
+    // Assert
+    assert_eq!(code, EXIT_OK);
+    assert_eq!(err, "");
+    let response = first_line(&out)?;
+    assert_eq!(
+        response["result"],
+        json!({"ok": true, "apps": [], "attachments": [attachment]})
+    );
+    Ok(())
+}
+
+#[test]
+fn test_server_run_tools_call_without_attachments_omits_attachments_key()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let value = json!({"ok": true, "apps": []});
+    let mut client = MockToolClient::new();
+    expect_call(
+        &mut client,
+        tool_call("list_apps", Map::new(), None),
+        Ok(value.clone()),
+    );
+    let input = format!(
+        "{}\n",
+        json!({
+            "jsonrpc": "2.0",
+            "id": "no-attachments",
+            "method": "tools/call",
+            "params": {"name": "list_apps", "arguments": {}},
+        })
+    );
+
+    // Act
+    let (code, out, err) = run_lines(&input, &mut client);
+
+    // Assert
+    assert_eq!(code, EXIT_OK);
+    assert_eq!(err, "");
+    let response = first_line(&out)?;
+    assert_eq!(response["result"], value);
+    assert_eq!(response["result"].get("attachments"), None);
+    Ok(())
+}
+
+#[test]
+fn test_server_run_recording_status_surfaces_admin_attachments()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let attachment =
+        cu_core::attachment::top_level("aGVsbG8=", Some("shot-2")).expect("top-level attachment");
+    let value = json!({"ok": true, "state": "idle"});
+    let reply = ToolReply {
+        value: value.clone(),
+        attachments: vec![attachment.clone()],
+    };
+    let mut client = MockToolClient::new();
+    client
+        .expect_call_admin()
+        .with(eq("recording.status".to_owned()), eq(Map::new()))
+        .times(1)
+        .returning(move |_, _| Ok(reply.clone()));
+    let input = format!(
+        "{}\n",
+        recording_tool_request("status-attachments", "event_stream_status", json!({}))
+    );
+
+    // Act
+    let (code, out, err) = run_lines(&input, &mut client);
+
+    // Assert
+    assert_eq!(code, EXIT_OK);
+    assert_eq!(err, "");
+    let response = first_line(&out)?;
+    assert_eq!(
+        response["result"],
+        json!({"ok": true, "state": "idle", "attachments": [attachment]})
+    );
+    Ok(())
+}
+
+#[test]
+fn test_server_surface_uses_only_anton_names() {
+    // Arrange
+    let tools = serde_json::to_string(&tools::catalogue()).expect("tool catalogue serializes");
+    let recording =
+        serde_json::to_string(&recording::tool_entries()).expect("recording entries serialize");
+    let surface = format!("{SERVER_NAME} {DIAGNOSTIC_PREFIX} {tools} {recording}");
+    let lower = surface.to_lowercase();
+
+    // Assert
+    assert_eq!(SERVER_NAME, "anton-cu");
+    assert!(
+        !lower.contains("kimi") && !lower.contains("moonshot"),
+        "MCP server surface must not expose Kimi oracle names"
+    );
 }

@@ -8,10 +8,19 @@ the SwiftUI shell (`apps/AntonCU`, generated from `apps/AntonCU/project.yml`; th
 `scripts/fixtures-verify.sh` and `scripts/fixtures-verify-selftest.sh` exist. RE1–RE11 are merged to
 `main` (RE9 distribution/update merged via PR #31, squash `68391f9`; RE10 parity closure via PR #33,
 squash `e6e56aa`; RE11 UI contract conformance via PR #35, squash `240b4ab`); RE12 is in progress
-(`RT148`–`RT163` DONE, `RT160` and `RT164`–`RT171` DONE in the closeout PR, `RT161`/`RT162` PENDING
-owner-run). The gate commands below match
+(`RT148`–`RT163` DONE, `RT160` and `RT164`–`RT171` DONE in the closeout PR; `RT161` is closed as
+superseded by the 2026-12-31 zero-FDA Safari setup and `RT162` remains owner-run copy-only
+verification, no longer on the product path). Safari automation needs no TCC permission and no Full
+Disk Access (`docs/runbooks/safari-automation.md`). The gate commands below match
 `docs/CI-AND-RELEASE.md` §4 and §9 and `.github/workflows/ci.yml` exactly. There is no docs gate
 (removed 2026-12-21; docs conformance is verified in review, RE11).
+
+**Updated 2027-01-01:** branch `topic/permission-guide` (Phases 0–5 complete; uncommitted working
+tree; not merged and not released) adds own-code UI capture and visual conformance (§2.1), the
+per-tool `anton-cu` CLI subcommands (§2.2), and the Anton identity UI state (9 screens / 136
+controls / 312 copy keys, English only; screen 08 and 09 render no Proposal tag or policy line,
+the menu-bar icon chooser `choose-menu-bar-icon` is removed, and the Anton mark is used on the app
+icon, panel logo, status item, guide row and drag source).
 
 **Decides:** RD-1 (crate graph: `crates/cu-core`, `crates/cu-macos`, `crates/cu-service`,
 `apps/AntonCU`), RD-2 (one UDS control plane), RD-11 (identifiers, `ANTON_CU_` env prefix). Test design
@@ -73,6 +82,8 @@ printed in CI; previous verification v22.23.5). The table in §1 is the local ch
 | Build and run the service and the shell app | §2 |
 | Run the gate exactly as CI does | §3 |
 | Work on the mockups and the UI registry | §4 |
+| Capture the app UI and run visual conformance | §2.1 |
+| Drive the app from the `anton-cu` CLI | §2.2 |
 | Keep a change reviewable and mergeable | §5 |
 | Diagnose a local-only failure | §7 gotchas, §8 checklist |
 
@@ -125,9 +136,10 @@ node --version
 The Homebrew cask is the released install path and the way to test the shipped package flow locally:
 
 ```sh
-# Tap + trust + install the cask. The fully qualified shorthand
-# `brew install --cask mbuckaway/anton-cu/anton-cu` auto-taps the repository and trusts only that
-# cask; Homebrew tap trust was introduced in Homebrew 5 and is enforced by default since 6.0.0.
+# Tap + trust + install the cask with the explicit URL form (RT168). The three-part shorthand
+# `brew install --cask mbuckaway/anton-cu/anton-cu` does NOT work: Homebrew maps `user/repo/cask`
+# to github.com/user/homebrew-repo, and mbuckaway/homebrew-anton-cu does not exist. Homebrew tap
+# trust was introduced in Homebrew 5 and is enforced by default since 6.0.0.
 brew tap mbuckaway/anton-cu https://github.com/mbuckaway/anton-cu
 brew trust mbuckaway/anton-cu
 brew install --cask anton-cu
@@ -202,6 +214,68 @@ scripts/release-negative.sh
 - `cargo run --locked -p cu-service --bin anton-cu -- service` is equivalent when you want Cargo to
   pick the target directory. Do not mix it with a `--target` build in the same shell session without
   noticing that the two binaries live in different directories.
+
+### 2.1 Own-code UI capture and visual conformance
+
+The app captures its own surfaces in-process: `apps/AntonCU/Sources/AntonCU/WindowCapture.swift`
+renders the window view with `CALayer.render(in:)` for layer-backed views and falls back to
+`cacheDisplay`; no `/usr/sbin/screencapture` and no subprocess is used. Capture is driven by
+verification hooks read from the environment: `ANTON_CU_UI_PREVIEW`, `ANTON_CU_UI_ROUTE`,
+`ANTON_CU_UI_ONBOARDING`, `ANTON_CU_UI_GUIDE`, `ANTON_CU_UI_HUD`, `ANTON_CU_UI_FLASH_PREVIEW`,
+`ANTON_CU_UI_APPEARANCE=light|dark`, and `ANTON_CU_CAPTURE_WINDOW=<png path>`.
+`ANTON_CU_UI_GUIDE=1` uses the verification-only
+`PanelPresenter.showPermissionGuideForVerification` path, which shows the guide panel without
+probing permissions and without opening a System Settings pane; it has no user-facing entry point.
+
+```sh
+ANTON_CU_APP=dist/AntonCU.app bash scripts/capture-app.sh   # → build/ui-captures/
+bash scripts/visual-conformance.sh                          # capture + compare → report.md
+swift scripts/compare-ui-captures.swift --self-test
+```
+
+- `scripts/capture-app.sh` launches the built app once per route/theme and polls for the PNG the
+  app writes in-process, then terminates the app. It writes `<slug>-<theme>.png` for routes 01, 02,
+  04, 05, 06, 07, 08 and 09, and separate `03-card-<theme>.png` / `03-guide-<theme>.png` captures
+  for route 03. `ANTON_CU_APP` and `ANTON_CU_CAPTURE_DIR` override the bundle and output directory.
+- `scripts/visual-conformance.sh` runs `capture-app.sh` and then `scripts/compare-ui-captures.swift`
+  against `mockups/screenshots` and `docs/ui/ui-measurements.json`, writing
+  `build/ui-captures/report.md` (default mean-absolute RGB tolerance 45; `ANTON_CU_VISUAL_TOLERANCE`
+  overrides).
+- The comparator accepts png/jpg/jpeg mockups and captures, normalizes Retina captures, resolves
+  route 03 as separate card/guide files (a host permission-state dimension mismatch is reported as
+  REVIEW, not FAIL), compares route 07's top-left primary-preview crop review-only, and has a
+  `--self-test` mode.
+- Service-backed guide data needs a Developer ID-signed app: the service enforces the app-identity
+  peer gate, so an unsigned local build cannot fetch `permissions.guide` and captures only the
+  non-service panels. Use a signed `AntonCU.app` for the route 03 guide capture.
+- Latest live comparison on this branch: 14 PASS (deltas 11.1–19.9), 6 REVIEW, overall PASS.
+
+### 2.2 The `anton-cu` tool CLI
+
+`anton-cu` is the service, the MCP stdio front-end, and a tool client in one binary:
+
+```sh
+anton-cu service                  # per-user daemon (UDS + MCP server)
+anton-cu mcp                      # MCP stdio front-end (JSON-RPC, one JSON object per line)
+anton-cu update                   # prepared-update helper (one-line JSON result)
+anton-cu session                  # tool subcommands from stdin over one persistent UDS connection
+anton-cu list-apps --json         # one subcommand per MCP tool, kebab-case
+anton-cu get-app-state --app Safari
+```
+
+- Per-tool subcommands mirror the MCP tool names in kebab-case: 24 in the release build (20 invoke
+  tools + the 4 recording subcommands `event-stream-start`, `event-stream-status`,
+  `event-stream-stop`, `event-stream-start-task`), 25 with
+  `--features cu-service/debug-tap` (adds `debug-tap`).
+- Global flags: `--deadline-ms <MS>` (default `180000`), `--attachment-dir <DIR>` (writes returned
+  image attachments and adds `attachment_files` to the JSON reply), and `--json` (one-line JSON).
+- Recording starts require consent: an interactive TTY prompt or `--consent`; a non-TTY without
+  `--consent` denies consent and forwards nothing.
+- `get_app_state` reports its primary screenshot as `screenshot: W×H px`. When a UDS reply carries
+  attachments, the `anton-cu mcp` tool result carries the additive `attachments` array (including
+  `data_base64`).
+- `scripts/uds-probe.sh` reads the runtime token and sends a read-only UDS `hello` + `list_apps`;
+  its defaults are `~/Library/Application Support/AntonCU/runtime.sock` and `ANTON-CU-UDS-1`.
 
 ## 3. The gate, locally (identical to CI)
 
@@ -286,6 +360,10 @@ scripts/capture-mockups.sh    # light + dark, fails on any browser-console error
   Never hand-edit it; `node scripts/gen-ui-registry.mjs --check` fails on drift, and CI runs it.
 - The capture script requires `mockups/node_modules` and `mockups/dist`; both are gitignored. It starts
   a local preview on `127.0.0.1:8766` (`MOCKUPS_PORT` overrides) and never leaves the loopback.
+- Current registry state on `topic/permission-guide`: **9 screens, 136 controls, 312 copy keys**
+  (English only; screen 08 has 10 controls, screen 09 has 12). `node scripts/measure-mockups.mjs
+  --check` reports 22 route/theme measurements match. The app capture and visual conformance
+  workflow is §2.1.
 
 ## 5. What a change must carry
 
@@ -314,7 +392,7 @@ scripts/capture-mockups.sh    # light + dark, fails on any browser-console error
 | `brew install xcodegen` or an unpinned XcodeGen archive | the pin is 2.49.1 by digest (`85a9fc...`); a floating formula generates the project with a tool nobody chose |
 | Adding a docs gate or `scripts/check-docs.sh` | the docs gate was removed 2026-12-21 (owner decision); docs conformance is verified in review (RE11) |
 | Committing `apps/AntonCU/AntonCU.xcodeproj` or `build/AntonCU.xcarchive` | the project is generated from `apps/AntonCU/project.yml`; the archive is a build intermediate (`*.xcodeproj` is gitignored) |
-| Installing a third-party tap cask without `brew trust` | Homebrew refuses untrusted taps (tap trust enforced by default since Homebrew 6.0.0); tap + trust is the supported flow (`release-signing.md` §4.1), and the fully qualified `brew install --cask mbuckaway/anton-cu/anton-cu` trusts only that cask |
+| Installing a third-party tap cask without `brew trust`, or relying on the `user/repo/cask` shorthand | Homebrew refuses untrusted taps (tap trust enforced by default since Homebrew 6.0.0); use the explicit-URL tap + trust flow (`release-signing.md` §4.1); the shorthand maps to `github.com/user/homebrew-repo`, which does not exist for this tap (RT168) |
 
 ## 7. Gotchas
 
@@ -351,8 +429,10 @@ scripts/capture-mockups.sh    # light + dark, fails on any browser-console error
   must print `Version: 2.49.1`.
 - **G-12 — Homebrew refuses the cask or the audit fails.** A non-official tap is untrusted until
   `brew trust mbuckaway/anton-cu` (Homebrew tap trust, introduced in Homebrew 5 and enforced by
-  default since 6.0.0); the fully qualified `brew install --cask mbuckaway/anton-cu/anton-cu`
-  auto-taps the repository and trusts only that cask. Fix: tap + trust, then validate with
+  default since 6.0.0). The explicit-URL tap form is the supported flow; the three-part shorthand
+  `brew install --cask mbuckaway/anton-cu/anton-cu` does NOT work (Homebrew maps `user/repo/cask`
+  to `github.com/user/homebrew-repo`, and `mbuckaway/homebrew-anton-cu` does not exist; RT168).
+  Fix: tap + trust, then validate with
   `brew style Casks/anton-cu.rb` and the offline temporary-tap `brew audit` sequence in
   `release-signing.md` §4.1; the cask's `version` and `sha256` are template values (`0.0.0` and
   zeros) that `Publish release` rewrites from the verified `SHA256SUMS`.
@@ -363,6 +443,12 @@ scripts/capture-mockups.sh    # light + dark, fails on any browser-console error
 - **G-14 — `minisign -v` reports a version other than 2.0.1, or key generation writes `.minisig2`.**
   The workflow pins 2.0.1; minisign 2.x needs `-E` for Ed25519 (see `release-signing.md` §1.4) or it
   writes `.minisig2`, which the release workflow does not sign or publish.
+- **G-15 — route 03 guide capture is missing or blank on a local build.** The guide capture needs
+  service-backed `permissions.guide` data, and the service enforces the app-identity peer gate; an
+  unsigned local build therefore captures only the non-service panels. Fix: build a Developer
+  ID-signed `AntonCU.app` (see `release-signing.md`) and point `ANTON_CU_APP` at it. The
+  `ANTON_CU_UI_GUIDE=1` hook uses the verification-only
+  `showPermissionGuideForVerification` path (no probe, no System Settings pane).
 
 ## 8. Per-change checklist
 
@@ -387,6 +473,8 @@ scripts/capture-mockups.sh    # light + dark, fails on any browser-console error
 | The crate graph or a binary/subcommand name | §2 and `DESIGN.md` §3 |
 | The state directory, the env prefix, or `ANTON_CU_DATA_DIR` | Rules 9, §2, and `DESIGN.md` §3.1 |
 | The mockup commands or the registry generator | §4 and `UI-CONTRACT.md` |
+| The UI capture workflow, verification hooks, or visual comparator | §2.1, `scripts/capture-app.sh`, `scripts/compare-ui-captures.swift`, `scripts/visual-conformance.sh`, and `README.md` |
+| A CLI subcommand, flag, consent or attachment behaviour | §2.2 and `docs/runbooks/protocol-compatibility.md` §1.9 |
 | A new build output directory | §5 and `.gitignore` |
 | The Swift app's package layout | §2, §3, and `CI-AND-RELEASE.md` §4.1 step 9 |
 | The Homebrew tools, XcodeGen pin, or `minisign` pin | §1 and `CI-AND-RELEASE.md` §2.2 / `.github/workflows/release.yml` |

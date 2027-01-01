@@ -14,20 +14,30 @@ enum BrowserBridgeState: String, Equatable, Sendable {
 @Observable
 final class BrowserBridgeModel {
     private let client: UDSClient
+    private let openSafari: () -> Void
     private let copy: (String) -> Bool
     private(set) var state: BrowserBridgeState
     private(set) var copyState: CopyOutcome = .idle
+    private(set) var safariDriverCopyState: CopyOutcome = .idle
     private(set) var selectedBrowser: String?
+
+    static let safariDriverEnableCommand = "/usr/bin/safaridriver --enable"
 
     init(
         client: UDSClient, state: BrowserBridgeState = BrowserBridgeModel.resolved(),
         selectedBrowser: String? = "chrome",
+        openSafari: @escaping () -> Void = HostActions.openSafari,
         copy: @escaping (String) -> Bool = PasteboardWriter.copy
     ) {
         self.client = client
         self.state = state
         self.selectedBrowser = selectedBrowser
+        self.openSafari = openSafari
         self.copy = copy
+    }
+
+    static func setupStepsText(_ raw: String) -> String {
+        raw.components(separatedBy: " / ").joined(separator: "\n")
     }
 
     static func resolved() -> BrowserBridgeState {
@@ -48,9 +58,13 @@ final class BrowserBridgeModel {
             selectedBrowser = "chrome"
         case "choose-edge":
             selectedBrowser = "edge"
+        case "open-safari-settings":
+            openSafari()
         case "copy-safari-setup":
-            let raw = Bundle.main.localizedString(forKey: "browser-bridge.safari-steps", value: "", table: nil)
-            copyState = copy(raw) ? .copied : .error
+            let raw = LocalizedCopy.rawValue(for: "browser-bridge.safari-steps")
+            copyState = copy(Self.setupStepsText(raw)) ? .copied : .error
+        case "copy-safaridriver-enable":
+            safariDriverCopyState = copy(Self.safariDriverEnableCommand) ? .copied : .error
         case "check-updates":
             _ = try? await client.admin(op: "update.check", args: nil)
         default:
@@ -62,7 +76,8 @@ final class BrowserBridgeModel {
         specs("""
         browser-bridge.subtitle browser-bridge.segment.a11y browser-bridge.safari-support.subtitle
         browser-bridge.safari-support.badge browser-bridge.safari-support.note
-        browser-bridge.safari-support.isolation browser-bridge.section.advanced browser-bridge.address.help
+        browser-bridge.safari-support.isolation browser-bridge.safari-driver-optional
+        browser-bridge.section.advanced browser-bridge.address.help
         browser-bridge.security-line state.bridge.presentation
         """)
     }
@@ -87,8 +102,13 @@ final class BrowserBridgeModel {
             ctl(r, "install-extension", "button", "button", "browser-bridge.install", en: false, vis: notInstalled),
             ctl(r, "safari-support", "status", "card", "browser-bridge.safari-support"),
             ctl(r, "safari-setup-steps", "list", "list", "browser-bridge.safari-steps"),
+            ctl(r, "open-safari-settings", "button", "button", "browser-bridge.open-safari-settings"),
             ctl(r, "copy-safari-setup", "button", "button", "browser-bridge.copy-safari",
                 tag: copyState == .copied ? 1 : 0),
+            ctl(r, "safari-driver-optional", "status", "text", "browser-bridge.safari-driver-optional"),
+            ctl(r, "copy-safaridriver-enable", "button", "button",
+                "browser-bridge.copy-safaridriver-enable",
+                tag: safariDriverCopyState == .copied ? 1 : 0),
             ctl(r, "continue-verification", "button", "button", "browser-bridge.continue", en: false, vis: verifying),
             ctl(r, "pin-extension", "button", "button", "browser-bridge.pin", en: false, vis: connected),
             ctl(r, "reinstall-extension", "button", "button", "browser-bridge.reinstall", en: false, vis: failed),
@@ -209,7 +229,10 @@ struct BrowserBridgeView: View {
     private var safariSupportCard: some View {
         let support = controls.spec("safari-support")
         let steps = controls.spec("safari-setup-steps")
+        let open = controls.spec("open-safari-settings")
         let copySpec = controls.spec("copy-safari-setup")
+        let optional = controls.spec("safari-driver-optional")
+        let driverCopySpec = controls.spec("copy-safaridriver-enable")
         return CardView {
             VStack(alignment: .leading, spacing: Space.sm) {
                 HStack(alignment: .center, spacing: Space.sm) {
@@ -238,9 +261,15 @@ struct BrowserBridgeView: View {
                     .font(.antonTiny)
                     .foregroundStyle(Color.antSecondaryText)
                     .fixedSize(horizontal: false, vertical: true)
-                SpecButton(spec: copySpec, small: true, icon: .copy) {
-                    Task { await model.handle(copySpec.testID) }
+                HStack(spacing: Size.rowTrailingGap) {
+                    SpecButton(spec: open, small: true, icon: .external) {
+                        Task { await model.handle(open.testID) }
+                    }
+                    SpecButton(spec: copySpec, small: true, icon: .copy) {
+                        Task { await model.handle(copySpec.testID) }
+                    }
                 }
+                safariDriverOptional(optional: optional, copySpec: driverCopySpec)
             }
             .padding(Inset.cardBody)
         }
@@ -249,9 +278,29 @@ struct BrowserBridgeView: View {
         .accessibilityLabel(Text(LocalizedStringKey(support.copyKey)))
     }
 
+    private func safariDriverOptional(optional: ControlSpec, copySpec: ControlSpec) -> some View {
+        VStack(alignment: .leading, spacing: Space.xs) {
+            CopyText(key: optional.copyKey)
+                .font(.antonTiny)
+                .foregroundStyle(Color.antSecondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityElement(children: .ignore)
+                .accessibilityIdentifier(optional.a11y)
+                .accessibilityLabel(Text(LocalizedStringKey(optional.copyKey)))
+            HStack(spacing: Space.xs) {
+                Text(verbatim: BrowserBridgeModel.safariDriverEnableCommand)
+                    .font(.antonCode)
+                    .foregroundStyle(Color.antText)
+                SpecButton(spec: copySpec, small: true, icon: .copy) {
+                    Task { await model.handle(copySpec.testID) }
+                }
+            }
+        }
+    }
+
     private func stepsList(spec: ControlSpec) -> some View {
         VStack(alignment: .leading, spacing: Space.xs) {
-            ForEach(0 ..< 4, id: \.self) { index in
+            ForEach(0 ..< 5, id: \.self) { index in
                 HStack(alignment: .top, spacing: Space.xs) {
                     Text(verbatim: "\(index + 1).")
                         .font(.subheadline)

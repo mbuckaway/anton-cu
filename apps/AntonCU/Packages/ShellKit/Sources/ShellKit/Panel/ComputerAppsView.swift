@@ -108,18 +108,9 @@ struct ComputerAppsView: View {
                         value: model.permissions.inputMonitoring,
                         actionID: nil
                     )
-                    RowDivider()
-                    permissionRow(
-                        testID: "permission-full-disk-access",
-                        icon: .lock,
-                        titleKey: controls.spec("permission-full-disk-access").copyKey,
-                        subtitleKey: "computer-apps.permission.full-disk-access.subtitle",
-                        value: model.permissions.fullDiskAccess,
-                        actionID: "open-full-disk-access-settings"
-                    )
                 }
             }
-            CopyText(key: "computer-apps.note.full-disk-access")
+            CopyText(key: "computer-apps.note.safari-automation")
                 .font(.antonTiny)
                 .foregroundStyle(Color.antSecondaryText)
                 .padding(.horizontal, Space.sm)
@@ -231,7 +222,7 @@ struct ComputerAppsView: View {
         switch value {
         case .granted: .ok
         case .missing, .needsAction: .warn
-        case .notRequired, .optional, .unknown: .neutral
+        case .notRequired, .unknown: .neutral
         }
     }
 }

@@ -44,7 +44,9 @@ struct ControlRow: View {
             content
                 .disabled(!spec.isEnabled)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text(LocalizedStringKey(labelKey)))
+                .accessibilityLabel(Text(verbatim: LocalizedCopy.variantValue(
+                    for: labelKey, variant: spec.valueVariant
+                )))
                 .accessibilityValue(Text(verbatim: accessibilityValue))
                 .accessibilityIdentifier(spec.a11y)
         } else {

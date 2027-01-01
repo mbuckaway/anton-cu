@@ -5,7 +5,7 @@ that a later phase would otherwise discover the hard way: does the pinned toolch
 SwiftUI shell API exist, can the peer-validation and input symbols be linked, is the machine already
 trusted for Accessibility and Screen Recording, and can a signed artifact be produced at all.
 
-**Run date:** 2026-12-11 (records 01–07); 2026-12-13/14 for records 10–18; 2026-12-23 for the RE10 records 19–23 and 25–26; 2026-12-24 for the record 24 rollback rehearsal (RE10 `RT105`, PASS after the three fixes — see its row) and the record 27 TDD red-evidence record.
+**Run date:** 2026-12-11 (records 01–07); 2026-12-13/14 for records 10–18; 2026-12-23 for the RE10 records 19–23 and 25–26; 2026-12-24 for the record 24 rollback rehearsal (RE10 `RT105`, PASS after the three fixes — see its row) and the record 27 TDD red-evidence record; 2026-12-31 for record 28 (Settings deep links on macOS 27.4, Q15 re-resolution).
 **Probe host:** macOS 27.2.1 (build 26B131), arm64, Xcode 27.2 toolchain (Swift 6.4.2, SDK
 MacOSX27.2) for records 01–07. This is the development host; records 01–07 runtime results are host
 facts on this earlier OS, while the plan's golden host is the adopted macOS 27.3 (build 26C60)
@@ -55,6 +55,7 @@ named deliverable cannot be produced on this host and needs an external input.
 | 25 golden-host drift — macOS 27.4 / 26D5036g vs RD-20's 27.3 / 26C60 (RT143) | `25-golden-host-drift.md` §Drift / §Decision and closing | PASS (2026-12-23) — same arm64 host/binary pin; structural goldens green; no fixture re-capture; macOS 14 floor and TCC path unchanged; registered as `RD-27`; `OPEN-7` closed by `RT163` (`tcc-integration` lane green on `main`, run `52227710399`, head `edfed53`, 2026-12-28) |
 | 26 input-seam recovery — five outlined production input seams (RT101) | `26-input-seam-recovery.md` §Disposition summary / §Unrecovered register | PASS (2026-12-23) — no seam qualifies for `match`; `U-31`/`U-33`/`U-51`/`U-52`/`U-53` `fixed` under RD-29…RD-33 / D-32…D-36; unrecovered bodies registered, not guessed |
 | 27 TDD red evidence — observed red-first failures for RE10 `RT97`/`RT99`/`RT101`/`RT103`+`RT134`/`RT105` fixes/`RT135`/`RT136`/`RT139`/`RT141`/`RT146`/`RT147` | `27-tdd-red-evidence.md` §Observed red-first evidence by task | RECORDED (2026-12-24) — per-task observed red failures and compile errors before the green changes; branch squashed/combined, so red tests and green code share commits; this record is the observed red evidence |
+| 28 Settings deep links — `x-apple.systempreferences` override/Accessibility/Screen Recording URLs on macOS 27.3+ (Q15 re-resolution) | `28-settings-deep-links-macos-27-4.md` §1 Local extension binary / §2 Host probe / §3 External measured reports / §4 Decision | PASS (2026-12-31) — extension binary exports `Privacy_Accessibility`/`Privacy_ScreenCapture` under `com.apple.settings.PrivacySecurity.extension`; independent measured reports confirm `…PrivacySecurity.extension?Privacy_Accessibility` opens the System & App Protection Override pane on 27.3+; host probe returns System Settings owner/bounds via `CGWindowListCopyWindowInfo` without Screen Recording or Accessibility (title `nil`); `override_pane_verified: true`, pane `system_app_protection_override`; live pane visual confirmation is the signed-app check |
 
 ## Host facts established once
 
@@ -118,3 +119,19 @@ named deliverable cannot be produced on this host and needs an external input.
   resolved/closed. Earlier spike statements that the lane is pending, planned, not in
   `.github/workflows/ci.yml`, not a CI run id, or that `main` has no green lane run are superseded
   by this note; all recorded golden-host run evidence is preserved.
+
+
+## Supersession note (2026-12-31)
+
+- **Q15 re-resolution — System & App Protection Override deep link.** Record 28
+  (`28-settings-deep-links-macos-27-4.md`) supersedes the RE7 `RT71` "no verified override deep
+  link" finding: the installed `com.apple.settings.PrivacySecurity.extension` exports
+  `Privacy_Accessibility` / `Privacy_ScreenCapture`, and independent measured reports on macOS
+  27.3+ confirm `x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility`
+  opens the pane titled **System & App Protection Override**. The service sets
+  `override_pane_verified: true` and returns `pane: "system_app_protection_override"` on 27.3+;
+  the Privacy & Security root URL remains only as a fallback. The tracker docks by System Settings
+  window owner PID/bundle id and bounds only (window title is not observable without Screen
+  Recording, and is not needed). Earlier statements that no override deep link exists, that
+  `override_pane_verified` is false, or that the guide returns `privacy_and_security_root` on 27.3+
+  are superseded by record 28; all recorded RT71 host evidence is preserved.

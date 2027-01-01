@@ -4,7 +4,6 @@ import {
   Card,
   Divider,
   Panel,
-  ProposalTag,
   Section,
   StatusRow,
 } from "../components/ui";
@@ -27,11 +26,6 @@ export default function SecurityLocalOnly() {
       title="Security & privacy"
       subtitle="Local only by design."
     >
-      <div className="inline tiny muted" style={{ padding: "0 8px 2px" }}>
-        <ProposalTag />
-        <span>Design proposal — the original UI has no equivalent security view.</span>
-      </div>
-
       <Section title="Local-only posture">
         <Card>
           <div className="card__body">
@@ -126,13 +120,6 @@ export default function SecurityLocalOnly() {
             subtitle="Not needed by the core tool path."
             status={<Badge tone="neutral">Not required</Badge>}
             testId="permission-input-monitoring"
-          />
-          <StatusRow
-            icon="lock"
-            title="Full Disk Access"
-            subtitle="Only for Safari automation; the service writes one plist key."
-            status={<Badge tone="warn">Needs action</Badge>}
-            testId="permission-full-disk-access"
           />
         </Card>
       </Section>

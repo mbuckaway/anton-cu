@@ -44,7 +44,7 @@ struct RouteRegistryTests {
         #expect(Route.securityLocalOnly.title == "Security & privacy")
     }
 
-    @Test("maps all 121 registered controls to their frozen accessibility identifiers")
+    @Test("maps all 136 registered controls to their frozen accessibility identifiers")
     func allControlIdentifiersMatchHelper() throws {
         let registry = try RegistryFixture.load()
         var count = 0
@@ -56,8 +56,24 @@ struct RouteRegistryTests {
                 count += 1
             }
         }
-        #expect(count == 121)
+        #expect(count == 136)
         #expect(registry.version == 2)
+    }
+
+    @Test("route 03 carries seven onboarding controls followed by ten guide controls")
+    func permissionsOnboardingControlCount() throws {
+        let registry = try RegistryFixture.load()
+        let screen = try #require(registry.screens.first { $0.route == "03-permissions-onboarding" })
+
+        #expect(screen.controls.count == 17)
+        #expect(screen.controls.map(\.testid) == [
+            "onboarding-card", "onboarding-guide", "close-onboarding",
+            "onboarding-permission-accessibility", "onboarding-permission-screen-recording",
+            "permissions-turned-on", "permissions-finish",
+            "guide-close", "settings-accessibility-toggle",
+            "guide-step-accessibility", "guide-step-screen-recording", "guide-step-done",
+            "guide-hint", "guide-app-drag", "guide-app-choose", "guide-status", "permissions-apply",
+        ])
     }
 
     @Test("route geometry matches the frozen geometry table and route identity")
@@ -68,16 +84,16 @@ struct RouteRegistryTests {
             .operationPreview: 320, .settingsUpdates: 560, .securityLocalOnly: 560,
         ]
         let heights: [Route: CGFloat] = [
-            .dashboard: 736, .computerApps: 714, .permissionsOnboarding: 367,
+            .dashboard: 736, .computerApps: 683, .permissionsOnboarding: 367,
             .browserBridge: 736, .agentConnections: 736, .recordingHud: 42,
-            .operationPreview: 278, .settingsUpdates: 714, .securityLocalOnly: 736,
+            .operationPreview: 278, .settingsUpdates: 639, .securityLocalOnly: 676,
         ]
         for route in Route.allCases {
             #expect(route.width == widths[route])
             #expect(route.height == heights[route])
         }
         #expect(Route.allCases.filter(\.overflows).map(\.slug) == [
-            "01-panel-dashboard", "04-browser-bridge", "05-agent-connections", "09-security-local-only",
+            "01-panel-dashboard", "04-browser-bridge", "05-agent-connections",
         ])
         #expect(Route.allCases.filter(\.isFloating).map(\.slug) == [
             "03-permissions-onboarding", "06-recording-hud", "07-operation-preview",
@@ -118,10 +134,10 @@ struct RouteRegistryTests {
         let catalogKeys = try CatalogFixture.allKeys()
 
         #expect(Set(CopyKeys.all) == Set(catalogKeys))
-        #expect(CopyKeys.all.count == 313)
+        #expect(CopyKeys.all.count == 312)
     }
 
-    @Test("registers the Quit entry point as the 121st control with a spoken label")
+    @Test("registers the Quit entry point as the last dashboard control with a spoken label")
     @MainActor
     func quitEntryPointRegistered() throws {
         let registry = try RegistryFixture.load()

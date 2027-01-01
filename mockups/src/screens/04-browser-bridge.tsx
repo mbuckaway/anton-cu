@@ -18,6 +18,7 @@ export default function BrowserBridge() {
   const [browser, setBrowser] = useState<BrowserChoice>("chrome");
   const [pinned, setPinned] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [safariDriverCopied, setSafariDriverCopied] = useState(false);
 
   const copySafariSetup = () => {
     const steps = [
@@ -25,10 +26,17 @@ export default function BrowserBridge() {
       "2. Safari ▸ Settings ▸ Developer ▸ turn on Allow remote automation and external agents.",
       "3. Point your MCP client at /usr/bin/safaridriver --mcp (e.g. claude mcp add safari-mcp -- /usr/bin/safaridriver --mcp).",
       "4. Quit Safari fully (Cmd+Q) and reopen it once after enabling.",
+      "5. Optional: if the checkbox doesn't stick, run /usr/bin/safaridriver --enable in Terminal (it asks for your administrator password).",
     ].join("\n");
     void navigator.clipboard?.writeText(steps);
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1500);
+  };
+
+  const copySafariDriverEnable = () => {
+    void navigator.clipboard?.writeText("/usr/bin/safaridriver --enable");
+    setSafariDriverCopied(true);
+    window.setTimeout(() => setSafariDriverCopied(false), 1500);
   };
 
   const openAdvancedSettings = () => {
@@ -177,10 +185,31 @@ export default function BrowserBridge() {
                   Runs in an isolated automation window. It does not access your logged-in tabs,
                   saved passwords, or normal-session cookies.
                 </div>
-                <Button size="sm" data-testid="copy-safari-setup" onClick={copySafariSetup}>
-                  <Icon name="copy" size={12} />
-                  {copied ? "Copied" : "Copy setup steps"}
-                </Button>
+                <div className="inline" style={{ flexWrap: "wrap" }}>
+                  <Button size="sm" data-testid="open-safari-settings">
+                    <Icon name="external" size={12} />
+                    Open Safari Settings
+                  </Button>
+                  <Button size="sm" data-testid="copy-safari-setup" onClick={copySafariSetup}>
+                    <Icon name="copy" size={12} />
+                    {copied ? "Copied" : "Copy setup steps"}
+                  </Button>
+                </div>
+                <div className="tiny muted" data-testid="safari-driver-optional">
+                  Optional: if Safari&apos;s Developer checkbox doesn&apos;t stick, paste this
+                  command into Terminal and enter your administrator password:
+                  <div className="inline" style={{ marginTop: 4, flexWrap: "wrap" }}>
+                    <code className="mono">/usr/bin/safaridriver --enable</code>
+                    <Button
+                      size="sm"
+                      data-testid="copy-safaridriver-enable"
+                      onClick={copySafariDriverEnable}
+                    >
+                      <Icon name="copy" size={12} />
+                      {safariDriverCopied ? "Copied" : "Copy command"}
+                    </Button>
+                  </div>
+                </div>
               </div>
             </Card>
           </div>

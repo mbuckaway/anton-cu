@@ -11,9 +11,6 @@
 use std::fmt;
 
 /// The environment key that disables the signed path with the value `0`.
-///
-/// The source key is `KIMI_CU_SIGNED_KEYBOARD`; the target uses the
-/// `ANTON_CU_` prefix (RD-11, OPEN-1).
 pub const SIGNED_KEYBOARD_ENV: &str = "ANTON_CU_SIGNED_KEYBOARD";
 
 /// One typed degradation of the optional signed-keyboard path.

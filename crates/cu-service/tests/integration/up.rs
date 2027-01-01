@@ -2027,7 +2027,7 @@ fn assert_update_stage_and_apply_success() -> Result<(), Box<dyn std::error::Err
         .and_then(|path| path.file_name())
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default();
-    assert!(staging_name.starts_with("kimi-cu-upgrade-"));
+    assert!(staging_name.starts_with("anton-cu-upgrade-"));
     let journal = read_recovery_journal(&state_dir)?
         .ok_or_else(|| std::io::Error::other("the recovery journal is missing"))?;
     assert_eq!(journal.phase, RecoveryPhase::BeforeSwap);

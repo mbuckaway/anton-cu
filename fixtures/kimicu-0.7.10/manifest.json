@@ -407,7 +407,7 @@
     },
     {
       "path": "ui/panel-navigation.json",
-      "sha256": "96ce1c203368270d1e5d342b29d4a2afad3d260cdc26b8a38e2944a2cf3631ef",
+      "sha256": "e6ccef24de888ba11c00db53efc7c6699d956cbfdd450fbb4185bf4dd2b7d745",
       "kind": "mockup",
       "capture": "docs/ui/ui-measurements.json with the UI-GEOMETRY.md §2-§3 frozen route heights and floating-surface sizes",
       "asserts": "nine route slugs in frozen order with width, height, scroll policy and hidden-pixel count; case names and heights from the measured mockups (U-46)",

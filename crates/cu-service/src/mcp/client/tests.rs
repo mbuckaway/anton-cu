@@ -223,7 +223,7 @@ fn test_client_call_tool_opens_one_session_and_uses_the_180_second_default()
     let result = client.call_tool(call);
 
     // Assert
-    assert_eq!(result, Ok(value));
+    assert_eq!(result.map(|reply| reply.value), Ok(value));
     assert_eq!(client.session_id.as_deref(), Some(SESSION_ID));
     assert_eq!(client.next_request, 1);
     Ok(())
@@ -270,9 +270,12 @@ fn test_client_call_tool_reuses_the_session_and_increments_the_request_id()
     let second = client.call_tool(second_call);
 
     // Assert
-    assert_eq!(first, Ok(json!({"ok": true, "apps": []})));
     assert_eq!(
-        second,
+        first.map(|reply| reply.value),
+        Ok(json!({"ok": true, "apps": []}))
+    );
+    assert_eq!(
+        second.map(|reply| reply.value),
         Ok(json!({"ok": true, "windows": [], "error": null}))
     );
     assert_eq!(client.next_request, 2);
@@ -306,7 +309,10 @@ fn test_client_call_tool_forwards_an_explicit_positive_deadline()
     let result = client.call_tool(call);
 
     // Assert
-    assert_eq!(result, Ok(json!({"ok": true, "apps": []})));
+    assert_eq!(
+        result.map(|reply| reply.value),
+        Ok(json!({"ok": true, "apps": []}))
+    );
     Ok(())
 }
 
@@ -337,7 +343,10 @@ fn test_client_call_tool_forwards_zero_deadline_for_the_service_to_reject()
     let result = client.call_tool(call);
 
     // Assert
-    assert_eq!(result, Ok(json!({"ok": true, "apps": []})));
+    assert_eq!(
+        result.map(|reply| reply.value),
+        Ok(json!({"ok": true, "apps": []}))
+    );
     Ok(())
 }
 
@@ -368,7 +377,10 @@ fn test_client_call_tool_forwards_negative_deadline_unchanged()
     let result = client.call_tool(call);
 
     // Assert
-    assert_eq!(result, Ok(json!({"ok": true, "apps": []})));
+    assert_eq!(
+        result.map(|reply| reply.value),
+        Ok(json!({"ok": true, "apps": []}))
+    );
     Ok(())
 }
 
@@ -399,7 +411,7 @@ fn test_client_call_tool_includes_the_approval_token_when_configured()
     let result = client.call_tool(call);
 
     // Assert
-    assert_eq!(result, Ok(json!({"ok": true})));
+    assert_eq!(result.map(|reply| reply.value), Ok(json!({"ok": true})));
     Ok(())
 }
 
@@ -430,7 +442,7 @@ fn test_client_call_tool_returns_a_tool_failure_value_as_ok()
     let result = client.call_tool(call);
 
     // Assert
-    assert_eq!(result, Ok(failure));
+    assert_eq!(result.map(|reply| reply.value), Ok(failure));
     Ok(())
 }
 
@@ -820,7 +832,7 @@ fn test_client_call_admin_opens_one_session_and_sends_the_admin_envelope()
     let result = client.call_admin("recording.start", args);
 
     // Assert
-    assert_eq!(result, Ok(value));
+    assert_eq!(result.map(|reply| reply.value), Ok(value));
     assert_eq!(client.session_id.as_deref(), Some(SESSION_ID));
     assert_eq!(client.next_request, 1);
     Ok(())
@@ -849,7 +861,7 @@ fn test_client_call_admin_omits_the_approval_token_even_when_configured()
     let result = client.call_admin("recording.start", args);
 
     // Assert
-    assert_eq!(result, Ok(value));
+    assert_eq!(result.map(|reply| reply.value), Ok(value));
     Ok(())
 }
 
@@ -887,8 +899,8 @@ fn test_client_call_admin_reuses_the_session_and_increments_the_request_id()
     let second = client.call_admin("recording.stop", stop_args);
 
     // Assert
-    assert_eq!(first, Ok(start_value));
-    assert_eq!(second, Ok(stop_value));
+    assert_eq!(first.map(|reply| reply.value), Ok(start_value));
+    assert_eq!(second.map(|reply| reply.value), Ok(stop_value));
     assert_eq!(client.next_request, 2);
     Ok(())
 }
@@ -1279,6 +1291,75 @@ fn test_socket_channel_oversize_body_returns_unavailable() -> Result<(), Box<dyn
             MAX_BODY + 1,
             MAX_BODY
         )))
+    );
+    Ok(())
+}
+
+#[test]
+fn test_client_call_tool_preserves_envelope_attachments() -> Result<(), Box<dyn std::error::Error>>
+{
+    // Arrange
+    let attachment =
+        cu_core::attachment::top_level("aGVsbG8=", Some("shot-1")).expect("top-level attachment");
+    let mut mock = MockFrameChannel::new();
+    let mut sequence = Sequence::new();
+    expect_handshake(&mut mock, &mut sequence);
+    let call = ToolCall {
+        method: "get_app_state".to_owned(),
+        arguments: Map::new(),
+        deadline_ms: None,
+    };
+    let mut reply = envelope(json!({"ok": true, "pid": 42}));
+    reply["attachments"] = json!([attachment]);
+    expect_invoke(&mut mock, &mut sequence, "mcp-1", &call, None, reply);
+    let mut client = UdsClient::from_parts(mock, token_bytes(), None);
+
+    // Act
+    let result = client.call_tool(call);
+
+    // Assert
+    let mapped = result
+        .map(crate::mcp::result::ToolReply::into_mcp_result)
+        .map_err(|error| error.to_string())?;
+    assert_eq!(
+        mapped,
+        json!({"ok": true, "pid": 42, "attachments": [attachment]})
+    );
+    Ok(())
+}
+
+#[test]
+fn test_client_call_admin_preserves_envelope_attachments() -> Result<(), Box<dyn std::error::Error>>
+{
+    // Arrange
+    let attachment =
+        cu_core::attachment::top_level("aGVsbG8=", Some("shot-2")).expect("top-level attachment");
+    let mut mock = MockFrameChannel::new();
+    let mut sequence = Sequence::new();
+    expect_handshake(&mut mock, &mut sequence);
+    let args = Map::new();
+    let mut reply = envelope(json!({"ok": true, "state": "idle"}));
+    reply["attachments"] = json!([attachment]);
+    expect_admin(
+        &mut mock,
+        &mut sequence,
+        "mcp-1",
+        "recording.status",
+        &args,
+        reply,
+    );
+    let mut client = UdsClient::from_parts(mock, token_bytes(), None);
+
+    // Act
+    let result = client.call_admin("recording.status", args);
+
+    // Assert
+    let mapped = result
+        .map(crate::mcp::result::ToolReply::into_mcp_result)
+        .map_err(|error| error.to_string())?;
+    assert_eq!(
+        mapped,
+        json!({"ok": true, "state": "idle", "attachments": [attachment]})
     );
     Ok(())
 }

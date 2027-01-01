@@ -62,7 +62,7 @@ A key is a stable name in dotted kebab form, `<namespace>.<segment>[.<segment>][
 lowercase, dot-separated, hyphen-separated inside a segment, matching the generator's pattern
 `^[a-z0-9.-]+$` in [`../../scripts/gen-ui-registry.mjs`](../../scripts/gen-ui-registry.mjs). Real
 keys: `panel.dashboard`, `panel.safari-mcp-status`,
-`computer-apps.permission-full-disk-access`, `browser-bridge.state.not-installed`,
+`computer-apps.permission-input-monitoring`, `browser-bridge.state.not-installed`,
 `preview.state.waiting`, `security.bridge-token`.
 
 The nine screen namespaces are `panel`, `computer-apps`, `onboarding`, `browser-bridge`, `agents`,
@@ -76,7 +76,7 @@ The nine screen namespaces are `panel`, `computer-apps`, `onboarding`, `browser-
    identifies a control for VoiceOver and snapshots; a copy key identifies a string. One control may
    own several keys; one key may be shown by several controls.
 3. **Never a wire value.** No key may be a tool name, result key, error code, state token or path.
-   `list_apps`, `webdriver_plist_denied`, `AllowRemoteAutomation` and `~/Library/WebDriver` are data
+   `list_apps`, `stale_window`, `mcp.safari.set` and `/usr/bin/safaridriver --enable` are data
    (RD-5A); they appear inside a sentence only as arguments.
 4. **One control, one key.** A control's `copyKey` in
    [`../ui-control-registry.json`](../ui-control-registry.json) is the key the deck defines
@@ -87,9 +87,22 @@ The nine screen namespaces are `panel`, `computer-apps`, `onboarding`, `browser-
    keys — the key owns the whole sentence and its arguments.
 
 **The copy deck is the source of truth.** It is frozen with this contract and lists every key with its
-English value, where it renders, and its interpolation; the catalog is generated from it, never
-hand-edited in Xcode. `node scripts/gen-ui-registry.mjs --check` names the key when a control's
-`copyKey` has no deck row, so adding a control is a two-file change: the spec, then the deck.
+English value, where it renders, and its interpolation; the catalog is generated from the deck's Key
+column, never hand-edited in Xcode. `node scripts/gen-ui-registry.mjs --check` names the key when a
+control's `copyKey` has no deck row, so adding a control is a two-file change: the spec, then the
+deck.
+
+**Current key set (2027-01-01).** The deck and the generated catalog hold **312 keys** — the
+`CopyKeys.all` count is 312 after the Anton identity revision (it removes the five menu-bar-icon
+keys, the three Proposal keys `settings.proposal.tag`, `settings.proposal.note` and
+`security.proposal.note`, and adds `onboarding.guide.screen-recording`, leaving 312 from the
+zero-FDA Safari setup revision's 319). History: the permission guide had added five `03` keys
+(`onboarding.guide.done`, `onboarding.guide.choose-app`, `onboarding.guide.screen-recording.hint`,
+`onboarding.guide.screen-recording.on`, `onboarding.guide.screen-recording.waiting`) and their
+variants; the deck's Key column remains the single source and every new guide key uses the
+`onboarding.` namespace, while the Safari setup keys use the `panel.`, `computer-apps.`,
+`browser-bridge.` and `error.` namespaces. English only; the catalog contains only `en`, and Gate L1
+diffs the deck keys against the catalog keys with an empty diff.
 
 ## 3. API rules
 
@@ -176,9 +189,9 @@ rather than contained as text.
 | Control ids and test ids | `panel-dashboard`, `toggle-safari-mcp` | the spec / registry |
 | Accessibility identifiers | `anton-cu.panel-dashboard.open-settings` | [`UI-CONTRACT.md`](../UI-CONTRACT.md) §2 |
 | Wire keys and tool names | `list_apps`, `window_id`, `screenshot_id`, `ok` | RD-5A; [`../DESIGN.md`](../DESIGN.md) §3 |
-| Error codes | `webdriver_plist_denied`, `stale_window`, `bad args: …` | [`../DESIGN.md`](../DESIGN.md) §7 |
+| Error codes | `stale_window`, `invalid_request`, `bad args: …` | [`../DESIGN.md`](../DESIGN.md) §7 |
 | Protocol and env names | `ANTON-CU-UDS-1`, `ANTON_CU_DATA_DIR` | [`../ARCHITECTURE.md`](../ARCHITECTURE.md) |
-| Paths, executables, plist keys | `/usr/bin/safaridriver`, `~/Library/WebDriver`, `~/Library/Application Support/AntonCU`, `AllowRemoteAutomation` | UI-CONTRACT §5.5 |
+| Paths, executables, commands | `/usr/bin/safaridriver`, `/usr/bin/safaridriver --enable`, `~/Library/Application Support/AntonCU`, `~/.kimi-code/mcp.json` | UI-CONTRACT §5.6 |
 | Third-party product names | Safari, Chrome, Edge, GitHub, Claude Code, Codex, Gemini, Kimi Code | detection adapters |
 | Agent-supplied text | app names, window titles, file names, page titles | the service, as `String` |
 
@@ -264,7 +277,8 @@ French resources are needed for the test. A later approved language adds its cat
 `<locale>.lproj` and updates the release-scope assertion while keeping the picker tests.
 
 **Gate L1 — static: the catalog's keys equal the deck's keys.** `xcrun xcstringstool print` emits the
-catalog's keys, one per line. The extraction covers every deck key table (its keys contain a dot) plus
+catalog's keys, one per line (312 on both sides at 2027-01-01). The extraction covers every deck key
+table (its keys contain a dot) plus
 the §6 `error.*` keys and excludes the §6 wire-code column. Diff the two key lists, both `LC_ALL=C sort -u`;
 an empty diff is the pass, and every output line is a key to add or delete:
 
@@ -313,7 +327,7 @@ A future shell keeps the same keys and deck and replaces only the format and the
 compiles the key list to `.resx`, GTK/Qt to `.po`, one table per language, with that platform's
 plural machinery for the two English categories. Where the rendered string differs, the deck
 carries a platform variant key (`.macos` / `.win`), not a branch in a view; where a concept does
-not exist (Full Disk Access), the control is absent, not reworded. English remains the only
+not exist (a platform's permission prompt, e.g. macOS Accessibility), the control is absent, not reworded. English remains the only
 localization shipped in this project on every platform; adding a language later adds its catalog
 table and the picker appears automatically when more than one localization is available. The
 service never localises on any platform: tool names, result keys and error codes are English by

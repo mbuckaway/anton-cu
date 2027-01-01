@@ -48,8 +48,6 @@ import Testing
         ("deadline_exceeded", AdminError.deadlineExceeded),
         ("disconnected", AdminError.disconnected),
         ("desktop_access_denied", AdminError.desktopAccessDenied),
-        ("webdriver_plist_denied", AdminError.webdriverPlistDenied),
-        ("safari_restart_required", AdminError.safariRestartRequired),
         ("approval_required", AdminError.approvalRequired),
         ("cancelled", AdminError.cancelled),
         ("something_new", AdminError.unexpected(code: "something_new")),
@@ -131,11 +129,37 @@ import Testing
         await client.close()
     }
 
+    @Test("maps a value error_code and an unknown value failure", arguments: [
+        (
+            #"{"ok":false,"error_code":"desktop_access_denied"}"#,
+            AdminError.desktopAccessDenied
+        ),
+        (#"{"ok":false}"#, AdminError.unexpected(code: "unknown")),
+    ])
+    func mapsValueFailureCodes(valueJSON: String, expected: AdminError) async throws {
+        let environment = try TestEnvironment()
+        defer { environment.cleanup() }
+        var configuration = FakeRuntimeConfiguration()
+        configuration.adminReplies["status.get"] = [
+            .value(ok: true, valueJSON: valueJSON, errorCode: nil, error: nil),
+        ]
+        let server = try FakeRuntimeServer(environment: environment, configuration: configuration)
+        server.start()
+        defer { server.stop() }
+        let client = environment.client()
+
+        await #expect(throws: expected) {
+            try await client.admin(op: "status.get", args: nil)
+        }
+        await client.close()
+    }
+
     @Test("maps unavailable state and safari_unavailable reasons to typed unavailable", arguments: [
         (#"{"ok":false,"op":"mcp.safari.get","state":"unavailable","reason":"not_implemented"}"#, "mcp.safari.get"),
         (#"{"ok":false,"op":"mcp.safari.check","state":"unavailable","reason":"safari_unavailable"}"#,
          "mcp.safari.check"),
         (#"{"ok":false,"op":"settings.get","state":"unavailable"}"#, "settings.get"),
+        (#"{"ok":false,"state":"unavailable"}"#, "status.get"),
     ])
     func mapsUnavailableStates(valueJSON: String, op: String) async throws {
         let environment = try TestEnvironment()

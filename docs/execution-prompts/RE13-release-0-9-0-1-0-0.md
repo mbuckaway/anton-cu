@@ -4,6 +4,38 @@
 
 # RE13 — 0.9.0 rehearsal and 1.0.0 release (Phases 6–7)
 
+> **2027-01-01 reconciliation note (supersedes the counts, geometry and behaviour claims in the notes and rows below).** The `topic/permission-guide` working tree also holds the Anton identity, permission-guide closure, own-code UI-capture and CLI/MCP-parity work (uncommitted; **not merged and not released**). Where the 2026-12-31 note below or any row in this prompt says **137 controls** / **319 copy keys** (08=11), read **9 screens, 136 controls** (01=35, 02=9, 03=17, 04=22, 05=16, 06=7, 07=8, **08=10**, 09=12) and **312 copy keys** (English only) in `Localizable.xcstrings` and `CopyKeys.swift`. Screen 08's menu-bar icon chooser (`choose-menu-bar-icon` plus five copy keys) is removed while the `menu_bar_icon` wire field stays server-side and is ignored by the shell, and screens 08/09 render no Proposal block while their `origin: proposal` provenance stays. Route geometry (`apps/AntonCU/Packages/ShellKit/Sources/ShellKit/Route.swift`): 01 420×736 (overflows, 84 hidden px), 02 560×683, 03 430×367 floating, 04 560×736 (overflows, 25), 05 560×736 (overflows, 243), 06 319×42 hud, 07 320×278 preview, 08 560×639, 09 560×676 — **only three routes overflow (01, 04, 05)**; 02/08/09 match the approved mockup panel heights, so the earlier 08 560×714 / 09 560×695 figures and the 03 card 430×293 figure (now 430×337, guide 430×366) are superseded. Permission guide: one floating guide panel (the onboarding card is the separate first-run surface) docked 16 pt left or right of the System Settings window inside that screen's `visibleFrame` and clamped, never below, centred in the main screen's visible frame when Settings is absent; probe-first (`beginPermissionGuide` short-circuits when both permissions are already granted) with the next pane opening on a user-started Accessibility → Screen Recording transition; macOS 27.4 panes are **System & App Protection Override** and **Screen & System Audio Recording** with the 27.3+ `+` → **Choose App** copy (drag copy stays below 27.3); the four UI review findings the 2026-12-31 note left open (guide docking side, duplicate dialogs, Accessibility copy, 27.4 pane naming) are **closed**; Full Disk Access stays removed. UI capture is own-code and in-process (`apps/AntonCU/Sources/AntonCU/WindowCapture.swift`: `CALayer` primary, `cacheDisplay` fallback; no `/usr/sbin/screencapture`), driven by `scripts/capture-app.sh` and `scripts/visual-conformance.sh` → `build/ui-captures/report.md` (latest live run 14 PASS / 6 REVIEW, overall PASS). The CLI mirrors the MCP tool names as kebab-case subcommands (24 release / 25 with `--features cu-service/debug-tap`), adds `session`, global `--deadline-ms`, `--attachment-dir` and `--json`, and MCP results carry additive `attachments`; no `KIMI_CU_*` environment variables remain. Fixture `fixtures/kimicu-0.7.10/ui/panel-navigation.json` carries the geometry above (manifest sha256 `e6ccef24de888ba11c00db53efc7c6699d956cbfdd450fbb4185bf4dd2b7d745`; `scripts/fixtures-verify.sh` OK, 58 fixtures). The branch is not merged or released: `RT162` (owner-run Safari Settings checkbox verification) and `RT174`–`RT176` (1.0.0, owner tag go-ahead) remain open. Full record: `docs/REVIEW-FINDINGS.md` 2027-01-01.
+
+> **2026-12-31 zero-FDA update (supersession note).** Owner approved the mockup changes and the
+> zero-Full-Disk-Access Safari setup revision landed in the uncommitted working tree on
+> `topic/permission-guide` (not merged, not released). Full Disk Access is removed from the product
+> — no FDA probe, no `needs_fda`, no `full_disk_access` field; `cu-macos::webdriver` deleted;
+> `mcp.safari.enable` removed (frozen admin ops **16 = 11 + 5**: `mcp.safari.get`/`set`/`check`);
+> `webdriver_plist_denied` and `safari_restart_required` removed; `mcp.safari.check` is FDA-free
+> (explicit free loopback port, `GET /status`, `POST /session`; stderr not-configured/`--enable`/
+> auth or `Allow remote automation` gate → disabled, session id → enabled, timeout/other → unknown;
+> never reads the plist). Safari automation is user-enabled in Safari Settings ▸ Advanced ▸ Show
+> features for web developers + Developer ▸ Allow remote automation and external agents,
+> quit/reopen Safari; optional copy-only `/usr/bin/safaridriver --enable` pasted by the user in
+> Terminal (Anton-CU never opens Terminal, never runs `--enable`, no `sudo`/credentials). Dashboard:
+> `safari-setup-dialog` via `open-safari-setup`/toggle (`safari-automation-steps`,
+> `open-safari-settings`, `safari-driver-optional`, `copy-safaridriver-enable`,
+> `close-safari-setup`, `safari-setup-done` → Restart Safari dialog); Browser bridge Safari card
+> adds `open-safari-settings`, `safari-driver-optional`, `copy-safaridriver-enable`, 5 steps;
+> screens 02/03/09 have no FDA row/control/note. Registry **9 screens, 137 controls** (01=35, 02=9,
+> 03=17, 04=22, 05=16, 06=7, 07=8, 08=11, 09=12), **319 copy keys**; measurements 02 560×683, 03
+> card 430×293 / guide 430×366, 04 scroll 701, 09 560×695 fits. `RD-16` and
+> `R-77`/`R-84`/`R-118`/`R-119`/`R-120`/`R-121` amended in place. **`PR-16`/`RT161` are
+> superseded/closed; `RT162` (owner-run Safari Settings checkbox verification on 27.4) remains the
+> one open owner-run Safari check; earlier UI review findings (guide docking side, duplicate
+> dialogs, Accessibility copy, 27.4 Settings pane naming) remain open. Do NOT implement Full Disk
+> Access, the plist write, `mcp.safari.enable` or `webdriver_plist_denied`; the `PR-16`-open and
+> 121-control wording below is historical/superseded — use 137 controls / 319 copy keys and
+> `PR-16` closed as superseded.** Verification: workspace tests pass; ShellKit 359 tests / 57
+> suites; app 35 tests; SwiftLint and SwiftFormat clean; `gen-ui-registry --check` 137 controls +
+> copy keys OK; `measure-mockups --check` 22 measurements match. See `docs/REVIEW-FINDINGS.md`
+> 2026-12-31 (zero-FDA round).
+
 You own **RE13** as the `main session` coordinator with `config-writer` for the version-bump
 manifests and the `owner` for tag go-ahead, signing-keychain unlock, cask PR merge and the
 clean-host Homebrew smoke. RE13 executes the 2026-12-27 completion plan's Phases 6–7: exercise the
@@ -58,8 +90,8 @@ then `round-trip` failed on `gh release download` without `--repo` after `cd`; `
 pre-release; fix PR #47, squash `3d5a6ba`). The owner Homebrew/install smoke is NOT yet run —
 pending owner acceptance (the owner installs and tests 0.9.2 next; pkg/cask install needs admin).
 `RT174`–`RT176` (1.0.0 bump, tag, closeout) remain PENDING on the owner's tag go-ahead; `RE12`
-`RT161`/`RT162` remain PENDING owner-run (on hold until the app is installed/verified by the
-owner). The 2026-12-27 status and the 2026-12-28 note above are the historical record.
+`RT161` is superseded/closed 2026-12-31 by the zero-FDA Safari setup design; `RT162` remains the
+one open owner-run Safari Settings checkbox verification. The 2026-12-27 status and the 2026-12-28 note above are the historical record.
 
 **Writer and coverage mandates.** `config-writer` for the version-bump manifests; docs through
 direct edit/direct edit; the release workflow's `publish` job is the only writer of
@@ -111,9 +143,9 @@ RE13 changes no control or UI copy; the closeout cites the frozen counts.
 
 | Document | What it governs |
 |---|---|
-| `docs/ui/UI-INVENTORY.md` | the generated 121-control inventory (with `panel-dashboard.quit`) the closeout cites |
+| `docs/ui/UI-INVENTORY.md` | the generated **137-control** inventory (01=35, 02=9, 03=17, 04=22, 05=16, 06=7, 07=8, 08=11, 09=12; with `panel-dashboard.quit`) and 319 copy keys at the 2026-12-31 zero-FDA Safari setup revision the closeout cites (121 controls at the 2026-12-28 revision); reconciled 2027-01-01: **136 controls** (01=35, 02=9, 03=17, 04=22, 05=16, 06=7, 07=8, **08=10**, 09=12) and **312 copy keys** (English only) |
 | `docs/ui/UI-GEOMETRY.md` | the measured panel/HUD/preview geometry (panel height check after RC-05) |
-| `docs/ui/UI-GAP-REGISTER.md` | §4 must have zero open rows (`RC-05`, `RC-06`, `RE6-O4`, `OPEN-1`, `PR-16` closed) at closeout |
+| `docs/ui/UI-GAP-REGISTER.md` | §4 must have zero open rows (`RC-05`, `RC-06`, `RE6-O4` closed; `PR-16` closed as superseded 2026-12-31; `OPEN-1` copy-only pending `RT162`) at closeout |
 | `docs/ui/README.md` | index, authority order, security posture; no stale count in the closeout |
 
 ## Mission
@@ -188,7 +220,7 @@ README only working install commands; `O-18` resolved; `O-13`/`OPEN-7` closed; b
 
 **Entry condition.** `RE12` has exited (`RT148`–`RT171` merged with `Gate success`; `main` green;
 `tcc-integration` green on `main`; runner `anton-tcc-arm64` registered; `UI-GAP-REGISTER.md` §4
-zero open rows; `LICENSE` MIT; 121 controls; `O-13`/`OPEN-7`, `PR-16`, `OPEN-1` closed); the owner
+zero open rows; `LICENSE` MIT; **137 controls / 319 copy keys** at the 2026-12-31 zero-FDA Safari setup revision (121 controls at the 2026-12-28 revision); `O-13`/`OPEN-7` closed, `PR-16` closed as superseded, `OPEN-1` copy-only pending `RT162`); the owner
 has unlocked `~/traillens-signing/.work/build.keychain-db`; a clean macOS 14+ arm64 host (or fresh
 user) is available for the Homebrew smoke; the owner gives the go-ahead before each `v*` tag push.
 If a condition is false, stop with a `BLOCKING:` line naming the exact missing state — do not
@@ -321,7 +353,7 @@ if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
 fi
 [ -n "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -print -quit)" ]
 
-# 10: generated registry (121 controls with panel-dashboard.quit)
+# 10: generated registry (137 controls / 319 copy keys at the 2026-12-31 zero-FDA revision; 121 at the 2026-12-28 revision; 136 / 312 at the 2027-01-01 working tree)
 node scripts/gen-ui-registry.mjs --check
 
 # local-only gates

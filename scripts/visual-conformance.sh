@@ -12,12 +12,11 @@ if [[ ! -d "$app" ]]; then
 fi
 
 out="${ANTON_CU_CAPTURE_DIR:-$repo_root/build/ui-captures}"
-rm -rf "$out"
-mkdir -p "$out"
 
+ANTON_CU_APP="$app" \
 ANTON_CU_CAPTURE_DIR="$out" \
-ANTON_CU_CAPTURE_BUNDLE="$app" \
-swift test --package-path "$repo_root/apps/AntonCU/Packages/ShellKit" --filter VisualCaptureTests
+ANTON_CU_VISUAL_TOLERANCE="${ANTON_CU_VISUAL_TOLERANCE:-}" \
+bash "$repo_root/scripts/capture-app.sh"
 
 swift "$repo_root/scripts/compare-ui-captures.swift" \
   "$out" \

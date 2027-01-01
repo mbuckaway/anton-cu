@@ -130,8 +130,8 @@ function Gallery({ theme, onTheme }: { theme: Theme; onTheme: () => void }) {
         <p className="gallery__intro">
           Review mockups for Anton-CU, the clean-room Rust replacement for the original macOS
           computer-use service. Every screen is local-only: no telemetry, no cloud, and nothing
-          that reaches beyond this Mac. Screens marked <strong>Proposal</strong> are design
-          additions not established by the original UI.
+          that reaches beyond this Mac. Settings &amp; About and Security &amp; privacy are
+          Anton-CU design additions.
         </p>
         <div style={{ marginTop: 14 }}>
           <button className="btn" type="button" onClick={onTheme}>

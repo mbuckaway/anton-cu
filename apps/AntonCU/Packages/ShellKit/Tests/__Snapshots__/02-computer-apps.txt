@@ -5,7 +5,5 @@ anton-cu.computer-apps.open-accessibility-settings|button
 anton-cu.computer-apps.permission-screen-recording|status
 anton-cu.computer-apps.open-screen-recording-settings|button
 anton-cu.computer-apps.permission-input-monitoring|status
-anton-cu.computer-apps.permission-full-disk-access|status
-anton-cu.computer-apps.open-full-disk-access-settings|button
 anton-cu.computer-apps.security-line|status
 anton-cu.computer-apps.check-updates|button

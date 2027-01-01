@@ -10,6 +10,7 @@ vendor/
 # Mockup build output and browser-capture scratch
 mockups/node_modules/
 mockups/dist/
+mockups/coverage/
 .playwright-cli/
 
 # Rust and app build output

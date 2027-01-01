@@ -4,6 +4,28 @@
 
 # RE11 — UI contract conformance (Phase 6–10, continuous)
 
+> **2027-01-01 reconciliation note (supersedes the counts, geometry and behaviour claims in the notes and rows below).** The `topic/permission-guide` working tree also holds the Anton identity, permission-guide closure, own-code UI-capture and CLI/MCP-parity work (uncommitted; **not merged and not released**). Where the 2026-12-31 note below or any row in this prompt says **137 controls** / **319 copy keys** (08=11), read **9 screens, 136 controls** (01=35, 02=9, 03=17, 04=22, 05=16, 06=7, 07=8, **08=10**, 09=12) and **312 copy keys** (English only) in `Localizable.xcstrings` and `CopyKeys.swift`. Screen 08's menu-bar icon chooser (`choose-menu-bar-icon` plus five copy keys) is removed while the `menu_bar_icon` wire field stays server-side and is ignored by the shell, and screens 08/09 render no Proposal block while their `origin: proposal` provenance stays. Route geometry (`apps/AntonCU/Packages/ShellKit/Sources/ShellKit/Route.swift`): 01 420×736 (overflows, 84 hidden px), 02 560×683, 03 430×367 floating, 04 560×736 (overflows, 25), 05 560×736 (overflows, 243), 06 319×42 hud, 07 320×278 preview, 08 560×639, 09 560×676 — **only three routes overflow (01, 04, 05)**; 02/08/09 match the approved mockup panel heights, so the earlier 08 560×714 / 09 560×695 figures and the 03 card 430×293 figure (now 430×337, guide 430×366) are superseded. Permission guide: one floating guide panel (the onboarding card is the separate first-run surface) docked 16 pt left or right of the System Settings window inside that screen's `visibleFrame` and clamped, never below, centred in the main screen's visible frame when Settings is absent; probe-first (`beginPermissionGuide` short-circuits when both permissions are already granted) with the next pane opening on a user-started Accessibility → Screen Recording transition; macOS 27.4 panes are **System & App Protection Override** and **Screen & System Audio Recording** with the 27.3+ `+` → **Choose App** copy (drag copy stays below 27.3); the four UI review findings the 2026-12-31 note left open (guide docking side, duplicate dialogs, Accessibility copy, 27.4 pane naming) are **closed**; Full Disk Access stays removed. UI capture is own-code and in-process (`apps/AntonCU/Sources/AntonCU/WindowCapture.swift`: `CALayer` primary, `cacheDisplay` fallback; no `/usr/sbin/screencapture`), driven by `scripts/capture-app.sh` and `scripts/visual-conformance.sh` → `build/ui-captures/report.md` (latest live run 14 PASS / 6 REVIEW, overall PASS). The CLI mirrors the MCP tool names as kebab-case subcommands (24 release / 25 with `--features cu-service/debug-tap`), adds `session`, global `--deadline-ms`, `--attachment-dir` and `--json`, and MCP results carry additive `attachments`; no `KIMI_CU_*` environment variables remain. Fixture `fixtures/kimicu-0.7.10/ui/panel-navigation.json` carries the geometry above (manifest sha256 `e6ccef24de888ba11c00db53efc7c6699d956cbfdd450fbb4185bf4dd2b7d745`; `scripts/fixtures-verify.sh` OK, 58 fixtures). Verification on the working tree: Swift 60 app / 397 ShellKit tests pass (Swift coverage last verified at 94.56% line before the final capture edits; Rust tests/coverage last verified before the final naming edits — final gate runs pending); mockup Vitest passes; `gen-ui-registry --check` 9 screens / 136 controls + copy keys OK; `measure-mockups --check` 22 measurements match. Still open: `RT162` (owner-run Safari Settings checkbox verification) and `RT174`–`RT176` (1.0.0, owner tag go-ahead). Full record: `docs/REVIEW-FINDINGS.md` 2027-01-01.
+
+> **2026-12-31 zero-FDA update (supersession note).** Owner approved the mockup changes and the
+> zero-Full-Disk-Access Safari setup revision landed in the uncommitted working tree on
+> `topic/permission-guide` (not merged, not released). Full Disk Access is removed from the product
+> — no FDA probe, no `needs_fda`, no `full_disk_access` field; `cu-macos::webdriver` deleted;
+> `mcp.safari.enable` removed (frozen admin ops **16 = 11 + 5**: `mcp.safari.get`/`set`/`check`);
+> `webdriver_plist_denied` and `safari_restart_required` removed; `mcp.safari.check` is FDA-free
+> and never reads the plist; Safari automation is user-enabled in Safari Settings with the
+> Dashboard `safari-setup-dialog`, optional copy-only `/usr/bin/safaridriver --enable`, and the
+> local Restart Safari dialog; screens 02/03/09 have no FDA row/control/note. Registry **9 screens,
+> 137 controls** (01=35, 02=9, 03=17, 04=22, 05=16, 06=7, 07=8, 08=11, 09=12), **319 copy keys**;
+> measurements 02 560×683, 03 card 430×293 / guide 430×366, 04 scroll 701, 09 560×695 fits.
+> `RD-16` and `R-77`/`R-84`/`R-118`/`R-119`/`R-120`/`R-121` amended in place. **`PR-16`/`RT161`
+> superseded/closed; `RT162` remains the one open owner-run Safari Settings checkbox verification;
+> earlier UI review findings (guide docking side, duplicate dialogs, Accessibility copy, 27.4
+> Settings pane naming) remain open.** The 120-control and `PR-16`/`OPEN-1`-open wording below is
+> historical/superseded. Verification: workspace tests pass; ShellKit 359 tests / 57 suites; app 35
+> tests; SwiftLint and SwiftFormat clean; `gen-ui-registry --check` 137 controls + copy keys OK;
+> `measure-mockups --check` 22 measurements match. See `docs/REVIEW-FINDINGS.md` 2026-12-31
+> (zero-FDA round).
+
 You own **RE11** as a `docs-writer` (RT117, the RT119 fix pass, RT120, RT121); the RT119 review swarm
 — `adversarial-reviewer` (finder), `refuter`, `judge`, `completeness-critic` — is dispatched by the
 main session and is read-only. RE11 keeps the ten-document UI build contract wired to the plan instead
@@ -31,7 +53,8 @@ is no `pr-fix-*` writer for Markdown, so PR fixes land through the same owner ro
 invented. This epic has no shell code and no `shell-code-writer`. Rust coverage stays **90% line and
 90% branch**, non-zero raw counts, never excluded beyond `src/main.rs`, never lowered, never satisfied
 by a filtered or feature-off suite. RE11 adds no `.rs` or `.swift` file and changes no exclusion. The
-oracle is the frozen UI contract (`mockups/src/screens/control-spec.json`, schema 2, 120 controls),
+oracle is the frozen UI contract (`mockups/src/screens/control-spec.json`, schema 2, 120 controls at
+the 1.0 lock; **137 controls / 319 copy keys** at the 2026-12-31 zero-FDA Safari setup revision),
 generated into `docs/ui-control-registry.json` and `docs/ui/UI-INVENTORY.md`, with
 `docs/ui/ui-measurements.json` for geometry; the runtime is the local-only macOS app: no telemetry, no
 TCP listener, and only the user-initiated GitHub Releases download (RD-7).
@@ -47,7 +70,7 @@ read-only and the fixes land through `docs-writer`. One writer per file at a tim
 2. `docs/PROJECTPLAN.md` — §2.1 (epic register, the `RE11` row), §2.2 (deliverables and the `RE6`,
    `RE10` dependency), §2.3 (the UI contract reference matrix you keep true), §4 "RE11 — UI contract
    conformance" (`RT117`–`RT121`), §5.1 (testing and coverage), §5.2 (the merge gate), §5.6
-   (engineering standards), §5.7 (WBS-100%), §6 (`PR-16`), §7.1, §7.3, §7.4.
+   (engineering standards), §5.7 (WBS-100%), §6 (`PR-16`, closed as superseded 2026-12-31), §7.1, §7.3, §7.4.
 3. `docs/ARCHITECTURE.md` — §4.3 (the presentation shell and its concern table; line 210 states the
    RE11 obligation), and §1.1 for `RD-1`, `RD-3`, `RD-10`, `RD-15`, `RD-16`, `RD-20`, `RD-21`, `RD-22`
    (the golden host and macOS 27.3 permission flow).
@@ -232,11 +255,15 @@ document before the plan is recorded.
   control id; do not alias a source id; do not renumber an id; a new id is not minted by this epic. Do
   not invent a docs check, a fixture path or a workflow job: conformance is verified by the manual
   review walk in the Validation gate, and the merge gate has no docs job.
-- **Do not reopen the residuals.** `docs/ui/UI-GAP-REGISTER.md` §4 owns `UI-D-13`, `OPEN-1`, `PR-16`,
-  `RE6-O4` and `RC-01`…`RC-08`; RE11 keeps their cross-links true and decides none of them. The macOS
-  27.3 permission-flow follow-up in §4 is closed by `RD-21`/`RD-22` with the 120 control ids and the
-  registry unchanged; RE11 audits the updated UI copy, behaviour and data-map docs and the recorded
-  `Q15` host-verification result from RE7 `RT71`, and re-decides neither.
+- **Do not reopen the residuals.** `docs/ui/UI-GAP-REGISTER.md` §4 owns `UI-D-13`, `OPEN-1`, `PR-16`
+  (closed as superseded 2026-12-31 by the zero-FDA Safari setup design), `RE6-O4` and `RC-01`…`RC-08`;
+  RE11 keeps their cross-links true and decides none of them. The macOS 27.3 permission-flow
+  follow-up in §4 is closed by `RD-21`/`RD-22`; the registry is **9 screens, 137 controls / 319 copy
+  keys** at the 2026-12-31 zero-FDA Safari setup revision (120 at the 1.0 lock). RE11 audits the
+  updated UI copy, behaviour and data-map docs and the recorded `Q15` host-verification result from
+  RE7 `RT71`, and re-decides neither. `RT162` is the one open owner-run Safari Settings checkbox
+  verification; earlier UI review findings (guide docking side, duplicate dialogs, Accessibility
+  copy, 27.4 Settings pane naming) remain open.
 - **Change control.** A scope change updates `docs/PROJECTPLAN.md` and the design decision list in the
   same PR. A discovered split is a letter suffix with the next free trace number, recorded as
   "letter-suffixed addendum — no existing id was renumbered"; it is not a re-scope of `RT117`–`RT121`.

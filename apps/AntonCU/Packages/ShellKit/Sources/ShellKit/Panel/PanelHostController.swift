@@ -8,9 +8,10 @@ import SwiftUI
 public final class PanelHostController: NSObject, NSWindowDelegate {
     private let presenter: PanelPresenter
     private let statusItem: NSStatusItem
-    private let window: PanelWindow
+    let window: PanelWindow
     private let hosting: NSHostingView<PanelContentView>
     private var screenObserver: NSObjectProtocol?
+    private var suppressResignKey = false
 
     public init(presenter: PanelPresenter, statusItem: NSStatusItem) {
         self.presenter = presenter
@@ -47,7 +48,9 @@ public final class PanelHostController: NSObject, NSWindowDelegate {
     }
 
     public func toggle() {
+        suppressResignKey = true
         presenter.toggle()
+        suppressResignKey = false
     }
 
     public func openDashboard() {
@@ -59,8 +62,12 @@ public final class PanelHostController: NSObject, NSWindowDelegate {
         presenter.show(route)
     }
 
-    public func openOnboarding() {
-        presenter.raiseOnboarding(from: presenter.currentRoute)
+    public func openOnboarding() async {
+        await presenter.raiseOnboarding(from: presenter.currentRoute)
+    }
+
+    public func openPermissionGuide() async {
+        await presenter.showPermissionGuideForVerification(from: presenter.currentRoute)
     }
 
     private func openSettings() {
@@ -102,6 +109,7 @@ public final class PanelHostController: NSObject, NSWindowDelegate {
     }
 
     public func windowDidResignKey(_: Notification) {
+        guard !suppressResignKey else { return }
         if presenter.isPanelVisible, window.isVisible {
             presenter.hide()
         }
@@ -141,12 +149,12 @@ final class FloatingPanel: NSPanel {
 @MainActor
 public final class OnboardingWindowController {
     private let presenter: PanelPresenter
-    private let panel: FloatingPanel
+    let panel: FloatingPanel
     private let hosting: NSHostingView<OnboardingCard>
 
     public init(presenter: PanelPresenter) {
         self.presenter = presenter
-        let size = CGSize(width: Size.onboardingCardWidth * 2 + Space.xl, height: 430)
+        let size = CGSize(width: Size.onboardingCardWidth, height: 367)
         panel = FloatingPanel(size: size)
         hosting = NSHostingView(
             rootView: OnboardingCard(model: presenter.onboarding) { [weak presenter] testID in
@@ -165,11 +173,14 @@ public final class OnboardingWindowController {
 
     private func setVisible(_ visible: Bool) {
         if visible {
+            Task { [weak presenter] in
+                await presenter?.onboarding.panelDidOpen()
+            }
             hosting.layoutSubtreeIfNeeded()
             let fitting = hosting.fittingSize
             let size = CGSize(
-                width: max(fitting.width, Size.onboardingCardWidth * 2 + Space.xl),
-                height: max(fitting.height, 360)
+                width: max(fitting.width, Size.onboardingCardWidth),
+                height: max(fitting.height, 367)
             )
             hosting.frame = NSRect(origin: .zero, size: size)
             panel.setContentSize(size)
@@ -191,7 +202,7 @@ public final class OnboardingWindowController {
 @MainActor
 public final class PreviewWindowController {
     private let presenter: PanelPresenter
-    private let panel: FloatingPanel
+    let panel: FloatingPanel
     private let hosting: NSHostingView<PreviewWindow>
 
     public init(presenter: PanelPresenter) {

@@ -94,7 +94,7 @@ pub const DESCRIPTIONS: [(&str, &str); 21] = [
     ),
     (
         "debug_tap",
-        r#"DEBUG: start an annotated-session event tap on a pid inside the service for N seconds (default 30), logging every event delivered to that pid to /tmp/kimicu-pidtap-<pid>.log. Read-only."#,
+        r#"DEBUG: start an annotated-session event tap on a pid inside the service for N seconds (default 30), logging every event delivered to that pid to /tmp/anton-cu-pidtap-<pid>.log. Read-only."#,
     ),
 ];
 

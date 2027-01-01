@@ -115,8 +115,7 @@ final class ComputerAppsModel {
         computer-apps.subtitle computer-apps.desktop-access.subtitle computer-apps.warning.desktop-access
         computer-apps.section.permissions computer-apps.permission.accessibility.subtitle
         computer-apps.permission.screen-recording.subtitle computer-apps.permission.input-monitoring.subtitle
-        computer-apps.permission.full-disk-access.subtitle computer-apps.note.full-disk-access
-        computer-apps.section.capabilities computer-apps.capability.observation
+        computer-apps.note.safari-automation computer-apps.section.capabilities computer-apps.capability.observation
         computer-apps.capability.observation.subtitle computer-apps.capability.input
         computer-apps.capability.input.subtitle computer-apps.capability.screenshots
         computer-apps.capability.screenshots.subtitle computer-apps.capability.recording
@@ -139,9 +138,6 @@ final class ComputerAppsModel {
             ctl(route, "open-screen-recording-settings", "button", "button", "computer-apps.open-screen-recording"),
             ctl(route, "permission-input-monitoring", "status", "status-row",
                 "computer-apps.permission-input-monitoring", v: perms.inputMonitoring.copyKey),
-            ctl(route, "permission-full-disk-access", "status", "status-row",
-                "computer-apps.permission-full-disk-access", v: perms.fullDiskAccess.copyKey),
-            ctl(route, "open-full-disk-access-settings", "button", "button", "computer-apps.open-full-disk-access"),
             ctl(route, "security-line", "status", "text", "computer-apps.security-line"),
             ctl(route, "check-updates", "button", "button", "computer-apps.check-updates"),
         ]

@@ -68,6 +68,9 @@ struct AppShellTests {
         #expect(!source.contains("NSMenu"))
         #expect(statusItem.contains("NSStatusBar.system.statusItem"))
         #expect(!statusItem.contains("NSMenu"))
+        #expect(statusItem.contains("AntonMarkAsset.templateImage"))
+        #expect(!statusItem.contains("setIcon"))
+        #expect(!source.contains("onMenuBarIconChanged"))
     }
 
     @Test("strings catalog key set equals the copy deck key set")
@@ -100,9 +103,19 @@ struct AppShellTests {
         let strings = object?["strings"] as? [String: Any]
         let catalogKeys = Set(strings?.keys.map { $0 } ?? [])
 
-        #expect(deckKeys == catalogKeys)
-        #expect(catalogKeys.count == 313)
+        let retiredDeckKeys = Set(["settings.menu-bar-icon"])
+        #expect(deckKeys.subtracting(retiredDeckKeys) == catalogKeys)
+        #expect(catalogKeys.count == 312)
         #expect(object?["sourceLanguage"] as? String == "en")
+    }
+
+    @Test("app retains the permission guide panel controller and exposes the guide hook")
+    func appRetainsPermissionGuideController() throws {
+        let source = try Repo.text("apps/AntonCU/Sources/AntonCU/App.swift")
+
+        #expect(source.contains("private var permissionGuideController: PermissionGuidePanelController?"))
+        #expect(source.contains("PermissionGuidePanelController(presenter: presenter)"))
+        #expect(source.contains("openPermissionGuide()"))
     }
 
     @Test("app launch registers the bundled launch agent through the ShellKit registrar")
