@@ -51,6 +51,20 @@ struct DesignSystemTests {
         #expect(image.size == CGSize(width: 20, height: 13))
     }
 
+    @Test("ships the Anton template PNGs as plain bundle resources")
+    func antonTemplateResourcesExist() throws {
+        let resources = "apps/AntonCU/Packages/ShellKit/Sources/ShellKit/Resources"
+        let template = try RepoPaths.data(at: "\(resources)/AntonMarkTemplate.png")
+        let retina = try RepoPaths.data(at: "\(resources)/AntonMarkTemplate@2x.png")
+        let imageset = "\(resources)/Assets.xcassets/AntonMark.imageset"
+
+        #expect(template.starts(with: [0x89, 0x50, 0x4E, 0x47]))
+        #expect(retina.starts(with: [0x89, 0x50, 0x4E, 0x47]))
+        #expect(try template == (RepoPaths.data(at: "\(imageset)/AntonMark.png")))
+        #expect(try retina == (RepoPaths.data(at: "\(imageset)/AntonMark@2x.png")))
+        #expect(Bundle.module.url(forResource: "AntonMarkTemplate", withExtension: "png") != nil)
+    }
+
     @Test("the Anton mark imageset and app icon carry the pinned PNGs")
     func antonBrandAssetsExist() throws {
         let mark = "apps/AntonCU/Packages/ShellKit/Sources/ShellKit/Resources/Assets.xcassets/AntonMark.imageset"
