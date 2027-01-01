@@ -31,8 +31,11 @@ PR #44 (squash `76b0823`). Tag `v0.9.1` on `ed7fcd0` (PR #45) ran `Release` run 
 verify` → `Release success`); release `v0.9.3` is non-prerelease with exactly four assets
 (`anton-cu-0.9.3-arm64.dmg`, `anton-cu-0.9.3-arm64.pkg`, `SHA256SUMS`, `SHA256SUMS.minisig`);
 cask PR #53 (`chore/cask-0.9.3`) squash-merged as `eb365a6`, `Casks/anton-cu.rb` at `0.9.3`;
-0.9.3 installed locally from the tap. **Next: owner installs and tests `0.9.x`; then `RT174`–`RT176`
-(`1.0.0` bump PR, `v1.0.0` tag, closeout) pending owner tag go-ahead.**
+0.9.3 installed locally from the tap. **2027-01-01 — the permission-guide, Anton identity,
+own-code capture and CLI/MCP-parity branch merged to `main` via PR #56 (squash `d04a299`); the
+`0.9.3` → `1.0.0` version bump is its own PR (`topic/re13-rt174-version-1-0-0`, `RT174`).**
+**Next: the v1.0.0 tag and Release run (`RT175`), then the `RT176` closeout; the "not merged and
+not released" notes below describe the pre-merge working tree and are history.**
 **2026-12-31 — permission guide implemented on branch `topic/permission-guide` (Phases 0–4
 committed; Phase 5 docs reconciliation; not merged and not released).** Oracle-style guidance-only
 permission flow: modern System Settings deep links per `docs/spikes/28-settings-deep-links-macos-27-4.md`
