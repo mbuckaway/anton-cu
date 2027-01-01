@@ -1,7 +1,19 @@
 # TODO — Anton-CU
 
 ## Delivery
-- Release prep (2027-01-01): **`v1.0.1`** — PR #55 (`fix(release): sign nested Mach-Os with the app
+- Release prep (2027-01-01): **`v1.0.2`** — fixes the v1.0.1 packaging defect. `v1.0.1` shipped
+  (PR #55 `c0e310c`, PR #60 `bf21daf`, bump PR #61 `696acbc`, Release run `53199333640`, cask PR
+  #62 `4b0b76f`) but its PKG postinstall sat at product-level `Scripts/` and never ran under
+  `installer -pkg`. PR #63 (`fix(pkg): embed the CLI postinstall script in the component
+  package`, squash `4a5a3fc`) moves the script into the component (`pkgbuild --scripts` +
+  `packaging/pkg-distribution.xml` + `productbuild --distribution`), updates
+  `assert_pkg_cli_link` / `verify-release-artifacts.sh pkg` / `release-negative.sh` case (h), and
+  fixes the NSApplication init in `AppVerificationTests`. Local prototype install confirmed
+  `/usr/local/bin/anton-cu` is created. Version bump `1.0.1` → `1.0.2` on
+  `topic/re13-version-1-0-2`; next tag `v1.0.2`, cask merge, local install verification and the
+  release records.
+- Release prep (2027-01-01, history; v1.0.1 shipped with the product-level postinstall defect
+  fixed in v1.0.2): **`v1.0.1`** — PR #55 (`fix(release): sign nested Mach-Os with the app
   bundle identifier`) merged `c0e310c`; PR #60 (`feat(pkg): link the bundled CLI as
   /usr/local/bin/anton-cu`) merged `bf21daf` (PKG `packaging/pkg-scripts/postinstall` symlink,
   enforced by `assert_pkg_cli_link`, `verify-release-artifacts.sh pkg` and `release-negative.sh`

@@ -187,7 +187,7 @@ dependencies = [
 
 [[package]]
 name = "cu-core"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "minisign-verify",
  "mockall",
@@ -200,7 +200,7 @@ dependencies = [
 
 [[package]]
 name = "cu-macos"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "block2",
  "cu-core",
@@ -218,7 +218,7 @@ dependencies = [
 
 [[package]]
 name = "cu-service"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "clap",
  "cu-core",
