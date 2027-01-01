@@ -17,8 +17,8 @@
 # pkg: the expanded product archive must carry the bundle id as the exact PackageInfo
 #   `identifier="…"` attribute and the Distribution `id="…"` attribute, install to the
 #   given location (`install-location="…"` on PackageInfo, `customLocation="…"` in Distribution),
-#   and embed an executable `Scripts/postinstall` that links `/usr/local/bin/anton-cu` to
-#   `/Applications/AntonCU.app/Contents/MacOS/anton-cu`.
+#   and its component package must embed an executable `Scripts/postinstall` (declared in the
+#   component PackageInfo) that links `/usr/local/bin/anton-cu` to the bundled CLI.
 # Never echoes secrets. Bash 3.2 compatible.
 set -uo pipefail
 
@@ -273,13 +273,18 @@ cmd_pkg() {
     die "Distribution failed the identifier/install-location check: $dist"
   fi
 
-  # The installer must link the bundled CLI onto /usr/local/bin via postinstall.
-  local postinstall="$dir/Scripts/postinstall"
+  # The component package must embed the postinstall script that links the bundled CLI onto
+  # /usr/local/bin; macOS Installer runs package scripts from the component, not from the
+  # product-level Scripts directory.
+  local postinstall="$dir/$bundle_id.pkg/Scripts/postinstall"
   if [ ! -f "$postinstall" ]; then
-    die "expanded PKG has no Scripts/postinstall: $dir"
+    die "component PKG has no Scripts/postinstall: $dir"
   fi
   if [ ! -x "$postinstall" ]; then
     die "PKG postinstall script is not executable: $postinstall"
+  fi
+  if ! grep -F -q "<postinstall" "$info"; then
+    die "component PackageInfo does not declare a postinstall script: $info"
   fi
   if ! grep -F -q "/usr/local/bin/anton-cu" "$postinstall"; then
     die "PKG postinstall script does not install /usr/local/bin/anton-cu"
