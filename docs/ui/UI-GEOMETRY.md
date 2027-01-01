@@ -52,23 +52,24 @@ new route's height instead of guessing.
 | Panel border | 2 × 1 px | `.panel { border: 1px }` (`styles.css:140`) |
 | Header, no back row | 62 px | 736 − 2 − 628 − 44 (route 01) |
 | Back row | 16 px | (736 − 2 − 612 − 44) − 62 (04/05 vs 01) |
-| Header with back row | 78 px | 714 − 2 − 590 − 44 (route 02) |
-| Footer | 44 px | 736 − 2 − 628 − 62, or 714 − 2 − 590 − 78 |
-| Header only, no footer | 78 px | 736 − 2 − 656 (09); 714 − 2 − 634 (08) |
+| Header with back row | 78 px | 695 − 2 − 615 (09); 714 − 2 − 634 (08) |
+| Footer | 44 px | 736 − 2 − 628 − 62 (01) |
+| Header only, no footer | 78 px | 695 − 2 − 615 (09); 714 − 2 − 634 (08) |
 
 So `panel height = 2 + header (62|78) + body + footer (44|0)`. Reversed, it gives each route's
-natural, unclamped height:
+natural, unclamped height (02's measured rect rounds to 683 for a 560 px body — the same 78 px
+header and 44 px footer with 1 px sub-pixel rounding):
 
 | Route | Natural height | Frozen height | Hidden |
 |---|---|---|---|
 | 01 | 2 + 62 + 712 + 44 = 820 | 736 (clamp) | 84 px |
-| 02 | 2 + 78 + 590 + 44 = 714 | 714 (auto) | 0 |
-| 04 | 2 + 78 + 637 + 44 = 761 | 736 (clamp) | 25 px |
+| 02 | 2 + 78 + 560 + 44 = 684 (measured 683) | 683 (auto) | 0 |
+| 04 | 2 + 78 + 701 + 44 = 825 | 736 (clamp) | 89 px |
 | 05 | 2 + 78 + 855 + 44 = 979 | 736 (clamp) | 243 px |
 | 08 | 2 + 78 + 634 = 714 | 714 (auto) | 0 |
-| 09 | 2 + 78 + 660 = 740 | 736 (clamp) | 4 px |
+| 09 | 2 + 78 + 615 = 695 | 695 (auto) | 0 |
 
-`max-height: 736px` (`styles.css:135`) is what turns 820/761/979/740 into 736. The panel is a flex
+`max-height: 736px` (`styles.css:135`) is what turns 820/825/979 into 736. The panel is a flex
 column with `overflow: hidden` and a `flex: 1; min-height: 0` body, so the clamp lands entirely on the
 body (`styles.css:130-148`, `203-208`).
 
@@ -81,11 +82,11 @@ body (`styles.css:130-148`, `203-208`).
 | # | Route | Surface | Selector | Width × height | Body scroll / client | Fit or clamp | Frozen shell height |
 |---|---|---|---|---|---|---|---|
 | 01 | `01-panel-dashboard` | panel | `.panel` | 420 × 736 | 712 / 628 | clamp — 84 px hidden | 736 |
-| 02 | `02-computer-apps` | panel | `.panel` | 560 × 714 | 590 / 590 | fit | 714 |
-| 04 | `04-browser-bridge` | panel | `.panel` | 560 × 736 | 637 / 612 | clamp — 25 px hidden | 736 |
+| 02 | `02-computer-apps` | panel | `.panel` | 560 × 683 | 560 / 560 | fit | 683 |
+| 04 | `04-browser-bridge` | panel | `.panel` | 560 × 736 | 701 / 612 | clamp — 89 px hidden | 736 |
 | 05 | `05-agent-connections` | panel | `.panel` | 560 × 736 | 855 / 612 | clamp — 243 px hidden | 736 |
 | 08 | `08-settings-updates` | panel | `.panel` | 560 × 714 | 634 / 634 | fit | 714 |
-| 09 | `09-security-local-only` | panel | `.panel` | 560 × 736 | 660 / 656 | clamp — 4 px hidden | 736 |
+| 09 | `09-security-local-only` | panel | `.panel` | 560 × 695 | 615 / 615 | fit | 695 |
 
 Route 01's surface is `panel` in this document; it is the only dashboard-width route at 420, while
 02, 04, 05, 08 and 09 are `.panel--wide` at 560 (`styles.css:146-148`). Routes 03, 06 and 07 have no
@@ -96,7 +97,7 @@ panel height: their surfaces are floating and, per
 
 | # | Route | Surface | Selector (match) | Width × height | Content scroll / client | Fit or clamp | Shell size |
 |---|---|---|---|---|---|---|---|
-| 03 | `03-permissions-onboarding` | first-run card | `.onboarding-card` (0) | 430 × 367 | 365 / 365 | fit | content-sized |
+| 03 | `03-permissions-onboarding` | first-run card | `.onboarding-card` (0) | 430 × 293 | 291 / 291 | fit | content-sized |
 | 03 | `03-permissions-onboarding` | guide panel | `.onboarding-card` (1) | 430 × 366 | 364 / 364 | fit | content-sized (minimum height 200) |
 | 06 | `06-recording-hud` | HUD pill | `.hud` | 319 × 42 | 42 / 42 | fit | content-sized |
 | 07 | `07-operation-preview` | preview | `.preview` (0) | 320 × 278 | 276 / 276 | fit | content-sized |
@@ -115,13 +116,13 @@ scrolls the whole window.
 
 | # | Frozen height | Policy | Decision recorded |
 |---|---|---|---|
-| 01 | 736 | Scroll inside the body | The 84 px overflow is the three Safari-MCP helper lines under the `Use Safari MCP` row (`01-panel-dashboard.tsx:157-185`). Scroll accepted; a copy-fit remediation is proposed below, not applied. |
-| 02 | 714 | Fixed content — no scrollbar | 590 / 590, exact fit. No indicator, not even transiently. |
-| 04 | 736 | Scroll inside the body | 25 px hidden: the tail of the Safari setup card and the Advanced section. Accepted. |
+| 01 | 736 | Scroll inside the body | The 84 px overflow is the Safari-MCP helper block under the `Use Safari MCP` row (status line, automation line with Check status and Set up, and note; `01-panel-dashboard.tsx`). Scroll accepted; a copy-fit remediation is proposed below, not applied. |
+| 02 | 683 | Fixed content — no scrollbar | 560 / 560, exact fit. No indicator, not even transiently. |
+| 04 | 736 | Scroll inside the body | 89 px hidden: the tail of the Safari setup card (five steps and the optional copy-only command) and the Advanced section. Accepted. |
 | 05 | 736 | Scroll inside the body | 243 px hidden: two code blocks plus the Kimi Code section. Accepted; this is the longest route and the reason the cap is 736 rather than content height. |
 | 08 | 714 | Fixed content — no scrollbar (English only) | 634 / 634, exact fit. No indicator. If an additional localization makes `choose-language` visible, the route must be re-measured and frozen then; use the standard 736 cap with body scroll until measured. |
-| 09 | 736 | Scroll inside the body | 4 px hidden — under one text line, the last row's descender. Accepted rather than fudged: do not shave padding to hide it, do not grow the panel. |
-| 03 | — | Content-sized, never scrolls | Two cards at 367 (first-run card) and 366 (guide panel), each fitting its own content. The Swift route-03 capture composes both at 884 × 367 (`Size.onboardingCardWidth * 2 + Space.xl`), with two 430-wide crops at x = 0 and x = 454. |
+| 09 | 695 | Fixed content — no scrollbar | 615 / 615, exact fit. No indicator. |
+| 03 | — | Content-sized, never scrolls | Two cards at 293 (first-run card) and 366 (guide panel), each fitting its own content. The route-03 capture composes both at 884 × 366 (`Size.onboardingCardWidth * 2 + Space.xl` width; height is the taller card), with crops 430 × 293 at x = 0 and 430 × 366 at x = 454. |
 | 06 | — | Content-sized, never scrolls | 42 px pill; the consent card is a separate floating card, not part of the pill. |
 | 07 | — | Content-sized, never scrolls | Fixed-ratio canvas; a long toolbar string ellipsises instead of growing the window (`07-operation-preview.tsx:99-108`). |
 
@@ -136,8 +137,8 @@ additional localization makes `choose-language` visible, route 08 gains a row an
 and frozen before it ships, using the standard 736 cap with body scroll until measured. The frozen
 baseline numbers and `ui-measurements.json` do not change.
 
-**Proposed copy-fit for 01 (not applied).** Dropping the two trailing helper blocks under the toggle
-(`01-panel-dashboard.tsx:166-185`) returns roughly 84 px and makes 01 fixed-content like 02 and 08. It
+**Proposed copy-fit for 01 (not applied).** Dropping the trailing helper blocks under the toggle
+returns roughly 84 px and makes 01 fixed-content like 02, 08 and 09. It
 changes frozen copy, so it is a contract change under `../UI-CONTRACT.md` §7, not a layout tweak; until
 it lands, 01 scrolls. Nothing else here changes a screen: the measured control set, order and copy
 stand.
@@ -149,7 +150,7 @@ stand.
 | Panel width, dashboard | 420 (inner 418) | `.panel { width: 420px }` (`styles.css:134`) |
 | Panel width, wide routes | 560 (inner 558) | `.panel--wide { width: 560px }` (`styles.css:146-148`) |
 | Max height | 736 | `.panel { max-height: 736px }` (`styles.css:135`) |
-| Frozen heights | 736 for 01/04/05/09; 714 for 02/08 | measured; `min(736, natural)` |
+| Frozen heights | 736 for 01/04/05; 683 for 02; 714 for 08; 695 for 09 | measured; `min(736, natural)` |
 | Top offset, mockup canvas | 42 | `.panel { top: 42px }` (`styles.css:132`) = 28 px menubar + 14 px screenshot gap **(derived)**. Canvas only: the app gap is 0 (§8) |
 | Right inset, mockup canvas | 24 | `.panel { right: 24px }` (`styles.css:133`); 1280 − 24 − width = x 836 / 696 (measured). Canvas only: the app anchors on the status item (§8) |
 | Corner radius | `--radius-lg` | `.panel { border-radius: var(--radius-lg) }` |
@@ -170,7 +171,7 @@ Mac-only; a future shell replaces it, not translates it
 ([`UI-PLATFORM-SEAM.md`](UI-PLATFORM-SEAM.md)).
 
 **Anchor behaviour.** The top edge is the anchor (`visibleFrame.maxY`, gap 0) and the height changes
-downward on a route push, so a push never drags the top away from the status item: 01 (736) → 02 (714)
+downward on a route push, so a push never drags the top away from the status item: 01 (736) → 02 (683)
 → 01 (736) grows and shrinks without a vertical jump at the top. Horizontally the trailing edge sits
 on the status item's trailing edge — the panel is not centred under the item — then clamps:
 `x = min(statusItemTrailingEdge − width, visibleFrame.maxX − 8)`, floored at
@@ -181,8 +182,8 @@ on the status item's trailing edge — the panel is not centred under the item �
 (`../epic-task-sheets/RE6-menu-bar-app.md:137`; `../PARITY.md:522`). Clicking outside dismisses it, and
 losing key is host behaviour, not a route change ([`../UI-CONTRACT.md`](../UI-CONTRACT.md) §5.1).
 
-**No scrollbar on 02 or 08.** Both fit exactly (590 / 590, 634 / 634). An indicator on either route is
-a defect.
+**No scrollbar on 02, 08 or 09.** All three fit exactly (560 / 560, 634 / 634, 615 / 615). An
+indicator on any of them is a defect.
 
 ## 6. Floating surfaces
 
@@ -228,11 +229,12 @@ are portable ([`UI-PLATFORM-SEAM.md`](UI-PLATFORM-SEAM.md)).
 
 ### 6.3 Onboarding card and guide panel (route 03)
 
-- **Size:** 430 wide (`styles.css:953`) for both route-03 surfaces: 367 tall for the first-run card
+- **Size:** 430 wide (`styles.css:953`) for both route-03 surfaces: 293 tall for the first-run card
   and 366 for the guide panel; both content-height, neither scrolls. The guide panel's Swift hosting
   view is content-sized at 430 wide with a 200 pt minimum height and radius 20
-  (`PermissionGuidePanelStyle`), and the route-03 Swift capture composes the two cards at
-  884 × 367 (430 × 2 + 24 gap) with 430-wide crops at x = 0 and x = 454.
+  (`PermissionGuidePanelStyle`), and the route-03 capture composes the two cards side by side at
+  884 × 366 (430 × 2 + 24 gap; height is the taller card), with crops 430 × 293 at x = 0 and
+  430 × 366 at x = 454.
 - **Guide panel docking.** The `PermissionGuidePanel` is a borderless, non-activating floating
   `NSPanel` (`styleMask = [.borderless, .nonactivatingPanel]`, `level = .modalPanel`,
   `isFloatingPanel = true`, `collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]`,
@@ -263,7 +265,7 @@ are portable ([`UI-PLATFORM-SEAM.md`](UI-PLATFORM-SEAM.md)).
   27.3 and System & App Protection Override on macOS 27.3 and later, alongside its variant-matched
   hint (drag-the-app below macOS 27.3; `+` → Choose App on macOS 27.3 and later). The service
   remains the probe authority; while the guide panel is visible the shell refreshes every 0.5 s with
-  the immediate probe `permissions.ensure{needs_ax:false, needs_screen:false, needs_fda:true}` in
+  the immediate probe `permissions.ensure{needs_ax:false, needs_screen:false}` in
   `Permissions/PermissionGuideModel` (design choice). `Onboarding/` runs no `Timer` or sleep loop.
   When both required permissions are granted the Done state holds for 1 s before the panel closes
   (design choice). The two-step card advances "I've turned it on" → "Finish & apply"
@@ -272,13 +274,13 @@ are portable ([`UI-PLATFORM-SEAM.md`](UI-PLATFORM-SEAM.md)).
 
 ## 7. Settings and Security
 
-Routes 08 and 09 are ordinary panel routes at 560 wide: 08 is 714 tall (634 body, exact fit), 09 is 736
-tall (656 body, 4 px over). Both have a back row and no footer, hence 78 chrome rather than 122.
+Routes 08 and 09 are ordinary panel routes at 560 wide: 08 is 714 tall (634 body, exact fit), 09 is 695
+tall (615 body, exact fit). Both have a back row and no footer, hence 78 chrome rather than 122.
 
 A real macOS Settings window conventionally uses one fixed size per pane, and `Settings` is a scene
 shape the shell also compiles (`../spikes/02-ui-shell-boundary.md`). **A Settings scene with per-pane
 fixed sizes is permitted, but the frozen contract is the panel**: the dashboard gear pushes route 08 at
-560 × 714 in the same panel, and the security route pushes on top of it at 560 × 736. A separate
+560 × 714 in the same panel, and the security route pushes on top of it at 560 × 695. A separate
 Settings window must reproduce both sizes so the snapshot goldens stay valid; a different size is a
 contract change, not an implementation detail.
 
@@ -315,17 +317,17 @@ mirrored and rearranged while the app runs, and `visibleFrame` moves with the Do
 | Panel max height | 736 | `.panel { max-height: 736px }` — `styles.css:135` |
 | Panel header | 62, or 78 with a back row | derived from measured panel/body pairs (§2) |
 | Panel footer | 44, or 0 | derived (§2) |
-| Body scrolls | 01, 04, 05, 09 | `scrollHeight > clientHeight` in the JSON |
-| Body fixed | 02, 08 | `scrollHeight = clientHeight` in the JSON |
+| Body scrolls | 01, 04, 05 | `scrollHeight > clientHeight` in the JSON |
+| Body fixed | 02, 08, 09 | `scrollHeight = clientHeight` in the JSON |
 | Preview width | 320 primary, 280 paused | `.preview { width: 320px }` — `styles.css:910-915`; inline `width: 280` — `07-operation-preview.tsx:173` |
 | Preview canvas ratio | 16 : 10 | `.preview__canvas { aspect-ratio: 16 / 10 }` — `styles.css:932-935` |
 | Preview stack gap | 4 | derived: 344 − 62 − 278 |
 | HUD size | 319 × 42, content-sized | no width on `.hud`; padding 7/9/7/13 + `gap: 12px` — `styles.css:838-851` |
 | HUD offset, canvas | centred, 54 from the bottom | `.hud { left: 50%; bottom: 54px; translate: -50% 0 }` |
 | Onboarding card width | 430 (inner 428) | `.onboarding-card { width: 430px }` — `styles.css:953` |
-| Onboarding card height | 367 | measured `.onboarding-card` (0); 365 / 365 |
+| Onboarding card height | 293 | measured `.onboarding-card` (0); 291 / 291 |
 | Onboarding guide height | 366 | measured `.onboarding-card` (1); 364 / 364 |
-| Route 03 capture | 884 × 367 | two 430-wide cards + 24 px gap (`Size.onboardingCardWidth * 2 + Space.xl`); crops at x = 0 and x = 454 |
+| Route 03 capture | 884 × 366 | two 430-wide cards + 24 px gap (`Size.onboardingCardWidth * 2 + Space.xl`); height is the taller (guide) card; crops 430 × 293 at x = 0 and 430 × 366 at x = 454 |
 | Onboarding card radius | `--radius-xl` | `.onboarding-card { border-radius: var(--radius-xl) }` |
 | Guide panel minimum height | 200 | `PermissionGuidePanelStyle.minimumHeight` (Swift, design) |
 | Horizontal overflow | none, every route, both themes | `scrollWidth = clientWidth` in all 22 records |
@@ -341,7 +343,7 @@ mirrored and rearranged while the app runs, and `visibleFrame` moves with the Do
 | HUD default position | Bottom-centre, 54 px above the visible-frame bottom | Screen choice and drag persistence are also design. |
 | Guide panel docking | Centred on the System Settings window, 16 pt below its bottom edge, clamped to screen edges; centred on the main screen when Settings is missing | Gap 16 pt (`SettingsWindowDock.gap`), side (below) and fallback are design choices; replaced the earlier leading/trailing-side choice. |
 | Guide panel tracker cadence | 33 ms (~30 Hz) while visible | `SettingsWindowTracker` interval; design choice (plan adopts the oracle cadence). |
-| Guide panel live refresh | 0.5 s while visible | `PermissionGuideModel.refreshInterval`; immediate `permissions.ensure{needs_ax:false, needs_screen:false, needs_fda:true}`; design choice. |
+| Guide panel live refresh | 0.5 s while visible | `PermissionGuideModel.refreshInterval`; immediate `permissions.ensure{needs_ax:false, needs_screen:false}`; design choice. |
 | Done hold | 1 s | `PermissionGuideModel.doneHold`; the panel shows Done for 1 s before closing; design choice. |
 | Drag icon | 48 × 48 | `AppDragSourceView.iconSize`; design choice. |
 | Guided panel chrome | Radius 20, minimum height 200, `.modalPanel` level | `PermissionGuidePanelStyle`; design choices. |
@@ -349,9 +351,9 @@ mirrored and rearranged while the app runs, and `visibleFrame` moves with the Do
 | Settings scene | Per-pane fixed sizes allowed | Permitted, outside the frozen contract (§7). |
 | Route 01 copy-fit | Proposed, not applied | Recorded in §4. |
 
-Measured, for contrast: every size in §3, the four clamped routes and their hidden pixel counts, the
-exact-fit routes 02 and 08, all floating-surface sizes and canvas positions, and the 62 / 78 / 44 chrome
-values derived from them.
+Measured, for contrast: every size in §3, the three clamped routes and their hidden pixel counts, the
+exact-fit routes 02, 08 and 09, all floating-surface sizes and canvas positions, and the 62 / 78 / 44
+chrome values derived from them.
 
 ## 11. Provenance
 

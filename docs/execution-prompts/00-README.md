@@ -1,5 +1,34 @@
 # Execution prompts — index
 
+> **2026-12-31 zero-FDA update (supersession note).** Owner approved the mockup changes and the
+> zero-Full-Disk-Access Safari setup revision landed in the uncommitted working tree on
+> `topic/permission-guide` (not merged, not released). Full Disk Access is removed from the product:
+> no FDA probe, no `needs_fda`, no `full_disk_access` field; `cu-macos::webdriver` (plist
+> read/backup/write) deleted; `mcp.safari.enable` removed (frozen admin ops **16 = 11 + 5**:
+> `mcp.safari.get`/`set`/`check`); `webdriver_plist_denied` and `safari_restart_required` removed;
+> `mcp.safari.check` is FDA-free (explicit free loopback port, `GET /status`, `POST /session`;
+> stderr not-configured/`--enable`/auth or `Allow remote automation` gate → disabled, session id →
+> enabled, timeout/other → unknown; never reads the plist). Safari automation is user-enabled in
+> Safari Settings ▸ Advanced ▸ Show features for web developers + Developer ▸ Allow remote
+> automation and external agents, quit/reopen Safari; optional copy-only
+> `/usr/bin/safaridriver --enable` pasted by the user in Terminal (Anton-CU never opens Terminal,
+> never runs `--enable`, no `sudo`/credentials). Dashboard gets `safari-setup-dialog` (via
+> `open-safari-setup`/toggle, `safari-automation-steps`, `open-safari-settings`,
+> `safari-driver-optional`, `copy-safaridriver-enable`, `close-safari-setup`, `safari-setup-done` →
+> Restart Safari dialog); Browser bridge Safari card adds `open-safari-settings`,
+> `safari-driver-optional`, `copy-safaridriver-enable`, 5 steps; screens 02/03/09 have no FDA
+> row/control/note. Registry: **9 screens, 137 controls** (01=35, 02=9, 03=17, 04=22, 05=16, 06=7,
+> 07=8, 08=11, 09=12), **319 copy keys**; measurements 02 560×683, 03 card 430×293 / guide 430×366,
+> 04 scroll 701, 09 560×695 fits. `RD-16` and `R-77`/`R-84`/`R-118`/`R-119`/`R-120`/`R-121`
+> amended in place. **`PR-16`/`RT161` superseded/closed; `RT162` remains the one open owner-run
+> Safari Settings checkbox verification; earlier UI review findings (guide docking side, duplicate
+> dialogs, Accessibility copy, 27.4 Settings pane naming) remain open. Do NOT implement Full Disk
+> Access or `mcp.safari.enable` — prompts below are historical where they mention them.**
+> Verification: workspace tests pass; ShellKit 359 tests / 57 suites; app 35 tests; SwiftLint and
+> SwiftFormat clean; `gen-ui-registry --check` 137 controls + copy keys OK; `measure-mockups
+> --check` 22 measurements match. Full record: `docs/REVIEW-FINDINGS.md` 2026-12-31 (zero-FDA
+> round).
+
 Single-writer artifact. One self-contained paste-and-run prompt per epic, paired 1:1 with its task
 sheet in `docs/epic-task-sheets/`. Load a prompt into the matching writer agent named inside it
 (`tdd-rust-writer` for Rust, `tdd-swift-writer` for the SwiftUI shell, `shell-code-writer` for
@@ -84,6 +113,23 @@ read; attempt 2 `publish` green, cask PR #46 closed and branch deleted; `round-t
 `3d5a6ba`). Local verification of the v0.9.2 assets passed (`minisign`, `shasum`, `spctl` on
 DMG/PKG, `pkgutil` notarization trusted, mounted-DMG binary `--version` = `0.9.2`). The owner
 Homebrew/install smoke is NOT yet run — pending owner acceptance (the owner installs and tests
-0.9.2 next; pkg/cask install needs admin). `RE12` `RT161`/`RT162` remain PENDING owner-run (on hold
-until the app is installed/verified by the owner); `RE13` `RT174`–`RT176` (1.0.0) remain PENDING on
+0.9.2 next; pkg/cask install needs admin). `RE12` `RT161`/`RT162` remain PENDING owner-run at that revision (superseded 2026-12-31: `PR-16`/
+`RT161` closed as superseded by the zero-FDA Safari setup design; `RT162` remains the one open
+owner-run Safari Settings checkbox verification); `RE13` `RT174`–`RT176` (1.0.0) remain PENDING on
 the owner's tag go-ahead. The 2026-12-27 and 2026-12-28 notes above are the historical record.
+
+Dated supersession note (2026-12-31): the zero-FDA Safari setup revision (uncommitted working tree on
+`topic/permission-guide`, owner-approved mockups; not merged, not released) removes Full Disk Access
+from the product — no FDA probe/`needs_fda`/`full_disk_access`/`webdriver.rs`/`mcp.safari.enable`/
+`webdriver_plist_denied`/`safari_restart_required`; frozen admin ops **16 (11 + 5)**; `mcp.safari.check`
+is FDA-free (explicit free port, `GET /status`, `POST /session`, never reads the plist); Safari
+automation is user-enabled in Safari Settings with the Dashboard `safari-setup-dialog`, optional
+copy-only `/usr/bin/safaridriver --enable`, and the local Restart Safari dialog; registry **137
+controls / 319 copy keys** (01=35, 02=9, 03=17, 04=22, 05=16, 06=7, 07=8, 08=11, 09=12). `PR-16`/
+`RT161` are closed as superseded; `RT162` remains the one open owner-run Safari Settings checkbox
+verification; earlier UI review findings (guide docking side, duplicate dialogs, Accessibility copy,
+27.4 Settings pane naming) remain open. Verification: workspace tests pass; ShellKit 359 tests / 57
+suites; app 35 tests; SwiftLint and SwiftFormat clean; `gen-ui-registry --check` 137 controls + copy
+keys OK; `measure-mockups --check` 22 measurements match. This note supersedes FDA/`needs_fda`/
+`mcp.safari.enable`/`webdriver_plist_denied`/`PR-16`/`RT161`/130-control/318-key wording in the
+prompts below; implement no FDA probe, plist write, or `mcp.safari.enable`.

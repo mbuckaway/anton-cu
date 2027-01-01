@@ -9,24 +9,24 @@ This is the complete, ordered control inventory for the SwiftUI shell. It is gen
 [`UI-CONTRACT.md`](../UI-CONTRACT.md); behaviour, copy, geometry and data binding live in the
 sibling documents linked from [`README.md`](README.md).
 
-9 screens, **130 controls**. Roles are VoiceOver roles; owners are
+9 screens, **137 controls**. Roles are VoiceOver roles; owners are
 `screen` (the route renders it) or `host` (the shell or a floating surface owns it).
 
 | Screen | Route | Surface | Controls |
 |---|---|---|---|
-| Menu-bar panel | `01-panel-dashboard` | panel | 27 |
-| Computer apps | `02-computer-apps` | route | 11 |
-| Permissions onboarding | `03-permissions-onboarding` | floating | 18 |
-| Browser bridge | `04-browser-bridge` | route | 19 |
+| Menu-bar panel | `01-panel-dashboard` | panel | 35 |
+| Computer apps | `02-computer-apps` | route | 9 |
+| Permissions onboarding | `03-permissions-onboarding` | floating | 17 |
+| Browser bridge | `04-browser-bridge` | route | 22 |
 | Agent connections | `05-agent-connections` | route | 16 |
 | Recording HUD | `06-recording-hud` | hud | 7 |
 | Operation preview | `07-operation-preview` | preview | 8 |
 | Settings & updates | `08-settings-updates` | route | 11 |
-| Security & privacy | `09-security-local-only` | route | 13 |
+| Security & privacy | `09-security-local-only` | route | 12 |
 
 ## 01 — Menu-bar panel
 
-Route `#/01-panel-dashboard` · surface `panel` · origin **structure** · 27 controls.
+Route `#/01-panel-dashboard` · surface `panel` · origin **structure** · 35 controls.
 
 | # | Control | testid | a11y | Role | Kind | Owner | Origin | Default | States | Visible when | Enabled when | Action | Copy key |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -36,31 +36,39 @@ Route `#/01-panel-dashboard` · surface `panel` · origin **structure** · 27 co
 | 4 | panel-dashboard.open-computer-apps | `open-computer-apps` | `anton-cu.panel-dashboard.open-computer-apps` | link | link | screen | structure | — | — | — | — | `nav:computer-apps` | `panel.open-computer-apps` |
 | 5 | panel-dashboard.toggle-browser-connection | `toggle-browser-connection` | `anton-cu.panel-dashboard.toggle-browser-connection` | status | badge | screen | structure | Not set up | not-set-up, connected | — | — | `none` | `panel.browser-connection` |
 | 6 | panel-dashboard.open-browser-bridge | `open-browser-bridge` | `anton-cu.panel-dashboard.open-browser-bridge` | link | link | screen | structure | — | — | — | — | `nav:browser-bridge` | `panel.open-browser-bridge` |
-| 7 | panel-dashboard.toggle-safari-mcp | `toggle-safari-mcp` | `anton-cu.panel-dashboard.toggle-safari-mcp` | switch | switch | screen | structure | false | off, on | — | not-checking | `mcp.safari.set;mcp.safari.enable` | `panel.safari-mcp` |
+| 7 | panel-dashboard.toggle-safari-mcp | `toggle-safari-mcp` | `anton-cu.panel-dashboard.toggle-safari-mcp` | switch | switch | screen | structure | false | off, on | — | not-checking | `mcp.safari.set` | `panel.safari-mcp` |
 | 8 | panel-dashboard.safari-mcp-status | `safari-mcp-status` | `anton-cu.panel-dashboard.safari-mcp-status` | status | text | screen | structure | Off — no agent configuration is written. | off, on | — | — | `none` | `panel.safari-mcp-status` |
 | 9 | panel-dashboard.safari-automation-status | `safari-automation-status` | `anton-cu.panel-dashboard.safari-automation-status` | status | badge | screen | structure | Not verified | Not verified, Checking…, Disabled, Enabled, Unknown | — | — | `none` | `panel.safari-automation` |
 | 10 | panel-dashboard.check-safari-automation | `check-safari-automation` | `anton-cu.panel-dashboard.check-safari-automation` | button | button | screen | structure | — | idle, checking | — | status-not-checking | `mcp.safari.check` | `panel.check-safari-automation` |
-| 11 | panel-dashboard.agent-claude | `agent-claude` | `anton-cu.panel-dashboard.agent-claude` | row | row | screen | structure | — | enabled, installed | — | — | `none` | `panel.agent-claude` |
-| 12 | panel-dashboard.toggle-agent-claude | `toggle-agent-claude` | `anton-cu.panel-dashboard.toggle-agent-claude` | button | row | screen | port | — | idle, copied, error | — | — | `copy:claude` | `panel.toggle-claude` |
-| 13 | panel-dashboard.agent-codex | `agent-codex` | `anton-cu.panel-dashboard.agent-codex` | row | row | screen | structure | — | enabled, installed | — | — | `none` | `panel.agent-codex` |
-| 14 | panel-dashboard.toggle-agent-codex | `toggle-agent-codex` | `anton-cu.panel-dashboard.toggle-agent-codex` | button | row | screen | port | — | idle, copied, error | — | — | `copy:codex` | `panel.toggle-codex` |
-| 15 | panel-dashboard.agent-gemini | `agent-gemini` | `anton-cu.panel-dashboard.agent-gemini` | row | row | screen | structure | — | enabled, installed | — | — | `none` | `panel.agent-gemini` |
-| 16 | panel-dashboard.toggle-agent-gemini | `toggle-agent-gemini` | `anton-cu.panel-dashboard.toggle-agent-gemini` | button | row | screen | port | — | idle, copied, error | — | — | `copy:gemini` | `panel.toggle-gemini` |
-| 17 | panel-dashboard.agent-kimi | `agent-kimi` | `anton-cu.panel-dashboard.agent-kimi` | row | row | screen | structure | — | enabled, installed | — | — | `none` | `panel.agent-kimi` |
-| 18 | panel-dashboard.toggle-agent-kimi | `toggle-agent-kimi` | `anton-cu.panel-dashboard.toggle-agent-kimi` | button | row | screen | port | — | idle, copied, error | — | — | `copy:kimi` | `panel.toggle-kimi` |
-| 19 | panel-dashboard.open-agent-connections | `open-agent-connections` | `anton-cu.panel-dashboard.open-agent-connections` | link | link | screen | structure | — | — | — | — | `nav:agent-connections` | `panel.open-agent-connections` |
-| 20 | panel-dashboard.restart-safari-dialog | `restart-safari-dialog` | `anton-cu.panel-dashboard.restart-safari-dialog` | dialog | dialog | screen | structure | — | closed, open | safari-restart-pending | — | `none` | `panel.restart-safari-dialog` |
-| 21 | panel-dashboard.dismiss-restart-safari | `dismiss-restart-safari` | `anton-cu.panel-dashboard.dismiss-restart-safari` | button | button | screen | structure | — | — | dialog-open | — | `dismiss` | `panel.dismiss-restart-safari` |
-| 22 | panel-dashboard.check-safari-restart | `check-safari-restart` | `anton-cu.panel-dashboard.check-safari-restart` | button | button | screen | structure | — | — | dialog-open | — | `host:relaunch-check` | `panel.check-safari-restart` |
-| 23 | panel-dashboard.open-safari | `open-safari` | `anton-cu.panel-dashboard.open-safari` | button | button | screen | structure | — | — | dialog-open | — | `host:open-safari` | `panel.open-safari` |
-| 24 | panel-dashboard.grant-permissions | `grant-permissions` | `anton-cu.panel-dashboard.grant-permissions` | button | button | screen | structure | — | — | — | — | `nav:onboarding` | `panel.grant-permissions` |
-| 25 | panel-dashboard.open-settings | `open-settings` | `anton-cu.panel-dashboard.open-settings` | button | icon-button | screen | structure | — | — | — | — | `nav:settings` | `panel.open-settings` |
-| 26 | panel-dashboard.check-updates | `check-updates` | `anton-cu.panel-dashboard.check-updates` | button | button | screen | structure | — | idle, checking, available, up-to-date, failed | — | update-not-applying | `update.check` | `panel.check-updates` |
-| 27 | panel-dashboard.quit | `quit` | `anton-cu.panel-dashboard.quit` | button | button | screen | proposal | — | — | — | — | `host:quit` | `panel.quit` |
+| 11 | panel-dashboard.open-safari-setup | `open-safari-setup` | `anton-cu.panel-dashboard.open-safari-setup` | button | button | screen | proposal | — | — | — | — | `host:open-safari-setup` | `panel.open-safari-setup` |
+| 12 | panel-dashboard.safari-setup-dialog | `safari-setup-dialog` | `anton-cu.panel-dashboard.safari-setup-dialog` | dialog | dialog | screen | proposal | — | open, closed | safari-setup-open | — | `none` | `panel.safari-setup-dialog` |
+| 13 | panel-dashboard.close-safari-setup | `close-safari-setup` | `anton-cu.panel-dashboard.close-safari-setup` | button | button | screen | proposal | — | — | safari-setup-open | — | `dismiss` | `panel.close-safari-setup` |
+| 14 | panel-dashboard.safari-setup-done | `safari-setup-done` | `anton-cu.panel-dashboard.safari-setup-done` | button | button | screen | proposal | — | — | safari-setup-open | — | `host:safari-setup-done` | `panel.safari-setup-done` |
+| 15 | panel-dashboard.safari-automation-steps | `safari-automation-steps` | `anton-cu.panel-dashboard.safari-automation-steps` | list | list | screen | proposal | — | — | safari-setup-open | — | `none` | `panel.safari-automation-steps` |
+| 16 | panel-dashboard.open-safari-settings | `open-safari-settings` | `anton-cu.panel-dashboard.open-safari-settings` | button | button | screen | proposal | — | — | safari-setup-open | — | `host:open-safari` | `panel.open-safari-settings` |
+| 17 | panel-dashboard.safari-driver-optional | `safari-driver-optional` | `anton-cu.panel-dashboard.safari-driver-optional` | status | text | screen | proposal | — | — | safari-setup-open | — | `none` | `panel.safari-driver-optional` |
+| 18 | panel-dashboard.copy-safaridriver-enable | `copy-safaridriver-enable` | `anton-cu.panel-dashboard.copy-safaridriver-enable` | button | button | screen | proposal | — | idle, copied, error | safari-setup-open | — | `copy:safaridriver-enable` | `panel.copy-safaridriver-enable` |
+| 19 | panel-dashboard.agent-claude | `agent-claude` | `anton-cu.panel-dashboard.agent-claude` | row | row | screen | structure | — | enabled, installed | — | — | `none` | `panel.agent-claude` |
+| 20 | panel-dashboard.toggle-agent-claude | `toggle-agent-claude` | `anton-cu.panel-dashboard.toggle-agent-claude` | button | row | screen | port | — | idle, copied, error | — | — | `copy:claude` | `panel.toggle-claude` |
+| 21 | panel-dashboard.agent-codex | `agent-codex` | `anton-cu.panel-dashboard.agent-codex` | row | row | screen | structure | — | enabled, installed | — | — | `none` | `panel.agent-codex` |
+| 22 | panel-dashboard.toggle-agent-codex | `toggle-agent-codex` | `anton-cu.panel-dashboard.toggle-agent-codex` | button | row | screen | port | — | idle, copied, error | — | — | `copy:codex` | `panel.toggle-codex` |
+| 23 | panel-dashboard.agent-gemini | `agent-gemini` | `anton-cu.panel-dashboard.agent-gemini` | row | row | screen | structure | — | enabled, installed | — | — | `none` | `panel.agent-gemini` |
+| 24 | panel-dashboard.toggle-agent-gemini | `toggle-agent-gemini` | `anton-cu.panel-dashboard.toggle-agent-gemini` | button | row | screen | port | — | idle, copied, error | — | — | `copy:gemini` | `panel.toggle-gemini` |
+| 25 | panel-dashboard.agent-kimi | `agent-kimi` | `anton-cu.panel-dashboard.agent-kimi` | row | row | screen | structure | — | enabled, installed | — | — | `none` | `panel.agent-kimi` |
+| 26 | panel-dashboard.toggle-agent-kimi | `toggle-agent-kimi` | `anton-cu.panel-dashboard.toggle-agent-kimi` | button | row | screen | port | — | idle, copied, error | — | — | `copy:kimi` | `panel.toggle-kimi` |
+| 27 | panel-dashboard.open-agent-connections | `open-agent-connections` | `anton-cu.panel-dashboard.open-agent-connections` | link | link | screen | structure | — | — | — | — | `nav:agent-connections` | `panel.open-agent-connections` |
+| 28 | panel-dashboard.restart-safari-dialog | `restart-safari-dialog` | `anton-cu.panel-dashboard.restart-safari-dialog` | dialog | dialog | screen | structure | — | closed, open | safari-restart-pending | — | `none` | `panel.restart-safari-dialog` |
+| 29 | panel-dashboard.dismiss-restart-safari | `dismiss-restart-safari` | `anton-cu.panel-dashboard.dismiss-restart-safari` | button | button | screen | structure | — | — | dialog-open | — | `dismiss` | `panel.dismiss-restart-safari` |
+| 30 | panel-dashboard.check-safari-restart | `check-safari-restart` | `anton-cu.panel-dashboard.check-safari-restart` | button | button | screen | structure | — | — | dialog-open | — | `host:relaunch-check` | `panel.check-safari-restart` |
+| 31 | panel-dashboard.open-safari | `open-safari` | `anton-cu.panel-dashboard.open-safari` | button | button | screen | structure | — | — | dialog-open | — | `host:open-safari` | `panel.open-safari` |
+| 32 | panel-dashboard.grant-permissions | `grant-permissions` | `anton-cu.panel-dashboard.grant-permissions` | button | button | screen | structure | — | — | — | — | `nav:onboarding` | `panel.grant-permissions` |
+| 33 | panel-dashboard.open-settings | `open-settings` | `anton-cu.panel-dashboard.open-settings` | button | icon-button | screen | structure | — | — | — | — | `nav:settings` | `panel.open-settings` |
+| 34 | panel-dashboard.check-updates | `check-updates` | `anton-cu.panel-dashboard.check-updates` | button | button | screen | structure | — | idle, checking, available, up-to-date, failed | — | update-not-applying | `update.check` | `panel.check-updates` |
+| 35 | panel-dashboard.quit | `quit` | `anton-cu.panel-dashboard.quit` | button | button | screen | proposal | — | — | — | — | `host:quit` | `panel.quit` |
 
 ## 02 — Computer apps
 
-Route `#/02-computer-apps` · surface `route` · origin **structure** · 11 controls.
+Route `#/02-computer-apps` · surface `route` · origin **structure** · 9 controls.
 
 | # | Control | testid | a11y | Role | Kind | Owner | Origin | Default | States | Visible when | Enabled when | Action | Copy key |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -71,14 +79,12 @@ Route `#/02-computer-apps` · surface `route` · origin **structure** · 11 cont
 | 5 | computer-apps.permission-screen-recording | `permission-screen-recording` | `anton-cu.computer-apps.permission-screen-recording` | status | status-row | screen | structure | Missing | Granted, Missing | — | — | `none` | `computer-apps.permission-screen-recording` |
 | 6 | computer-apps.open-screen-recording-settings | `open-screen-recording-settings` | `anton-cu.computer-apps.open-screen-recording-settings` | button | button | screen | structure | — | — | — | — | `open:screen-recording` | `computer-apps.open-screen-recording` |
 | 7 | computer-apps.permission-input-monitoring | `permission-input-monitoring` | `anton-cu.computer-apps.permission-input-monitoring` | status | status-row | screen | structure | Not required | Not required, Granted, Missing | — | — | `none` | `computer-apps.permission-input-monitoring` |
-| 8 | computer-apps.permission-full-disk-access | `permission-full-disk-access` | `anton-cu.computer-apps.permission-full-disk-access` | status | status-row | screen | structure | Needs action | Granted, Missing, Needs action | — | — | `none` | `computer-apps.permission-full-disk-access` |
-| 9 | computer-apps.open-full-disk-access-settings | `open-full-disk-access-settings` | `anton-cu.computer-apps.open-full-disk-access-settings` | button | button | screen | structure | — | — | — | — | `open:full-disk-access` | `computer-apps.open-full-disk-access` |
-| 10 | computer-apps.security-line | `security-line` | `anton-cu.computer-apps.security-line` | status | text | screen | proposal | Screens and app content stay on this Mac. | — | — | — | `none` | `computer-apps.security-line` |
-| 11 | computer-apps.check-updates | `check-updates` | `anton-cu.computer-apps.check-updates` | button | button | screen | structure | — | idle, checking, available, up-to-date, failed | — | update-not-applying | `update.check` | `computer-apps.check-updates` |
+| 8 | computer-apps.security-line | `security-line` | `anton-cu.computer-apps.security-line` | status | text | screen | proposal | Screens and app content stay on this Mac. | — | — | — | `none` | `computer-apps.security-line` |
+| 9 | computer-apps.check-updates | `check-updates` | `anton-cu.computer-apps.check-updates` | button | button | screen | structure | — | idle, checking, available, up-to-date, failed | — | update-not-applying | `update.check` | `computer-apps.check-updates` |
 
 ## 03 — Permissions onboarding
 
-Route `#/03-permissions-onboarding` · surface `floating` · origin **structure** · 18 controls.
+Route `#/03-permissions-onboarding` · surface `floating` · origin **structure** · 17 controls.
 
 | # | Control | testid | a11y | Role | Kind | Owner | Origin | Default | States | Visible when | Enabled when | Action | Copy key |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -87,23 +93,22 @@ Route `#/03-permissions-onboarding` · surface `floating` · origin **structure*
 | 3 | permissions-onboarding.close-onboarding | `close-onboarding` | `anton-cu.permissions-onboarding.close-onboarding` | button | icon-button | screen | structure | — | — | — | — | `dismiss` | `onboarding.close` |
 | 4 | permissions-onboarding.onboarding-permission-accessibility | `onboarding-permission-accessibility` | `anton-cu.permissions-onboarding.onboarding-permission-accessibility` | status | status-row | screen | structure | Granted | Granted, Missing | — | — | `none` | `onboarding.accessibility` |
 | 5 | permissions-onboarding.onboarding-permission-screen-recording | `onboarding-permission-screen-recording` | `anton-cu.permissions-onboarding.onboarding-permission-screen-recording` | status | status-row | screen | structure | Needs action | Granted, Missing, Needs action | — | — | `none` | `onboarding.screen-recording` |
-| 6 | permissions-onboarding.onboarding-permission-full-disk-access | `onboarding-permission-full-disk-access` | `anton-cu.permissions-onboarding.onboarding-permission-full-disk-access` | status | status-row | screen | structure | Optional | Granted, Missing, Needs action, Optional | — | — | `none` | `onboarding.full-disk-access` |
-| 7 | permissions-onboarding.settings-accessibility-toggle | `settings-accessibility-toggle` | `anton-cu.permissions-onboarding.settings-accessibility-toggle` | button | row | host | structure | Granted | Granted, Missing | — | — | `host:system-settings` | `onboarding.settings-toggle` |
-| 8 | permissions-onboarding.permissions-turned-on | `permissions-turned-on` | `anton-cu.permissions-onboarding.permissions-turned-on` | button | button | screen | structure | — | idle, checked | — | step-idle | `permissions.ensure` | `onboarding.turned-on` |
-| 9 | permissions-onboarding.permissions-finish | `permissions-finish` | `anton-cu.permissions-onboarding.permissions-finish` | button | button | screen | structure | — | checked, applied | — | step-checked | `permissions.finish` | `onboarding.finish` |
-| 10 | permissions-onboarding.guide-close | `guide-close` | `anton-cu.permissions-onboarding.guide-close` | button | icon-button | screen | structure | — | — | — | — | `dismiss` | `onboarding.close` |
-| 11 | permissions-onboarding.guide-step-accessibility | `guide-step-accessibility` | `anton-cu.permissions-onboarding.guide-step-accessibility` | status | step | screen | structure | current | pending, current, complete | — | — | `none` | `onboarding.accessibility` |
-| 12 | permissions-onboarding.guide-step-screen-recording | `guide-step-screen-recording` | `anton-cu.permissions-onboarding.guide-step-screen-recording` | status | step | screen | structure | pending | pending, current, complete | — | — | `none` | `onboarding.screen-recording` |
-| 13 | permissions-onboarding.guide-step-done | `guide-step-done` | `anton-cu.permissions-onboarding.guide-step-done` | status | step | screen | structure | pending | pending, current, complete | — | — | `none` | `onboarding.guide.done` |
-| 14 | permissions-onboarding.guide-hint | `guide-hint` | `anton-cu.permissions-onboarding.guide-hint` | status | text | screen | structure | In the Accessibility list, turn on the switch for Anton-CU. If it isn't listed, drag Anton-CU into the list, then turn it on. | accessibility, screen-recording, done | — | — | `none` | `onboarding.guide.hint` |
-| 15 | permissions-onboarding.guide-app-drag | `guide-app-drag` | `anton-cu.permissions-onboarding.guide-app-drag` | button | drag-row | screen | structure | — | — | legacy-phase-not-done | — | `drag` | `onboarding.guide.drag` |
-| 16 | permissions-onboarding.guide-app-choose | `guide-app-choose` | `anton-cu.permissions-onboarding.guide-app-choose` | status | row | screen | structure | — | — | modern-phase-not-done | — | `none` | `onboarding.guide.drag` |
-| 17 | permissions-onboarding.guide-status | `guide-status` | `anton-cu.permissions-onboarding.guide-status` | status | text | screen | structure | Waiting for the Accessibility switch to be turned on. | accessibility-waiting, accessibility-on, screen-recording-waiting, screen-recording-on, done | — | — | `none` | `onboarding.guide.status.waiting` |
-| 18 | permissions-onboarding.permissions-apply | `permissions-apply` | `anton-cu.permissions-onboarding.permissions-apply` | button | button | screen | structure | — | — | phase-screen-recording | phase-screen-recording | `host:relaunch` | `onboarding.finish` |
+| 6 | permissions-onboarding.settings-accessibility-toggle | `settings-accessibility-toggle` | `anton-cu.permissions-onboarding.settings-accessibility-toggle` | button | row | host | structure | Granted | Granted, Missing | — | — | `host:system-settings` | `onboarding.settings-toggle` |
+| 7 | permissions-onboarding.permissions-turned-on | `permissions-turned-on` | `anton-cu.permissions-onboarding.permissions-turned-on` | button | button | screen | structure | — | idle, checked | — | step-idle | `permissions.ensure` | `onboarding.turned-on` |
+| 8 | permissions-onboarding.permissions-finish | `permissions-finish` | `anton-cu.permissions-onboarding.permissions-finish` | button | button | screen | structure | — | checked, applied | — | step-checked | `permissions.finish` | `onboarding.finish` |
+| 9 | permissions-onboarding.guide-close | `guide-close` | `anton-cu.permissions-onboarding.guide-close` | button | icon-button | screen | structure | — | — | — | — | `dismiss` | `onboarding.close` |
+| 10 | permissions-onboarding.guide-step-accessibility | `guide-step-accessibility` | `anton-cu.permissions-onboarding.guide-step-accessibility` | status | step | screen | structure | current | pending, current, complete | — | — | `none` | `onboarding.accessibility` |
+| 11 | permissions-onboarding.guide-step-screen-recording | `guide-step-screen-recording` | `anton-cu.permissions-onboarding.guide-step-screen-recording` | status | step | screen | structure | pending | pending, current, complete | — | — | `none` | `onboarding.screen-recording` |
+| 12 | permissions-onboarding.guide-step-done | `guide-step-done` | `anton-cu.permissions-onboarding.guide-step-done` | status | step | screen | structure | pending | pending, current, complete | — | — | `none` | `onboarding.guide.done` |
+| 13 | permissions-onboarding.guide-hint | `guide-hint` | `anton-cu.permissions-onboarding.guide-hint` | status | text | screen | structure | In the Accessibility list, turn on the switch for Anton-CU. If it isn't listed, drag Anton-CU into the list, then turn it on. | accessibility, screen-recording, done | — | — | `none` | `onboarding.guide.hint` |
+| 14 | permissions-onboarding.guide-app-drag | `guide-app-drag` | `anton-cu.permissions-onboarding.guide-app-drag` | button | drag-row | screen | structure | — | — | legacy-phase-not-done | — | `drag` | `onboarding.guide.drag` |
+| 15 | permissions-onboarding.guide-app-choose | `guide-app-choose` | `anton-cu.permissions-onboarding.guide-app-choose` | status | row | screen | structure | — | — | modern-phase-not-done | — | `none` | `onboarding.guide.drag` |
+| 16 | permissions-onboarding.guide-status | `guide-status` | `anton-cu.permissions-onboarding.guide-status` | status | text | screen | structure | Waiting for the Accessibility switch to be turned on. | accessibility-waiting, accessibility-on, screen-recording-waiting, screen-recording-on, done | — | — | `none` | `onboarding.guide.status.waiting` |
+| 17 | permissions-onboarding.permissions-apply | `permissions-apply` | `anton-cu.permissions-onboarding.permissions-apply` | button | button | screen | structure | — | — | phase-screen-recording | phase-screen-recording | `host:relaunch` | `onboarding.finish` |
 
 ## 04 — Browser bridge
 
-Route `#/04-browser-bridge` · surface `route` · origin **structure** · 19 controls.
+Route `#/04-browser-bridge` · surface `route` · origin **structure** · 22 controls.
 
 | # | Control | testid | a11y | Role | Kind | Owner | Origin | Default | States | Visible when | Enabled when | Action | Copy key |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -117,15 +122,18 @@ Route `#/04-browser-bridge` · surface `route` · origin **structure** · 19 con
 | 8 | browser-bridge.install-extension | `install-extension` | `anton-cu.browser-bridge.install-extension` | button | button | screen | structure | — | — | state-not-installed | display-only | `none` | `browser-bridge.install` |
 | 9 | browser-bridge.safari-support | `safari-support` | `anton-cu.browser-bridge.safari-support` | status | card | screen | structure | — | — | — | — | `none` | `browser-bridge.safari-support` |
 | 10 | browser-bridge.safari-setup-steps | `safari-setup-steps` | `anton-cu.browser-bridge.safari-setup-steps` | list | list | screen | structure | — | — | — | — | `none` | `browser-bridge.safari-steps` |
-| 11 | browser-bridge.copy-safari-setup | `copy-safari-setup` | `anton-cu.browser-bridge.copy-safari-setup` | button | button | screen | structure | — | idle, copied, error | — | — | `copy:safari-setup` | `browser-bridge.copy-safari` |
-| 12 | browser-bridge.continue-verification | `continue-verification` | `anton-cu.browser-bridge.continue-verification` | button | button | screen | structure | — | — | state-verifying | display-only | `none` | `browser-bridge.continue` |
-| 13 | browser-bridge.pin-extension | `pin-extension` | `anton-cu.browser-bridge.pin-extension` | button | button | screen | structure | — | — | state-connected | display-only | `none` | `browser-bridge.pin` |
-| 14 | browser-bridge.reinstall-extension | `reinstall-extension` | `anton-cu.browser-bridge.reinstall-extension` | button | button | screen | structure | — | — | state-failed | display-only | `none` | `browser-bridge.reinstall` |
-| 15 | browser-bridge.retry-connection | `retry-connection` | `anton-cu.browser-bridge.retry-connection` | button | button | screen | structure | — | — | state-failed | display-only | `none` | `browser-bridge.retry` |
-| 16 | browser-bridge.open-advanced-settings | `open-advanced-settings` | `anton-cu.browser-bridge.open-advanced-settings` | button | button | screen | structure | — | — | state-connected | display-only | `none` | `browser-bridge.advanced` |
-| 17 | browser-bridge.local-service-address | `local-service-address` | `anton-cu.browser-bridge.local-service-address` | status | text | screen | structure | Not available in this build | — | — | — | `none` | `browser-bridge.address` |
-| 18 | browser-bridge.security-line | `security-line` | `anton-cu.browser-bridge.security-line` | status | text | screen | proposal | No browser bridge is built in this release. | — | — | — | `none` | `browser-bridge.security-line` |
-| 19 | browser-bridge.check-updates | `check-updates` | `anton-cu.browser-bridge.check-updates` | button | button | screen | structure | — | idle, checking, available, up-to-date, failed | — | update-not-applying | `update.check` | `browser-bridge.check-updates` |
+| 11 | browser-bridge.open-safari-settings | `open-safari-settings` | `anton-cu.browser-bridge.open-safari-settings` | button | button | screen | proposal | — | — | — | — | `host:open-safari` | `browser-bridge.open-safari-settings` |
+| 12 | browser-bridge.copy-safari-setup | `copy-safari-setup` | `anton-cu.browser-bridge.copy-safari-setup` | button | button | screen | structure | — | idle, copied, error | — | — | `copy:safari-setup` | `browser-bridge.copy-safari` |
+| 13 | browser-bridge.safari-driver-optional | `safari-driver-optional` | `anton-cu.browser-bridge.safari-driver-optional` | status | text | screen | proposal | — | — | — | — | `none` | `browser-bridge.safari-driver-optional` |
+| 14 | browser-bridge.copy-safaridriver-enable | `copy-safaridriver-enable` | `anton-cu.browser-bridge.copy-safaridriver-enable` | button | button | screen | proposal | — | idle, copied, error | — | — | `copy:safaridriver-enable` | `browser-bridge.copy-safaridriver-enable` |
+| 15 | browser-bridge.continue-verification | `continue-verification` | `anton-cu.browser-bridge.continue-verification` | button | button | screen | structure | — | — | state-verifying | display-only | `none` | `browser-bridge.continue` |
+| 16 | browser-bridge.pin-extension | `pin-extension` | `anton-cu.browser-bridge.pin-extension` | button | button | screen | structure | — | — | state-connected | display-only | `none` | `browser-bridge.pin` |
+| 17 | browser-bridge.reinstall-extension | `reinstall-extension` | `anton-cu.browser-bridge.reinstall-extension` | button | button | screen | structure | — | — | state-failed | display-only | `none` | `browser-bridge.reinstall` |
+| 18 | browser-bridge.retry-connection | `retry-connection` | `anton-cu.browser-bridge.retry-connection` | button | button | screen | structure | — | — | state-failed | display-only | `none` | `browser-bridge.retry` |
+| 19 | browser-bridge.open-advanced-settings | `open-advanced-settings` | `anton-cu.browser-bridge.open-advanced-settings` | button | button | screen | structure | — | — | state-connected | display-only | `none` | `browser-bridge.advanced` |
+| 20 | browser-bridge.local-service-address | `local-service-address` | `anton-cu.browser-bridge.local-service-address` | status | text | screen | structure | Not available in this build | — | — | — | `none` | `browser-bridge.address` |
+| 21 | browser-bridge.security-line | `security-line` | `anton-cu.browser-bridge.security-line` | status | text | screen | proposal | No browser bridge is built in this release. | — | — | — | `none` | `browser-bridge.security-line` |
+| 22 | browser-bridge.check-updates | `check-updates` | `anton-cu.browser-bridge.check-updates` | button | button | screen | structure | — | idle, checking, available, up-to-date, failed | — | update-not-applying | `update.check` | `browser-bridge.check-updates` |
 
 ## 05 — Agent connections
 
@@ -199,7 +207,7 @@ Route `#/08-settings-updates` · surface `route` · origin **proposal** · 11 co
 
 ## 09 — Security & privacy
 
-Route `#/09-security-local-only` · surface `route` · origin **proposal** · 13 controls.
+Route `#/09-security-local-only` · surface `route` · origin **proposal** · 12 controls.
 
 | # | Control | testid | a11y | Role | Kind | Owner | Origin | Default | States | Visible when | Enabled when | Action | Copy key |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -212,10 +220,9 @@ Route `#/09-security-local-only` · surface `route` · origin **proposal** · 13
 | 7 | security-local-only.permission-accessibility | `permission-accessibility` | `anton-cu.security-local-only.permission-accessibility` | status | status-row | screen | proposal | Granted | Granted, Missing | — | — | `none` | `security.permission-accessibility` |
 | 8 | security-local-only.permission-screen-recording | `permission-screen-recording` | `anton-cu.security-local-only.permission-screen-recording` | status | status-row | screen | proposal | Missing | Granted, Missing | — | — | `none` | `security.permission-screen-recording` |
 | 9 | security-local-only.permission-input-monitoring | `permission-input-monitoring` | `anton-cu.security-local-only.permission-input-monitoring` | status | status-row | screen | proposal | Not required | Not required, Granted, Missing | — | — | `none` | `security.permission-input-monitoring` |
-| 10 | security-local-only.permission-full-disk-access | `permission-full-disk-access` | `anton-cu.security-local-only.permission-full-disk-access` | status | status-row | screen | proposal | Needs action | Granted, Missing, Needs action | — | — | `none` | `security.permission-full-disk-access` |
-| 11 | security-local-only.bridge-loopback | `bridge-loopback` | `anton-cu.security-local-only.bridge-loopback` | status | status-row | screen | proposal | Loopback only | — | — | — | `none` | `security.bridge-loopback` |
-| 12 | security-local-only.bridge-token | `bridge-token` | `anton-cu.security-local-only.bridge-token` | status | status-row | screen | proposal | Per-install token | — | — | — | `none` | `security.bridge-token` |
-| 13 | security-local-only.bridge-cloud | `bridge-cloud` | `anton-cu.security-local-only.bridge-cloud` | status | status-row | screen | proposal | No cloud side panel | — | — | — | `none` | `security.bridge-cloud` |
+| 10 | security-local-only.bridge-loopback | `bridge-loopback` | `anton-cu.security-local-only.bridge-loopback` | status | status-row | screen | proposal | Loopback only | — | — | — | `none` | `security.bridge-loopback` |
+| 11 | security-local-only.bridge-token | `bridge-token` | `anton-cu.security-local-only.bridge-token` | status | status-row | screen | proposal | Per-install token | — | — | — | `none` | `security.bridge-token` |
+| 12 | security-local-only.bridge-cloud | `bridge-cloud` | `anton-cu.security-local-only.bridge-cloud` | status | status-row | screen | proposal | No cloud side panel | — | — | — | `none` | `security.bridge-cloud` |
 
 ## Shared chrome and host-owned surfaces
 

@@ -81,8 +81,6 @@ extension GuidePane {
             URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility")!
         case .screenRecording:
             URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_ScreenCapture")!
-        case .fullDiskAccess:
-            URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!
         case .privacyAndSecurityRoot:
             URL(string: "x-apple.systempreferences:com.apple.preference.security")!
         }
@@ -98,7 +96,7 @@ extension GuidePane {
             URL(string: "x-apple.systempreferences:com.apple.preference.security")!
         case .screenRecording:
             URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!
-        case .fullDiskAccess, .privacyAndSecurityRoot:
+        case .privacyAndSecurityRoot:
             nil
         }
     }
@@ -304,8 +302,6 @@ public final class PanelPresenter {
             openPane(pane)
         case "open-screen-recording-settings":
             openPane(.screenRecording)
-        case "open-full-disk-access-settings":
-            openPane(.fullDiskAccess)
         default:
             break
         }

@@ -1,5 +1,26 @@
 # RE11 — UI contract conformance (Phase 6–10, continuous)
 
+> **2026-12-31 zero-FDA update (supersession note).** Owner approved the mockup changes and the
+> zero-Full-Disk-Access Safari setup revision landed in the uncommitted working tree on
+> `topic/permission-guide` (not merged, not released). Full Disk Access is removed from the product
+> — no FDA probe, no `needs_fda`, no `full_disk_access` field; `cu-macos::webdriver` deleted;
+> `mcp.safari.enable` removed (frozen admin ops **16 = 11 + 5**: `mcp.safari.get`/`set`/`check`);
+> `webdriver_plist_denied` and `safari_restart_required` removed; `mcp.safari.check` is FDA-free
+> and never reads the plist; Safari automation is user-enabled in Safari Settings with the
+> Dashboard `safari-setup-dialog`, optional copy-only `/usr/bin/safaridriver --enable`, and the
+> local Restart Safari dialog; screens 02/03/09 have no FDA row/control/note. Registry **9 screens,
+> 137 controls** (01=35, 02=9, 03=17, 04=22, 05=16, 06=7, 07=8, 08=11, 09=12), **319 copy keys**;
+> measurements 02 560×683, 03 card 430×293 / guide 430×366, 04 scroll 701, 09 560×695 fits.
+> `RD-16` and `R-77`/`R-84`/`R-118`/`R-119`/`R-120`/`R-121` amended in place. **`PR-16`/`RT161`
+> superseded/closed; `RT162` remains the one open owner-run Safari Settings checkbox verification;
+> earlier UI review findings (guide docking side, duplicate dialogs, Accessibility copy, 27.4
+> Settings pane naming) remain open.** The 120-control and `PR-16`/`OPEN-1`/`PR-16`-open wording
+> below is historical/superseded; this epic's historical audits keep their 1.0-lock counts as
+> history. Verification: workspace tests pass; ShellKit 359 tests / 57 suites; app 35 tests;
+> SwiftLint and SwiftFormat clean; `gen-ui-registry --check` 137 controls + copy keys OK;
+> `measure-mockups --check` 22 measurements match. See `docs/REVIEW-FINDINGS.md` 2026-12-31
+> (zero-FDA round).
+
 <!-- Copyright (c) 2026. All rights reserved. -->
 
 | Epic | Phase(s) | Milestone | Size | Owner role(s) | Status | Topic branch | Plan refs |
@@ -21,7 +42,7 @@
   This epic adds no `.rs` or `.swift` file and changes no exclusion; the floors apply to the tree
   unchanged.
 - **Oracle:** the pinned UI contract — `mockups/src/screens/control-spec.json` (schema `version: 2`,
-  120 controls — 26/11/9/19/16/7/8/11/13 by route) generated into `docs/ui-control-registry.json` and
+  120 controls — 26/11/9/19/16/7/8/11/13 by route at the 1.0 lock; **137 controls** — 35/9/17/22/16/7/8/11/12 — and **319 copy keys** at the 2026-12-31 zero-FDA Safari setup revision: 9 screens) generated into `docs/ui-control-registry.json` and
   `docs/ui/UI-INVENTORY.md`, with `docs/ui/ui-measurements.json` for geometry; UI facts recovered from
   the pin are cited at `docs/source-inventory.md:490-500,711`. Never `main`, a branch, a date, or
   "latest".
@@ -98,8 +119,8 @@ below is an obligation to verify, not a present result.
 - Do not add or restore an automated docs check, the CI `docs` job or `scripts/check-docs.sh`.
 - Do not rename a UI document, a route slug or title, a test id, a copy key, or a control id; no source
   id is aliased.
-- Do not reopen the residual decisions in `docs/ui/UI-GAP-REGISTER.md` §4 (`UI-D-13`, `OPEN-1`, `PR-16`,
-  `RE6-O4`, `RC-01`…`RC-08`); RE11 keeps their cross-links true and leaves the decision where it lives.
+- Do not reopen the residual decisions in `docs/ui/UI-GAP-REGISTER.md` §4 (`UI-D-13`, `OPEN-1`, `PR-16`
+  closed as superseded 2026-12-31, `RE6-O4`, `RC-01`…`RC-08`); RE11 keeps their cross-links true and leaves the decision where it lives.
 - No `BLOCKING:` is expected: every prerequisite in §2 is a repo state this epic can verify.
 
 **Addendum.** None. `RT117`–`RT121` are the plan's original RE11 task set (`docs/PROJECTPLAN.md` §4);
@@ -626,7 +647,13 @@ updated `UI-COPY-DECK.md`, `UI-BEHAVIOUR.md` and `UI-DATA-MAP.md` content and th
 host-verification result from RE7 `RT71`, and re-decides neither. Superseded 2026-12-28: `RE6-O4` is
 closed by RE12 `RT166` under fallback (a); `RC-05` and `RC-06` are resolved by `RT164`/`RT165`
 (the 121st control `quit` and the persisted HUD origin); `OPEN-1` and `PR-16` remain PENDING
-owner-run (`RT162`/`RT161`) with procedures in `docs/runbooks/safari-automation.md`.
+owner-run (`RT162`/`RT161`) with procedures in `docs/runbooks/safari-automation.md`. Superseded
+2026-12-31: `PR-16` is closed as superseded by the zero-FDA Safari setup design and `RT161` is
+superseded; `OPEN-1` remains copy-only inside `safari-automation-steps` / `safari-setup-steps`
+with `RT162` the one open owner-run Safari Settings checkbox verification; registry **137 controls
+/ 319 keys** (01=35, 02=9, 03=17, 04=22, 05=16, 06=7, 07=8, 08=11, 09=12); earlier UI review
+findings (guide docking side, duplicate dialogs, Accessibility copy, 27.4 Settings pane naming)
+remain open and are not reopened here.
 
 ### Blocking
 

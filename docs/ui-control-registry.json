@@ -119,7 +119,7 @@
           ],
           "visibleWhen": null,
           "enabledWhen": "not-checking",
-          "action": "mcp.safari.set;mcp.safari.enable",
+          "action": "mcp.safari.set",
           "copyKey": "panel.safari-mcp"
         },
         {
@@ -178,6 +178,133 @@
           "enabledWhen": "status-not-checking",
           "action": "mcp.safari.check",
           "copyKey": "panel.check-safari-automation"
+        },
+        {
+          "id": "panel-dashboard.open-safari-setup",
+          "testid": "open-safari-setup",
+          "a11y": "anton-cu.panel-dashboard.open-safari-setup",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "host:open-safari-setup",
+          "copyKey": "panel.open-safari-setup"
+        },
+        {
+          "id": "panel-dashboard.safari-setup-dialog",
+          "testid": "safari-setup-dialog",
+          "a11y": "anton-cu.panel-dashboard.safari-setup-dialog",
+          "role": "dialog",
+          "kind": "dialog",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": null,
+          "states": [
+            "open",
+            "closed"
+          ],
+          "visibleWhen": "safari-setup-open",
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "panel.safari-setup-dialog"
+        },
+        {
+          "id": "panel-dashboard.close-safari-setup",
+          "testid": "close-safari-setup",
+          "a11y": "anton-cu.panel-dashboard.close-safari-setup",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": null,
+          "states": [],
+          "visibleWhen": "safari-setup-open",
+          "enabledWhen": null,
+          "action": "dismiss",
+          "copyKey": "panel.close-safari-setup"
+        },
+        {
+          "id": "panel-dashboard.safari-setup-done",
+          "testid": "safari-setup-done",
+          "a11y": "anton-cu.panel-dashboard.safari-setup-done",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": null,
+          "states": [],
+          "visibleWhen": "safari-setup-open",
+          "enabledWhen": null,
+          "action": "host:safari-setup-done",
+          "copyKey": "panel.safari-setup-done"
+        },
+        {
+          "id": "panel-dashboard.safari-automation-steps",
+          "testid": "safari-automation-steps",
+          "a11y": "anton-cu.panel-dashboard.safari-automation-steps",
+          "role": "list",
+          "kind": "list",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": null,
+          "states": [],
+          "visibleWhen": "safari-setup-open",
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "panel.safari-automation-steps"
+        },
+        {
+          "id": "panel-dashboard.open-safari-settings",
+          "testid": "open-safari-settings",
+          "a11y": "anton-cu.panel-dashboard.open-safari-settings",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": null,
+          "states": [],
+          "visibleWhen": "safari-setup-open",
+          "enabledWhen": null,
+          "action": "host:open-safari",
+          "copyKey": "panel.open-safari-settings"
+        },
+        {
+          "id": "panel-dashboard.safari-driver-optional",
+          "testid": "safari-driver-optional",
+          "a11y": "anton-cu.panel-dashboard.safari-driver-optional",
+          "role": "status",
+          "kind": "text",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": null,
+          "states": [],
+          "visibleWhen": "safari-setup-open",
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "panel.safari-driver-optional"
+        },
+        {
+          "id": "panel-dashboard.copy-safaridriver-enable",
+          "testid": "copy-safaridriver-enable",
+          "a11y": "anton-cu.panel-dashboard.copy-safaridriver-enable",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": null,
+          "states": [
+            "idle",
+            "copied",
+            "error"
+          ],
+          "visibleWhen": "safari-setup-open",
+          "enabledWhen": null,
+          "action": "copy:safaridriver-enable",
+          "copyKey": "panel.copy-safaridriver-enable"
         },
         {
           "id": "panel-dashboard.agent-claude",
@@ -599,40 +726,6 @@
           "copyKey": "computer-apps.permission-input-monitoring"
         },
         {
-          "id": "computer-apps.permission-full-disk-access",
-          "testid": "permission-full-disk-access",
-          "a11y": "anton-cu.computer-apps.permission-full-disk-access",
-          "role": "status",
-          "kind": "status-row",
-          "owner": "screen",
-          "origin": "structure",
-          "default": "Needs action",
-          "states": [
-            "Granted",
-            "Missing",
-            "Needs action"
-          ],
-          "visibleWhen": null,
-          "enabledWhen": null,
-          "action": "none",
-          "copyKey": "computer-apps.permission-full-disk-access"
-        },
-        {
-          "id": "computer-apps.open-full-disk-access-settings",
-          "testid": "open-full-disk-access-settings",
-          "a11y": "anton-cu.computer-apps.open-full-disk-access-settings",
-          "role": "button",
-          "kind": "button",
-          "owner": "screen",
-          "origin": "structure",
-          "default": null,
-          "states": [],
-          "visibleWhen": null,
-          "enabledWhen": null,
-          "action": "open:full-disk-access",
-          "copyKey": "computer-apps.open-full-disk-access"
-        },
-        {
           "id": "computer-apps.security-line",
           "testid": "security-line",
           "a11y": "anton-cu.computer-apps.security-line",
@@ -764,26 +857,6 @@
           "enabledWhen": null,
           "action": "none",
           "copyKey": "onboarding.screen-recording"
-        },
-        {
-          "id": "permissions-onboarding.onboarding-permission-full-disk-access",
-          "testid": "onboarding-permission-full-disk-access",
-          "a11y": "anton-cu.permissions-onboarding.onboarding-permission-full-disk-access",
-          "role": "status",
-          "kind": "status-row",
-          "owner": "screen",
-          "origin": "structure",
-          "default": "Optional",
-          "states": [
-            "Granted",
-            "Missing",
-            "Needs action",
-            "Optional"
-          ],
-          "visibleWhen": null,
-          "enabledWhen": null,
-          "action": "none",
-          "copyKey": "onboarding.full-disk-access"
         },
         {
           "id": "permissions-onboarding.settings-accessibility-toggle",
@@ -1179,6 +1252,21 @@
           "copyKey": "browser-bridge.safari-steps"
         },
         {
+          "id": "browser-bridge.open-safari-settings",
+          "testid": "open-safari-settings",
+          "a11y": "anton-cu.browser-bridge.open-safari-settings",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "host:open-safari",
+          "copyKey": "browser-bridge.open-safari-settings"
+        },
+        {
           "id": "browser-bridge.copy-safari-setup",
           "testid": "copy-safari-setup",
           "a11y": "anton-cu.browser-bridge.copy-safari-setup",
@@ -1196,6 +1284,40 @@
           "enabledWhen": null,
           "action": "copy:safari-setup",
           "copyKey": "browser-bridge.copy-safari"
+        },
+        {
+          "id": "browser-bridge.safari-driver-optional",
+          "testid": "safari-driver-optional",
+          "a11y": "anton-cu.browser-bridge.safari-driver-optional",
+          "role": "status",
+          "kind": "text",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "browser-bridge.safari-driver-optional"
+        },
+        {
+          "id": "browser-bridge.copy-safaridriver-enable",
+          "testid": "copy-safaridriver-enable",
+          "a11y": "anton-cu.browser-bridge.copy-safaridriver-enable",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": null,
+          "states": [
+            "idle",
+            "copied",
+            "error"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "copy:safaridriver-enable",
+          "copyKey": "browser-bridge.copy-safaridriver-enable"
         },
         {
           "id": "browser-bridge.continue-verification",
@@ -2237,25 +2359,6 @@
           "enabledWhen": null,
           "action": "none",
           "copyKey": "security.permission-input-monitoring"
-        },
-        {
-          "id": "security-local-only.permission-full-disk-access",
-          "testid": "permission-full-disk-access",
-          "a11y": "anton-cu.security-local-only.permission-full-disk-access",
-          "role": "status",
-          "kind": "status-row",
-          "owner": "screen",
-          "origin": "proposal",
-          "default": "Needs action",
-          "states": [
-            "Granted",
-            "Missing",
-            "Needs action"
-          ],
-          "visibleWhen": null,
-          "enabledWhen": null,
-          "action": "none",
-          "copyKey": "security.permission-full-disk-access"
         },
         {
           "id": "security-local-only.bridge-loopback",

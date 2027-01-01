@@ -1,5 +1,36 @@
 # RE6 — Menu-bar app and onboarding — task sheet
 
+> **2026-12-31 zero-FDA update (supersession note).** Owner approved the mockup changes and the
+> zero-Full-Disk-Access Safari setup revision landed in the uncommitted working tree on
+> `topic/permission-guide` (not merged, not released). What changed relative to the historical
+> acceptance criteria below: Full Disk Access is removed from the product — no FDA probe, no
+> `needs_fda`, no `full_disk_access` field; `cu-macos::webdriver` (plist read/backup/write) deleted;
+> `mcp.safari.enable` removed (frozen admin ops **16 = 11 + 5**: `mcp.safari.get`/`set`/`check`);
+> `webdriver_plist_denied` and `safari_restart_required` removed; `mcp.safari.check` is FDA-free
+> (explicit free loopback port, `GET /status`, `POST /session`; stderr not-configured/`--enable`/
+> auth or `Allow remote automation` gate → disabled, session id → enabled, timeout/other → unknown;
+> never reads the plist). Safari automation is user-enabled in Safari Settings ▸ Advanced ▸ Show
+> features for web developers + Developer ▸ Allow remote automation and external agents,
+> quit/reopen Safari; optional copy-only `/usr/bin/safaridriver --enable` pasted by the user in
+> Terminal (Anton-CU never opens Terminal, never runs `--enable`, no `sudo`/credentials). Dashboard
+> gets `safari-setup-dialog` via `open-safari-setup`/toggle with `safari-automation-steps`,
+> `open-safari-settings`, `safari-driver-optional`, `copy-safaridriver-enable`, `close-safari-setup`,
+> `safari-setup-done` → Restart Safari dialog; Browser bridge Safari card adds `open-safari-settings`,
+> `safari-driver-optional`, `copy-safaridriver-enable` and 5 steps; screens 02/03/09 have no FDA
+> row/control/note (`computer-apps.note.safari-automation` replaces the FDA note,
+> `onboarding.note.permissions` drops FDA, `panel.restart-safari-dialog.body` updated). Registry:
+> **9 screens, 137 controls** (01=35, 02=9, 03=17, 04=22, 05=16, 06=7, 07=8, 08=11, 09=12), **319
+> copy keys**; measurements 02 560×683, 03 card 430×293 / guide 430×366, 04 scroll 701, 09 560×695
+> fits. `RD-16` and `R-77`/`R-84`/`R-118`/`R-119`/`R-120`/`R-121` amended in place; `PR-16`/`RT161`
+> closed as superseded; `RT162` remains the one open owner-run Safari Settings checkbox
+> verification; earlier UI review findings (guide docking side, duplicate dialogs, Accessibility
+> copy, 27.4 Settings pane naming) remain open. Verification: workspace tests pass; ShellKit 359
+> tests / 57 suites; app 35 tests; SwiftLint and SwiftFormat clean; `gen-ui-registry --check` 137
+> controls + copy keys OK; `measure-mockups --check` 22 measurements match. **Rows below that
+> require Full Disk Access, `needs_fda`, `full_disk_access`, `mcp.safari.enable`,
+> `webdriver_plist_denied` or the FDA controls are superseded/closed — do NOT implement them.** See
+> `docs/REVIEW-FINDINGS.md` 2026-12-31 (zero-FDA round).
+
 <!-- Copyright (c) 2026. All rights reserved. -->
 
 | Epic | Phase(s) | Milestone | Size | Owner role(s) | Status | Topic branch | Plan refs |
@@ -244,14 +275,17 @@ footer. `status.get` is requested on panel open and after an action.
 
 ### RT62 — Computer apps route [PORT]
 
-**Build.** `Panel/ComputerAppsView.swift` with the eleven registered controls of `UI-CONTRACT.md` §3 row 02,
+**Build (historical; amended 2026-12-31 zero-FDA revision: nine registered controls on route 02, no
+Full Disk Access row/control/note).** `Panel/ComputerAppsView.swift` with the registered controls of
+`UI-CONTRACT.md` §3 row 02,
 the route root `computer-apps` first; the desktop-access toggle writes through `desktop_access.set` and
-re-reads `status.get`; the Accessibility / Screen Recording / Input Monitoring / Full Disk Access rows
-render service values; the
-Full Disk Access row's button opens `?Privacy_AllFiles` and never grants anything; the capability list
+re-reads `status.get`; the Accessibility / Screen Recording / Input Monitoring rows
+render service values; the Safari automation note (`computer-apps.note.safari-automation`) states
+that Safari automation needs no TCC permission and no Full Disk Access; the capability list
 renders the 14 capability keys from `hello`/`status.get`; the warning states that off blocks new
 requests but lets an in-progress operation finish. `permission-screen-recording` and `security-line`
-are registered on this route (`UI-CONTRACT.md` §3 row 02, §6).
+are registered on this route (`UI-CONTRACT.md` §3 row 02, §6). Superseded 2026-12-31: the Full Disk
+Access row and its `?Privacy_AllFiles` button are removed.
 
 **Dev-steps.**
 
@@ -286,15 +320,15 @@ later it opens Privacy and Security → System and App Protection Override and i
 App** for the signed Anton-CU app (per-app scoping, RD-21/RD-22). The shell never instructs, requests
 or requires Bypass System Protections and invents no pane URL or scope-probe API (`DESIGN.md` Q15).
 It **renders** the service's 0.5 s/240 s waiter result and never runs a timer of its own. No TCC write,
-no probe implemented in Swift, and the frozen control ids stay unchanged (121 after RE12 `RT164`, 2026-12-28).
+no probe implemented in Swift, and the frozen control ids stay unchanged (121 after RE12 `RT164`, 2026-12-28; 130 after the permission guide, then **17 on route 03** in the 2026-12-31 zero-FDA revision, which also removes the guide-only Full Disk Access row and the `permissions.ensure{needs_fda}` probe; `onboarding.note.permissions` drops FDA, registry 137 controls / 319 keys).
 
 **Dev-steps (Red → Green → Refactor → validate, tests first).**
 
 - **Red:** author `OnboardingRouteTests` (`ui03_permissions_onboarding`) first and observe the named
   failure locally: nine controls; step 1 advances `idle → checked`; step 2 completes
   `checked → applied`; `close-onboarding` dismisses without changing permission state; the relaunch
-  hint appears only for Screen Recording; the Full Disk Access row is guide-only and never polled; the
-  origin route is restored; the first-run auto-open fires only while `onboarding.completed` is false,
+  hint appears only for Screen Recording; the origin route is restored; the first-run auto-open fires only while `onboarding.completed` is false,
+  (superseded 2026-12-31: the guide-only Full Disk Access row is removed; route 03 has 17 controls and no FDA note)
   dismissal writes the flag, and a second launch with the flag set does not open; the guide renders
   the service-returned variant — the legacy Accessibility pane below macOS 27.3 and the System and App
   Protection Override `+` → **Choose App** instruction on macOS 27.3 and later — and never contains
@@ -690,30 +724,31 @@ read-back + rollback, conflict diff, and removal-only-if-ours; plus the Q12 acce
 
 ### RT113 — Safari automation probe [PORT]
 
-**Build.** The `mcp.safari.check` admin op and the Dashboard `safari-automation-status` /
-`check-safari-automation` controls. The probe is user-initiated only: on user action spawn
-`/usr/bin/safaridriver -p 0`, poll `GET /status` for up to about 3 s, `POST /session` with
-`{"capabilities":{"alwaysMatch":{"browserName":"safari"}}}`, and classify `Disabled` (non-2xx,
-`value.error == "session not created"`, message matching `/Allow remote automation/i`), `Enabled` (a
-session id) or `Unknown` (timeout or anything else), then `DELETE /session/{id}` and terminate the
-driver. States: `Not verified`, `Checking…`, `Disabled`, `Enabled`, `Unknown`; a missing or `false`
-plist value is `Not verified`, never "off".
+**Build (amended 2026-12-31 zero-FDA revision).** The `mcp.safari.check` admin op and the Dashboard `safari-automation-status` /
+`check-safari-automation` controls. The probe is user-initiated only and FDA-free: on user action spawn
+`/usr/bin/safaridriver -p <free explicit loopback port>`, poll `GET /status`, `POST /session` with
+`{"capabilities":{"alwaysMatch":{"browserName":"safari"}}}`, and classify `Disabled` (startup stderr
+not-configured/`--enable`/authentication or `session not created` with message matching
+`/Allow remote automation/i`), `Enabled` (a session id) or `Unknown` (timeout or anything else), then
+`DELETE /session/{id}` and terminate the driver. States: `Not verified`, `Checking…`, `Disabled`,
+`Enabled`, `Unknown`; `Not verified` is only the initial no-check state; it never reads
+`~/Library/WebDriver/com.apple.Safari.plist` or Safari's container preferences.
 
-**Verified recipe.** The plist write is the enable path, and Safari must be relaunched once:
-write `AllowRemoteAutomation = true`, quit Safari fully (Cmd+Q), reopen it, then probe — verified
-2026-12-12 on Safari 27.2.1 / macOS 27.2.1 (`probe: ENABLED (session C065A7D1-…)`), with
-`safaridriver --enable` not needed. Safari 27.2 labels the setting **Allow remote automation and
-external agents** (older builds: "Allow remote automation"). Anton-CU performs the write itself in
-`RT115` (the service, under Full Disk Access); `scripts/enable-safari-mcp.sh` stays the manual
-fallback. A running Safari can accept `POST /session` and then time out after ~30 s — that is
-`Unknown`, never `Disabled` (`docs/runbooks/safari-automation.md`).
+**Historical recipe (superseded 2026-12-31).** The former plist-write enable path (write
+`AllowRemoteAutomation = true`, quit Safari fully, reopen, probe) is removed by the zero-FDA Safari
+setup design; there is no service write and no Full Disk Access. Safari automation is user-enabled in
+Safari Settings ▸ Advanced ▸ Show features for web developers + Developer ▸ Allow remote automation
+and external agents, quit/reopen Safari; the optional `/usr/bin/safaridriver --enable` is copy-only.
+A running Safari can accept `POST /session` and then time out after ~30 s — that is `Unknown`, never
+`Disabled` (`docs/runbooks/safari-automation.md`).
 
 **Dev-steps.**
 
-- **Red:** `safari_automation::probe` plus the `ui01` snapshot assertion: a missing plist renders
-  `Not verified`; a `false` hint renders `Not verified`, never "off"; a stubbed `session not created`
-  body carrying the Allow-remote-automation message renders `Disabled`; a session id renders `Enabled`;
-  a timeout renders `Unknown`; the button is disabled while `Checking…`.
+- **Red (updated 2026-12-31):** `safari_automation::probe` plus the `ui01` snapshot assertion: a
+  stubbed not-configured/`--enable`/authentication stderr or `session not created` body carrying the
+  Allow-remote-automation message renders `Disabled`; a session id renders `Enabled`; a timeout
+  renders `Unknown`; the probe never reads the plist; the button is disabled while `Checking…`.
+  (Historical: a missing/`false` plist hint rendered `Not verified` — removed with the plist read.)
 - **Green:** the op, the probe-process supervision and the view binding.
 - **Refactor:** one classifier for the three outcomes; one process guard shared by both probe paths.
 - **Validate:** the §7 gate and the `ui01` snapshot.
@@ -721,13 +756,17 @@ fallback. A running Safari can accept `POST /session` and then time out after ~3
 **Acceptance.**
 
 1. `safari_automation::probe` is red first and green.
-2. A missing plist or a `false` value renders `Not verified`, never "off"; a timeout renders `Unknown`,
-   never `Disabled`.
-3. The UI copy and the runbook name the verified recipe and the pane; the write itself lives in `RT115`.
-4. The enabled path deletes the session and always terminates the driver; the disabled path is side-effect
-   free; `--enable` appears nowhere and no Safari container preference is read.
-5. The status is independent of the `Use Safari MCP` toggle.
-6. The `ui01` snapshot is green for `safari-automation-status` and `check-safari-automation`.
+2. Updated 2026-12-31: the probe is FDA-free and never reads the plist; startup stderr
+   not-configured/`--enable`/auth or the Allow-remote-automation gate renders `Disabled`, a session id
+   renders `Enabled`, and a timeout renders `Unknown`, never `Disabled`. (Superseded: a missing/`false`
+   plist value rendered `Not verified`.)
+3. Updated 2026-12-31: the UI copy and the runbook name the Safari Settings recipe and the optional
+   copy-only `--enable`; there is no service Safari write (`RT115`'s plist write/`mcp.safari.enable` is
+   superseded). The enabled path deletes the session and always terminates the driver; the probe's
+   disabled path is side-effect free; `--enable` is never executed and no Safari container preference
+   is read.
+4. The status is independent of the `Use Safari MCP` toggle.
+5. The `ui01` snapshot is green for `safari-automation-status` and `check-safari-automation`.
 
 **Agent.** `tdd-rust-writer` (the probe op); `tdd-swift-writer` for the two dashboard controls.
 
@@ -761,37 +800,45 @@ BOM) or an untrusted directory. Disable removes only an entry that still matches
 
 **Agent.** `tdd-rust-writer`.
 
-### RT115 — Safari automation write and Restart dialog [PORT]
+### RT115 — Safari setup dialog and Restart dialog [PORT] — superseded 2026-12-31
 
-**Build.** The `mcp.safari.enable` admin op plus `cu-macos::webdriver` and the `restart-safari-dialog`
-controls. Probe Full Disk Access (`open(O_RDONLY|O_DIRECTORY|O_CLOEXEC)` on `~/Library/WebDriver`;
-`EPERM` → `webdriver_plist_denied`, `ENOENT` → absent, never `stat`), back up the plist under
-`~/Library/Application Support/AntonCU/backups/`, write `AllowRemoteAutomation = true` atomically, read
-it back, roll back on mismatch and journal the outcome. When Safari is running, show the dialog
-("Restart Safari to finish enabling Safari automation", Later / Check Again / Open Safari) and do not
-probe until it has restarted; when it is not running, show the one-line "applies next launch" note.
-Check Again re-reads `NSRunningApplication.launchDate` only.
+**Historical build (superseded/closed by the zero-FDA Safari setup design; do NOT implement the plist
+write or `mcp.safari.enable`).** The former `mcp.safari.enable` admin op + `cu-macos::webdriver`
+plist write under Full Disk Access are removed; `webdriver.rs`, `webdriver_plist_denied` and
+`safari_restart_required` no longer exist.
 
-**Dev-steps.**
+**Current build (zero-FDA replacement).** The local Dashboard `safari-setup-dialog` opened by
+`open-safari-setup` or the `toggle-safari-mcp` toggle when automation is not enabled:
+`safari-automation-steps` (Safari ▸ Settings ▸ Advanced ▸ Show features for web developers; Safari ▸
+Settings ▸ Developer ▸ Allow remote automation and external agents; quit Safari fully (⌘Q) and
+reopen), `open-safari-settings`, `safari-driver-optional`, `copy-safaridriver-enable` (copies the
+literal `/usr/bin/safaridriver --enable` only — never opens Terminal, never runs the command),
+`close-safari-setup`, and `safari-setup-done` (closes setup and opens the local Restart Safari dialog
+with Later / Check Again / Open Safari; Check Again reads `NSRunningApplication.launchDate` only,
+never probes). The Browser bridge Safari card adds `open-safari-settings`, `safari-driver-optional`,
+`copy-safaridriver-enable` and 5 steps. `toggle-safari-mcp` sends `mcp.safari.set` only.
+`scripts/enable-safari-mcp.sh` is rewritten no-FDA (explicit-port probe; interactive `enable` can run
+`/usr/bin/safaridriver --enable` in the user's terminal; no plist read/write). Requirements `R-119`,
+`R-121`; `RD-16` (zero-FDA amended).
 
-- **Red:** `webdriver::write_and_restart_state`: a read-back mismatch restores the backup
-  byte-for-byte; `EPERM` yields `webdriver_plist_denied` with a recovery record and no partial write;
-  a running Safari opens the dialog; a restarted Safari flips to the "restarted" note without probing;
-  Safari absent shows the note, not the dialog.
-- **Green:** the op, the plist write and the dialog state machine.
-- **Refactor:** one journal writer shared with `RT112`; one backup helper for plist and agent config.
-- **Validate:** the §7 gate and the `ui01` snapshot.
+**Historical dev-steps/acceptance (superseded 2026-12-31; none of the FDA/plist-write acceptance holds
+any more).** Kept as history: `webdriver::write_and_restart_state` red-first, `EPERM` →
+`webdriver_plist_denied`, plist backup/atomic write/read-back/rollback.
 
-**Acceptance.**
+**Current dev-steps/acceptance (zero-FDA).**
 
-1. `webdriver::write_and_restart_state` is red first and green.
-2. A denied Full Disk Access grant refuses with `webdriver_plist_denied` and never reports `Enabled`.
-3. The write is atomic, backed up, read back and journalled; a mismatch rolls back.
-4. The dialog offers Later / Check Again / Open Safari and never quits Safari itself (no Automation
-   grant, no signal).
-5. `safaridriver --enable`, `sudo` and Safari container preferences appear nowhere.
+- **Red:** local dialog state machine assertions (`DashboardSafariSetupTests` etc.): `open-safari-setup`
+  and the toggle open `safari-setup-dialog` when automation is not enabled; `safari-setup-done`
+  closes it and opens `restart-safari-dialog` locally; `copy-safaridriver-enable` copies the literal
+  and never opens Terminal; Check Again reads the launch date only; no plist access.
+- **Acceptance:** `safari-setup-dialog` carries the 3 steps, `open-safari-settings`,
+  `safari-driver-optional`, `copy-safaridriver-enable`, `close-safari-setup`, `safari-setup-done`; the
+  Browser bridge Safari card has its 3 added controls and 5 steps; `copy-safaridriver-enable` copies
+  `/usr/bin/safaridriver --enable` only; `--enable` is never executed and `sudo` appears nowhere in
+  product code; the dialog offers Later / Check Again / Open Safari and never quits Safari itself.
 
-**Agent.** `tdd-rust-writer` (write); `tdd-swift-writer` (dialog).
+**Agent.** `tdd-swift-writer` (dialog); `shell-code-writer` (`scripts/enable-safari-mcp.sh` no-FDA
+rewrite).
 
 **RFR-trace.** `RFR-13`; requirement `R-120`; `RD-15`; `RFR-11` for the two frozen ids.
 
@@ -818,7 +865,7 @@ Check Again re-reads `NSRunningApplication.launchDate` only.
 | `RT112` | `agentconfig::journal_rollback_conflict` | `R-118`, `R-119` | `RFR-13` | Obligation — design addition |
 | `RT113` | `safari_automation::probe`; `ui01` automation ids | `R-120` | `RFR-13` | Obligation — design addition |
 | `RT114` | `agentconfig::kimi_code`; `ui05` Kimi ids | `R-117`, `R-74` | `RFR-13` | Obligation — design addition |
-| `RT115` | `webdriver::write_and_restart_state`; `ui01` dialog ids | `R-119`, `R-121` | `RFR-13` | Obligation — design addition |
+| `RT115` | `safari-setup-dialog` / `restart-safari-dialog` local state; `ui01` dialog ids; Browser bridge card ids | `R-119`, `R-121` | `RFR-13` | Superseded 2026-12-31 by zero-FDA Safari setup (no `webdriver::write_and_restart_state`, no `mcp.safari.enable`) |
 | `RT68` | nine route snapshots, `ui11` fixture, drift, static scan | `R-91`, `R-92` | `RFR-11` | Obligation — no test exists |
 
 ## 4 TDD protocol
@@ -1123,11 +1170,13 @@ Phase 6 Exit (`docs/PROJECTPLAN.md` §3 Phase 6) restated as checkable condition
    here and its integration half is `RT71`'s (RE7); no row this epic owns is `mismatch`.
 9. The `Use Safari MCP` toggle is off by default and is the only third-party config writer (`RFR-13`,
    `RD-15`); `RT107`–`RT115` are green, a user entry is never overwritten, and the journal is 0600 with
-   no secrets. The toggle also enables Safari automation through `mcp.safari.enable` under Full Disk
-   Access (`RD-16`), and a running Safari is asked to restart through the dialog rather than probed
-   (`R-121`). The `Safari automation` line reports `Not verified` / `Checking…` / `Disabled` / `Enabled`
-   / `Unknown` from a user-initiated probe, stays separate from the toggle, and never renders a missing
-   value or a failed handshake as "off" (`R-120`).
+   no secrets. Updated 2026-12-31 (zero-FDA revision): the toggle calls `mcp.safari.set` only and,
+   when automation is not enabled, opens the local `safari-setup-dialog`; there is no service Safari
+   write, no `mcp.safari.enable`, no plist read/write and no Full Disk Access probe (`RD-16`;
+   `R-121`). `safari-setup-done` opens the Restart Safari dialog locally rather than probing (`R-121`).
+   The `Safari automation` line reports `Not verified` / `Checking…` / `Disabled` / `Enabled` /
+   `Unknown` from a user-initiated FDA-free probe, stays separate from the toggle, and never renders
+   a missing value or a failed handshake as "off" (`R-120`).
 10. `ui12_desktop_access_toggle` is rendered here by `RT62`, but its parity row flips
     `unverified → match` in RE7 with `RT72`; RE6 does not claim the flip.
 
@@ -1246,12 +1295,14 @@ control transport; `docs/UI-CONTRACT.md` §5.1 item 2 records the same. Owner: `
 - **Untrusted or unparsable Kimi folder.** If `~/.kimi-code` is a symlink, not owned by the user or
   group/world-writable, or if `mcp.json` carries comments, trailing commas or a BOM, `RT114` refuses and
   reports; Kimi would fail to read that file too, so it is never "fixed" by re-serialising.
-- **Missing Full Disk Access.** If the probe returns `EPERM`, `RT115` refuses the Safari write with
-  `webdriver_plist_denied`, opens the Full Disk Access pane and reports the recovery record; the agent
-  configuration still proceeds. An `ENOENT` directory is "not yet created", not a denial (`PR-16`).
-- **Safari still running.** A successful write is followed by the Restart-Safari dialog, never a probe;
-  Check Again reads the launch date only. Anton-CU does not quit Safari itself and does not fall back to
-  `safaridriver --enable`.
+- **Safari automation not enabled.** Superseded 2026-12-31 (zero-FDA): there is no Full Disk Access
+  probe, no `webdriver_plist_denied` and no Safari write. When automation is not enabled, the shell
+  opens `safari-setup-dialog` with the manual Safari Settings steps and the optional copy-only
+  `/usr/bin/safaridriver --enable`; the agent configuration still proceeds. The FDA-free
+  `mcp.safari.check` reports `Disabled`/`Enabled`/`Unknown`.
+- **Safari still running.** After the user confirms `safari-setup-done`, the local Restart Safari
+  dialog opens, never a probe; Check Again reads the launch date only. Anton-CU does not quit Safari
+  itself and never runs `safaridriver --enable`.
 
 ### Risks
 

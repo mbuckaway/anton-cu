@@ -30,7 +30,7 @@ never spoken.
   platform degrades to text-field tabbing and the app must not hijack Tab. A control Tab cannot reach
   therefore stays reachable by pointer and VoiceOver, and the app owns only the chords in §4.
 - **P-6 Destructive actions are never ambient.** Never the default button, never the initial focus, never
-  on a chord, never fired from a surface that is not key (§5.3).
+  on a chord, never fired from a surface that is not key (§5.4).
 
 **Decisions frozen here** (the mockups settle layout and copy, not these): surfaces open with focus on the
 **surface root, never a control**, so a stray Space or Return cannot mutate state; tab order is the spec
@@ -123,7 +123,7 @@ The spec order from `control-spec.json`, minus non-focusable rows: every `status
 `status`+`status-row`, `status`+`badge`, `status`+`segment` state views), `status`+`card` and `group`
 containers. `panel-back` (host chrome, `control-spec.json:1912-1915`) precedes the spec order on pushed
 routes. A `display-only` control renders disabled: announced, never a tab stop — which is why route `04`
-has a short ring despite its ten buttons. State-gated controls enter and leave the ring with their state;
+has a short ring despite its twelve buttons. State-gated controls enter and leave the ring with their state;
 the ring never holds an invisible or disabled stop, wraps at the end, and never crosses surfaces.
 
 ### 3.1 Menu-bar panel — `01-panel-dashboard`
@@ -136,20 +136,23 @@ footer do not.
 | 1 | `toggle-computer-apps` | Switch | Space toggles; the new state is announced. |
 | 2 | `open-computer-apps` | Link | Return follows the link to `02`. |
 | 3 | `open-browser-bridge` | Link | Return follows the link to `04`. |
-| 4 | `toggle-safari-mcp` | Switch | Disabled while a check runs; turning it on may present the Restart-Safari dialog (§5.1). The only third-party config writer (RD-15). |
-| 5 | `check-safari-automation` | Button | Disabled at `Checking…` (`:170`); Return starts a check. |
-| 6-9 | `toggle-agent-claude`, `toggle-agent-codex`, `toggle-agent-gemini`, `toggle-agent-kimi` | Button | In that order; each copies that agent's MCP setup — announced `Copied`, or `Could not copy` — and writes nothing. |
-| 10 | `open-agent-connections` | Link | Return pushes `05` (`:219-226`). |
-| 11 | `grant-permissions` | Button | Hides the main panel, opens the first unmet System Settings pane (`permissions.guide` decides the pane; Accessibility / System & App Protection Override on macOS 27.3 and later, or Screen Recording when Accessibility is granted), raises the card surface and shows the floating guide panel; closing the guide restores this route and re-shows the panel. |
-| 12 | `open-settings` | Icon button | Drawn in the header (`:60`), tabs here after the body; `⌘,` is the fast path. |
-| 13 | `check-updates` | Button | Footer; disabled while an update is applying. |
-| 14 | `quit` | Button | Footer; Return sends `host:quit` and quits the app. VoiceOver label `Quit Anton-CU`; the accessibility identifier `anton-cu.panel-dashboard.quit` is not spoken. |
+| 4 | `toggle-safari-mcp` | Switch | Disabled while a check runs; sends `mcp.safari.set` only and, when turned on while automation is not already verified `Enabled`, opens the Safari setup dialog (§5.1). The only third-party config writer (RD-15). |
+| 5 | `check-safari-automation` | Button | Disabled at `Checking…` (`:170`) and while the Restart-Safari dialog is pending; Return starts the FDA-free `mcp.safari.check`. |
+| 6 | `open-safari-setup` | Button | Return opens the Safari setup dialog (§5.1) |
+| 7-10 | `toggle-agent-claude`, `toggle-agent-codex`, `toggle-agent-gemini`, `toggle-agent-kimi` | Button | In that order; each copies that agent's MCP setup — announced `Copied`, or `Could not copy` — and writes nothing. |
+| 11 | `open-agent-connections` | Link | Return pushes `05` (`:219-226`). |
+| 12 | `grant-permissions` | Button | Hides the main panel, opens the first unmet System Settings pane (`permissions.guide` decides the pane; Accessibility / System & App Protection Override on macOS 27.3 and later, or Screen Recording when Accessibility is granted), raises the card surface and shows the floating guide panel; closing the guide restores this route and re-shows the panel. |
+| 13 | `open-settings` | Icon button | Drawn in the header (`:60`), tabs here after the body; `⌘,` is the fast path. |
+| 14 | `check-updates` | Button | Footer; disabled while an update is applying. |
+| 15 | `quit` | Button | Footer; Return sends `host:quit` and quits the app. VoiceOver label `Quit Anton-CU`; the accessibility identifier `anton-cu.panel-dashboard.quit` is not spoken. |
 
 `toggle-browser-connection` is a status badge, not a control: read, never tabbed, and Space does nothing.
 The four `toggle-agent-*` controls are `Copy setup` buttons; none of them writes agent configuration, and
 "enabled" on their rows is what the `Use Safari MCP` switch produced, not what the button does (RD-15,
-Q12). `dismiss-restart-safari`, `check-safari-restart` and `open-safari` are out of this ring and form their
-own while the dialog is open (§5.1).
+Q12). The Safari setup dialog's `close-safari-setup`, `safari-setup-done`, `open-safari-settings` and
+`copy-safaridriver-enable`, and the Restart-Safari dialog's `dismiss-restart-safari`,
+`check-safari-restart` and `open-safari`, are out of this ring and form their own while the dialog is
+open (§5.1, §5.2).
 
 ### 3.2 Computer apps — `02-computer-apps`
 
@@ -157,10 +160,12 @@ own while the dialog is open (§5.1).
 |---|---|---|
 | 1 | `panel-back` | Return pops to `01`. |
 | 2 | `toggle-desktop-access` | Space toggles; the warning card is static (`mockups/src/screens/02-computer-apps.tsx:57-70`). |
-| 3-5 | `open-accessibility-settings`, `open-screen-recording-settings`, `open-full-disk-access-settings` | In that order; each opens its System Settings pane. `open-accessibility-settings` resolves its pane via `permissions.guide{kind:"accessibility"}` and opens the service-returned pane through `host:system-settings` — Accessibility below macOS 27.3, and on macOS 27.3 and later `system_app_protection_override`, mapped to the modern `x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility` deep link (spike 28; `…Privacy_ScreenCapture` for Screen Recording); the legacy `com.apple.preference.security?…` URL is a fallback only when the modern URL fails to open, and `privacy_and_security_root` only when the guide reply cannot be parsed. |
-| 6 | `check-updates` | Footer. |
+| 3-4 | `open-accessibility-settings`, `open-screen-recording-settings` | In that order; each opens its System Settings pane. `open-accessibility-settings` resolves its pane via `permissions.guide{kind:"accessibility"}` and opens the service-returned pane through `host:system-settings` — Accessibility below macOS 27.3, and on macOS 27.3 and later `system_app_protection_override`, mapped to the modern `x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility` deep link (spike 28; `…Privacy_ScreenCapture` for Screen Recording); the legacy `com.apple.preference.security?…` URL is a fallback only when the modern URL fails to open, and `privacy_and_security_root` only when the guide reply cannot be parsed. |
+| 5 | `check-updates` | Footer. |
 
-The four `permission-*` rows are status rows and `security-line` is text: read, never tabbed.
+The three `permission-*` rows and `security-line` are status/text: read, never tabbed. The static note
+under the permissions card (`computer-apps.note.safari-automation`) states that Safari automation needs
+no TCC permission and is enabled in Safari Settings from the Dashboard.
 
 ### 3.3 Permissions onboarding — `03-permissions-onboarding` (floating)
 
@@ -201,7 +206,7 @@ The guide panel's step indicator (`guide-step-accessibility`, `guide-step-screen
 row (`guide-app-choose`, with the `+` → **Choose App** badge) are status elements: read by VoiceOver,
 never tab stops. `guide-hint` and `guide-status` change with the live phase; the panel refreshes the
 permission values every 0.5 s while visible with the immediate probe
-`permissions.ensure{needs_ax:false, needs_screen:false, needs_fda:true}`, so the step indicator and
+`permissions.ensure{needs_ax:false, needs_screen:false}`, so the step indicator and
 status line advance without user action. When both required permissions are granted, the panel shows
 Done and closes after a 1 s hold (design choice). The guide panel docks centred 16 pt below the System
 Settings window, clamped to the screen edges, with a centred fallback when Settings is not on screen
@@ -225,16 +230,22 @@ VoiceOver and pointer.
 | 1 | `panel-back` | Return pops to `01`. |
 | 2 | `choose-chrome` | Enabled in `not-installed`; selects Chrome for this view only, announced "Selected"; writes nothing. |
 | 3 | `choose-edge` | Same for Microsoft Edge. |
-| 4 | `copy-safari-setup` | Copies the four steps, announced "Copied". |
-| 5 | `check-updates` | Footer. |
+| 4 | `open-safari-settings` | Opens Safari Settings (`host:open-safari`); no wire call. |
+| 5 | `copy-safari-setup` | Copies the five setup steps, announced "Copied" or the copy error. |
+| 6 | `copy-safaridriver-enable` | Copies exactly `/usr/bin/safaridriver --enable` to the clipboard, announced "Copied" or the copy error; never opens Terminal or runs the command. |
+| 7 | `check-updates` | Footer. |
 
 `install-extension`, `continue-verification`, `pin-extension`, `reinstall-extension`, `retry-connection` and
 `open-advanced-settings` are `display-only` and never focusable (RD-10 excludes the bridge), but are still
-announced. The four `bridge-state-*` rows are read-only state views, not controls: per
-`docs/UI-CONTRACT.md` §5.4 the mockup's segments are demonstration controls and the product carries
-their ids as state text. `local-service-address` is a static status line, not a field: it reads
-"Not available in this build", takes no focus, and its text cannot be selected. No browser bridge,
-extension or loopback service is built in this release (`mockups/src/screens/04-browser-bridge.tsx:353-364`).
+announced. `safari-support`, `safari-setup-steps`, `safari-driver-optional` and `local-service-address` are
+read-only status/list text: not focusable. `safari-setup-steps` carries the five ordered setup steps,
+including the fifth, optional copy-only `/usr/bin/safaridriver --enable` command; `safari-driver-optional`
+is the optional hint under the card buttons and states that Anton-CU never opens Terminal. The four
+`bridge-state-*` rows are read-only state views, not controls: per `docs/UI-CONTRACT.md` §5.4 the mockup's
+segments are demonstration controls and the product carries their ids as state text.
+`local-service-address` is a static status line, not a field: it reads "Not available in this build",
+takes no focus, and its text cannot be selected. No browser bridge, extension or loopback service is
+built in this release (`mockups/src/screens/04-browser-bridge.tsx:353-364`).
 
 ### 3.5 Agent connections — `05-agent-connections`
 
@@ -257,10 +268,10 @@ the row before it reaches the button.
 |---|---|---|
 | 1 | `hud-grip` | Pointer drags the pill; arrows nudge it 8 pt (Shift 1 pt, §1) and the origin persists across launches, restored clamped to the visible frame. |
 | 2 | `stop-recording` | Stops, finalises, removes the HUD. |
-| 3 | `discard-recording` | Opens the discard confirmation (§5.2). |
+| 3 | `discard-recording` | Opens the discard confirmation (§5.3). |
 
 While `discard-confirm` is open the pill's three controls are inert and leave the ring; the confirmation
-owns it, `cancel-discard` then `confirm-discard` (§3.10, §5.2). `recording-timer` is text: announced on
+owns it, `cancel-discard` then `confirm-discard` (§3.10, §5.3). `recording-timer` is text: announced on
 change, never focused.
 
 ### 3.7 Operation preview — `07-operation-preview` (floating)
@@ -298,7 +309,7 @@ the same copy (§6.3).
 |---|---|---|
 | 1 | `panel-back` | Return pops to `08`. |
 
-Read-only (`docs/UI-CONTRACT.md` §5.5): twelve status rows are read, never focused, and Up/Down scroll
+Read-only (`docs/UI-CONTRACT.md` §5.5): eleven status rows are read, never focused, and Up/Down scroll
 the body when the root has focus. This is the one route where "no focusable control" is the right answer.
 
 ### 3.10 Floating surfaces: initial focus and non-activating exceptions
@@ -381,28 +392,50 @@ and no other control starts a download or an apply.
 
 ## 5. Dialogs
 
-Two modal surfaces, both an in-window scrim over their host (`mockups/src/styles.css:633-649`;
-`mockups/src/components/ui.tsx:309-321`) and both hiding the host content from accessibility while open — a
-scrim that blocks only the pointer is not modal for VoiceOver.
+Three modal surfaces, all an in-window scrim over their host (`mockups/src/styles.css:633-649`;
+`mockups/src/components/ui.tsx:309-321`) and all hiding the host content from accessibility while open — a
+scrim that blocks only the pointer is not modal for VoiceOver. Only one dialog is open at a time:
+`safari-setup-done` closes the Safari setup dialog and opens the Restart Safari dialog locally.
 
-### 5.1 Restart Safari — `restart-safari-dialog`
+### 5.1 Safari setup — `safari-setup-dialog`
 
-Presented inside the panel when `toggle-safari-mcp` turns on while Safari is running
-(`mockups/src/screens/01-panel-dashboard.tsx:135-146`, `253-295`).
+Presented inside the panel when `open-safari-setup` activates, or locally when `toggle-safari-mcp`
+turns on while Safari automation is not already verified `Enabled`
+(`mockups/src/screens/01-panel-dashboard.tsx:135-146`, `253-334`). Its title is **Enable Safari
+automation**; the steps, Open Safari Settings, the optional command hint and Copy command are inside.
 
 | Item | Behaviour |
 |---|---|
-| Initial focus | `check-safari-restart`, the dialog's primary (`:263-273`) and non-destructive: it re-runs the check and closes. |
+| Initial focus | `safari-setup-done` ("I've enabled it"), the dialog's non-destructive primary. |
+| Ring | `safari-setup-done` → `close-safari-setup` → `open-safari-settings` → `copy-safaridriver-enable`, wrapping; nothing outside is reachable. `safari-automation-steps` and `safari-driver-optional` are read-only list/text, not tab stops. |
+| `Return` | Activates the focused button; on the dialog root, `safari-setup-done`. |
+| `Escape` | `close-safari-setup` (Close). |
+| `close-safari-setup` | Closes the dialog; changes nothing else, leaves the toggle as it is. |
+| `safari-setup-done` | Closes the setup dialog, sets the shell's restart-pending note with the Safari `launchDate` baseline, and opens the Restart-Safari dialog locally — never from a wire error code. |
+| `open-safari-settings` | Opens Safari Settings (`host:open-safari`); no wire call. |
+| `copy-safaridriver-enable` | Copies exactly `/usr/bin/safaridriver --enable` to the clipboard (`copy:safaridriver-enable`) and announces `Copied` or `Could not copy`; never opens Terminal, never runs the command, never uses `sudo`. |
+| Focus restore | `open-safari-setup`, or `toggle-safari-mcp` when the switch opened the dialog. |
+| Close X | The mockup's `Dialog` renders an unfrozen close button (`mockups/src/components/ui.tsx:327`). The shell ships **no** extra unregistered close affordance; `close-safari-setup` is the registered close control. |
+
+### 5.2 Restart Safari — `restart-safari-dialog`
+
+Presented inside the panel locally when `safari-setup-done` closes the Safari setup dialog
+(`mockups/src/screens/01-panel-dashboard.tsx:334-360`). It is not triggered by a wire error code;
+the shell owns the restart-pending note and the Safari `launchDate` baseline.
+
+| Item | Behaviour |
+|---|---|
+| Initial focus | `check-safari-restart`, the dialog's primary and non-destructive: it re-reads the launch date, resets the badge and closes. |
 | Ring | `check-safari-restart` → `dismiss-restart-safari` → `open-safari`, wrapping; nothing outside is reachable. |
 | `Return` | Activates the focused button; on the dialog root, `check-safari-restart`. |
-| `Escape` | `dismiss-restart-safari` (Later); focus returns to `toggle-safari-mcp`. |
-| `dismiss-restart-safari` | Closes, leaves the toggle on, changes nothing else. |
-| `check-safari-restart` | Closes, resets the badge to `Not verified`, re-checks. |
+| `Escape` | `dismiss-restart-safari` (Later); focus returns to `open-safari-setup` (or `toggle-safari-mcp` when the switch started the chain). |
+| `dismiss-restart-safari` | Closes, leaves the toggle on, clears the restart-pending note, changes nothing else. |
+| `check-safari-restart` | Closes, resets the badge to `Not verified`, re-reads the Safari launch date (`host:relaunch-check`); it does not probe (`mcp.safari.check` is user-initiated only). |
 | `open-safari` | Closes and opens Safari — the only action here that reaches another app, so never the default. |
-| Focus restore | Always `toggle-safari-mcp`, the control that presented the dialog. |
+| Focus restore | `open-safari-setup`, or `toggle-safari-mcp` when the switch started the chain; the originating `safari-setup-done` closed with the setup dialog. |
 | Close X | The mockup's `Dialog` renders an unfrozen close button (`mockups/src/components/ui.tsx:327`). The shell ships **no** extra close affordance; a fourth control with no id would duplicate `dismiss-restart-safari`. |
 
-### 5.2 Discard recording — `cancel-discard` / `confirm-discard`
+### 5.3 Discard recording — `cancel-discard` / `confirm-discard`
 
 Presented as a separate floating card above the pill when `discard-recording` activates — outside
 the 319 × 42 pill (`mockups/src/screens/06-recording-hud.tsx:72-105`; width 360, positioned above
@@ -420,14 +453,14 @@ convenience, not the product default).
 | Non-key guard | If the HUD is not key the confirmation accepts no keys at all — a `Return` in the user's frontmost app must never discard a recording. |
 | VoiceOver | `confirm-discard` carries the destructive trait ("Discard recording, button, destructive") and its hint says the recording cannot be recovered. |
 
-### 5.3 Rules for both
+### 5.4 Rules for all dialogs
 
 1. **Focus trap.** The host ring is replaced, not extended, and the host content is `accessibilityHidden`, so VoiceOver cannot reach behind the scrim.
-2. **Focus restore.** On dismissal focus returns to the presenting control — not the surface root, not the route's first control.
+2. **Focus restore.** On dismissal focus returns to the presenting control (or the stable trigger that opened a replaced dialog, `open-safari-setup` / `toggle-safari-mcp`) — not the surface root, not the route's first control.
 3. **Escape always cancels,** never confirms, and never cascades to close the panel while a dialog is open.
 4. **One default button,** never the destructive one.
 5. **Destructive action rule.** A destructive control is never the default button, never the initial focus, has no chord, requires activation on the control itself, states the irreversible consequence in its own copy, and carries the destructive trait for VoiceOver.
-6. **No dialog without a host.** Both are in-window; the app never presents an app-modal `NSAlert`, which would activate the app and steal focus (P-4).
+6. **No dialog without a host.** All three are in-window; the app never presents an app-modal `NSAlert`, which would activate the app and steal focus (P-4).
 
 ## 6. VoiceOver
 
@@ -482,16 +515,24 @@ in Swift.
 | 01 | `open-computer-apps` | Button | Open Computer apps | — | Shows the Computer apps route |
 | 01 | `toggle-browser-connection` | Status (badge) | Browser bridge | Not set up / Connected | Presentation only; no connection is started |
 | 01 | `open-browser-bridge` | Button | Open Browser bridge | — | Shows the Browser bridge route |
-| 01 | `toggle-safari-mcp` | Switch | Use Safari MCP | On / Off | Writes Safari MCP entries for the agents below; may ask you to restart Safari |
-| 01 | `safari-mcp-status` | Static text | Safari MCP status | Off — no agent configuration is written. / Added to Claude Code, Codex, Gemini and Kimi Code… | — |
+| 01 | `toggle-safari-mcp` | Switch | Use Safari MCP | On / Off | Writes Safari MCP entries for the agents below; opens the Safari setup dialog when automation is not enabled |
+| 01 | `safari-mcp-status` | Static text | Safari MCP status | Off — no agent configuration is written. / Added to Claude Code, Codex, Gemini and Kimi Code. Safari automation is enabled in Safari Settings; restart Safari when prompted. | — |
 | 01 | `safari-automation-status` | Static text | Safari automation | Not verified / Checking… / Disabled / Enabled / Unknown | Updates live |
-| 01 | `check-safari-automation` | Button | Check status | Idle / Checking… | Asks the service to verify Safari automation |
+| 01 | `check-safari-automation` | Button | Check status | Idle / Checking… | Asks the service to verify Safari automation; never opens Terminal |
+| 01 | `open-safari-setup` | Button | Set up | — | Opens the Safari setup dialog |
+| 01 | `safari-setup-dialog` | Dialog | Enable Safari automation | Open / Closed | Modal; Escape chooses Close |
+| 01 | `close-safari-setup` | Button | Close | — | Closes the Safari setup dialog |
+| 01 | `safari-setup-done` | Button | I've enabled it | — | Closes setup and opens the Restart Safari dialog |
+| 01 | `safari-automation-steps` | List | Safari automation setup steps | Three items | Read as a list; not focusable; paths and commands are literal |
+| 01 | `open-safari-settings` | Button | Open Safari Settings | — | Opens Safari Settings |
+| 01 | `safari-driver-optional` | Static text | Optional: if Safari's checkbox doesn't stick, paste `/usr/bin/safaridriver --enable` into Terminal and enter your administrator password. Anton-CU never opens Terminal for you. | — | Optional command hint; copy-only, never opens Terminal |
+| 01 | `copy-safaridriver-enable` | Button | Copy command | Idle / Copied / Error | Copies `/usr/bin/safaridriver --enable`; never opens Terminal or runs the command |
 | 01 | `agent-claude`, `agent-codex`, `agent-gemini`, `agent-kimi` | Group (contain) | Claude Code / Codex / Gemini / Kimi Code | Enabled. Restart your agent to use it. / Installed on this Mac | — |
 | 01 | `toggle-agent-claude`, `toggle-agent-codex`, `toggle-agent-gemini`, `toggle-agent-kimi` | Button | Copy setup | Copied / Could not copy | Copies that agent's MCP setup; writes no configuration |
 | 01 | `open-agent-connections` | Link | Set up | — | Opens Agent connections |
 | 01 | `restart-safari-dialog` | Dialog | Restart Safari to finish enabling Safari automation | — | Modal; Escape chooses Later |
 | 01 | `dismiss-restart-safari` | Button | Later | — | Closes this and leaves the toggle on |
-| 01 | `check-safari-restart` | Button | Check Again | — | Checks Safari automation again |
+| 01 | `check-safari-restart` | Button | Check Again | — | Re-reads Safari's launch date and resets the badge; does not probe |
 | 01 | `open-safari` | Button | Open Safari | — | Opens Safari so it picks up the setting |
 | 01 | `grant-permissions` | Button | Grant permissions | — | Hides the panel, opens the first unmet System Settings pane and shows the permissions guide |
 | 01 | `open-settings` | Button | Settings | — | Opens Settings and About |
@@ -502,8 +543,7 @@ in Swift.
 | 02 | `permission-accessibility` | Group (combine) | Accessibility | Granted / Missing | Click, type and scroll in app interfaces |
 | 02 | `permission-screen-recording` | Group (combine) | Screen Recording | Granted / Missing | Read the screen to identify where to act |
 | 02 | `permission-input-monitoring` | Group (combine) | Input Monitoring | Not required / Granted / Missing | Only needed by listeners that observe global input |
-| 02 | `permission-full-disk-access` | Group (combine) | Full Disk Access | Granted / Missing / Needs action | Only for Safari automation; cannot be prompted |
-| 02 | `open-accessibility-settings`, `open-screen-recording-settings`, `open-full-disk-access-settings` | Button | Open Settings | — | Opens Accessibility / Screen Recording / Full Disk Access in System Settings, in id order; `open-accessibility-settings` resolves its pane through `permissions.guide{kind:"accessibility"}` and opens the service-returned pane (`system_app_protection_override` on macOS 27.3 and later, opened via `x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility`; `accessibility` below 27.3; `privacy_and_security_root` only as the parse-failure fallback), while `open-screen-recording-settings` and `open-full-disk-access-settings` open their panes directly |
+| 02 | `open-accessibility-settings`, `open-screen-recording-settings` | Button | Open Settings | — | Opens Accessibility / Screen Recording in System Settings, in id order; `open-accessibility-settings` resolves its pane through `permissions.guide{kind:"accessibility"}` and opens the service-returned pane (`system_app_protection_override` on macOS 27.3 and later, opened via `x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility`; `accessibility` below 27.3; `privacy_and_security_root` only as the parse-failure fallback), while `open-screen-recording-settings` opens its pane directly |
 | 02 | `security-line` | Static text | Screens and app content stay on this Mac | — | — |
 | 02 | `check-updates` | Button | Check for updates | Idle / Checking… / Update available / Up to date / Failed | Checks GitHub Releases; never in the background |
 | 03 | `onboarding-card` | Group | Enable Anton-CU Computer Use | — | — |
@@ -511,7 +551,6 @@ in Swift.
 | 03 | `close-onboarding` | Button | Close | — | Dismisses the guide without changing permissions |
 | 03 | `onboarding-permission-accessibility` | Group (combine) | Accessibility | Granted / Missing | — |
 | 03 | `onboarding-permission-screen-recording` | Group (combine) | Screen Recording | Granted / Missing | Turning it on may require relaunching Anton-CU |
-| 03 | `onboarding-permission-full-disk-access` | Group (combine) | Full Disk Access | Granted / Missing / Needs action | Optional; cannot be prompted |
 | 03 | `settings-accessibility-toggle` | Button | Allow Anton-CU in Accessibility (macOS 27.3+: Add Anton-CU in System & App Protection Override) | — | Opens the service-returned System Settings pane and starts the guide panel; the app never writes the permission |
 | 03 | `permissions-turned-on` | Button | I've turned it on | Idle / Checked | Step 1 of 2; reads the current permission state |
 | 03 | `permissions-finish` | Button | Finish & apply | Checked / Applied | Step 2 of 2; applies the result and finishes |
@@ -530,8 +569,11 @@ in Swift.
 | 04 | `choose-edge` | Button | Microsoft Edge | Selected / Not selected | Selects Edge for this view; writes nothing |
 | 04 | `install-extension`, `continue-verification`, `pin-extension`, `reinstall-extension`, `retry-connection`, `open-advanced-settings` | Button (disabled) | Install from GitHub Releases / Continue / Pin to toolbar / Reinstall / Retry / Open advanced settings | Disabled | Display only; this build installs no extension |
 | 04 | `safari-support` | Group (combine) | Safari, Apple's Safari MCP server | Setup required | Pointer only; Anton-CU does not bundle it |
-| 04 | `safari-setup-steps` | List | Safari setup steps | Four items | Read as a list; not focusable |
-| 04 | `copy-safari-setup` | Button | Copy setup steps | Idle / Copied / Error | Copies the four steps |
+| 04 | `safari-setup-steps` | List | Safari setup steps | Five items | Read as a list; not focusable; the fifth is the optional `/usr/bin/safaridriver --enable` command |
+| 04 | `open-safari-settings` | Button | Open Safari Settings | — | Opens Safari Settings |
+| 04 | `copy-safari-setup` | Button | Copy setup steps | Idle / Copied / Error | Copies the five steps |
+| 04 | `safari-driver-optional` | Static text | Optional: if Safari's Developer checkbox doesn't stick, paste this command into Terminal and enter your administrator password: `/usr/bin/safaridriver --enable` | — | Optional command hint; copy-only, never opens Terminal |
+| 04 | `copy-safaridriver-enable` | Button | Copy command | Idle / Copied / Error | Copies `/usr/bin/safaridriver --enable`; never opens Terminal or runs the command |
 | 04 | `local-service-address` | Status (text) | Local service address | Not available in this build | No browser bridge, extension or loopback service is built in this release |
 | 04 | `security-line` | Static text | No browser bridge, extension or loopback service is built in this release | — | — |
 | 04 | `check-updates` | Button | Check for updates | Idle / Checking… / Update available / Up to date / Failed | Checks GitHub Releases; never in the background |
@@ -570,7 +612,6 @@ in Swift.
 | 09 | `security-row-telemetry`, `security-row-cloud`, `security-row-loopback`, `security-row-remote`, `security-row-recording` | Group (combine) | No telemetry / No cloud services / Loopback only / No remote clients / Recording is opt-in | Yes | — |
 | 09 | `permission-accessibility`, `permission-screen-recording` | Group (combine) | Accessibility / Screen Recording | Granted / Missing | — |
 | 09 | `permission-input-monitoring` | Group (combine) | Input Monitoring | Not required / Granted / Missing | — |
-| 09 | `permission-full-disk-access` | Group (combine) | Full Disk Access | Granted / Missing | Only for Safari automation |
 | 09 | `bridge-loopback`, `bridge-token`, `bridge-cloud` | Group (combine) | Loopback only / Per-install token / No cloud side panel | Yes | Intended posture only; no browser bridge, extension or loopback service is built in this release |
 
 A `04` display-only button is announced "dimmed" with its hint and never as available.
@@ -588,8 +629,8 @@ key, with no separate announcement strings. The badge announces one change per t
 | Event | Announcement |
 |---|---|
 | Safari automation → `Checking…` | "Safari automation, checking" |
-| → `Enabled` / `Disabled` | "Safari automation, enabled" / "Safari automation, disabled. Safari did not accept the setting." |
-| → `Unknown` / `Not verified` | "Safari automation, unknown. The check could not read Safari's setting." / "Safari automation, not verified" |
+| → `Enabled` / `Disabled` | "Safari automation, enabled" / "Safari automation, disabled. Safari automation is not enabled in Safari Settings." |
+| → `Unknown` / `Not verified` | "Safari automation, unknown. The check could not confirm Safari's setting." / "Safari automation, not verified" |
 | Recording starts | "Recording started. Keystrokes, clicks and window content stay on this Mac." |
 | Recording stops / discarded | "Recording stopped. The recording is saved on this Mac." / "Recording discarded." |
 | Update → `checking` | `state.update.checking`: "Checking for updates…" |
@@ -652,7 +693,8 @@ a silent pass.
 
 ### 9.2 Coverage and allowlists
 
-Run per route per distinct state, not once per app: `01` idle and with the Restart-Safari dialog; `02`;
+Run per route per distinct state, not once per app: `01` idle, Safari setup dialog and Restart-Safari
+dialog; `02`;
 `03` card and guide panel (Accessibility waiting/on, Screen Recording waiting/on, Done, and both app
 affordance variants below/at macOS 27.3); `04` all four states; `05` detected and none; `06` recording and confirmation; `07`
 waiting, live, unavailable and paused; `08` idle and every update state; `09`. A route captured in one
@@ -682,12 +724,13 @@ For `UI-GAP-REGISTER.md`; none may be resolved by inventing a control.
 
 1. **Quit reachability — resolved (RT164, 2026-12-28).** The dashboard footer carries the registered
    `quit` button (control `panel-dashboard.quit`), added as the 121st control after `check-updates`
-   (the 2026-12-31 permission-guide controls later bring the registry to 130):
+   (the 2026-12-31 permission-guide controls later brought the registry to 130, and the zero-FDA
+   Safari setup revision later that day brought it to 137):
    role `button`, kind `button`, action `host:quit`, copy key `panel.quit`, VoiceOver label
    `Quit Anton-CU` (`a11yLabelKey` `panel.quit`; the identifier `anton-cu.panel-dashboard.quit` is not
    spoken). Pressing it calls `HostActions.quit()` → `NSApplication.shared.terminate(nil)`; it is not
-   an interception of `⌘Q`, which stays menu-only. `CopyKeys.all.count` is 318 and the registry is
-   9 screens / 130 controls (`01` has 27, `03` has 18 after the 2026-12-31 permission-guide controls).
+   an interception of `⌘Q`, which stays menu-only. `CopyKeys.all.count` is 319 and the registry is
+   9 screens / 137 controls (`01` has 35, `03` has 17 after the zero-FDA Safari setup revision).
    History: `⌘Q` is menu-only and the app is almost never
    active, so a keyboard-only user could not quit without a pointer; a fix needed a registered entry
    point, not an interception of `⌘Q`; decided 2026-12-27 for implementation in RE12 `RT164`.
@@ -707,7 +750,9 @@ For `UI-GAP-REGISTER.md`; none may be resolved by inventing a control.
    the legacy `com.apple.preference.security?…` URL and the `privacy_and_security_root` pane only as
    fallbacks. The service selects the variant and pane, the shell renders them and decides no
    permission, and the broad machine-wide override is never presented as a user path.
-4. **Unregistered close affordance.** The restart dialog's close X (`mockups/src/components/ui.tsx:327`)
-   has no frozen id; the shell must not add a silent fourth control beside the dialog's three buttons.
-   The paused preview container is not a gap any more: `preview-paused` is registered on `07` (G-07) and
-   stays a container, so it takes no focus and needs no close control of its own.
+4. **Unregistered close affordance.** The Safari setup and Restart-Safari dialogs render an unfrozen
+   close X (`mockups/src/components/ui.tsx:327`); the shell must not add an extra unregistered close
+   control: the setup dialog has the registered `close-safari-setup` and the restart dialog its three
+   buttons (`dismiss-restart-safari`, `check-safari-restart`, `open-safari`). The paused preview
+   container is not a gap any more: `preview-paused` is registered on `07` (G-07) and stays a
+   container, so it takes no focus and needs no close control of its own.

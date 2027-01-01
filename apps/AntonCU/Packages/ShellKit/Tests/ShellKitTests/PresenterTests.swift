@@ -247,14 +247,14 @@ struct PresenterTests {
         """
         {"ok":true,"variant":"\(variant)","pane":"\(pane)",
          "permissions":{"accessibility":\(accessibility),"screen_recording":\(screen),
-           "input_monitoring":"not_required","full_disk_access":"optional"}}
+           "input_monitoring":"not_required"}}
         """
     }
 
     private func ensureJSON(accessibility: Bool, screen: Bool) -> String {
         """
         {"ok":true,"accessibility":\(accessibility),"screen_recording":\(screen),
-         "input_monitoring":"not_required","full_disk_access":"optional"}
+         "input_monitoring":"not_required"}
         """
     }
 

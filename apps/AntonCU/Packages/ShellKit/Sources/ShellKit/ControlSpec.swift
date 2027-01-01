@@ -66,12 +66,12 @@ struct TextSpec: Equatable, Sendable, Identifiable {
 }
 
 enum PermissionValue: String, Equatable, Sendable {
-    case granted, missing, needsAction, notRequired, optional, unknown
+    case granted, missing, needsAction, notRequired, unknown
 
     private static let names: [String: PermissionValue] = [
         "granted": .granted, "ok": .granted, "missing": .missing, "denied": .missing,
         "absent": .needsAction, "needs_action": .needsAction, "needs-action": .needsAction,
-        "not_required": .notRequired, "not-required": .notRequired, "optional": .optional,
+        "not_required": .notRequired, "not-required": .notRequired,
     ]
 
     init(json: JSONValue?) {
@@ -97,14 +97,12 @@ struct PermissionSnapshot: Equatable, Sendable {
     var accessibility: PermissionValue = .unknown
     var screenRecording: PermissionValue = .unknown
     var inputMonitoring: PermissionValue = .unknown
-    var fullDiskAccess: PermissionValue = .unknown
 
     init(json: JSONValue? = nil) {
         let source = json?["permissions"] ?? json
         accessibility = PermissionValue(json: source?["accessibility"])
         screenRecording = PermissionValue(json: source?["screen_recording"])
         inputMonitoring = PermissionValue(json: source?["input_monitoring"])
-        fullDiskAccess = PermissionValue(json: source?["full_disk_access"] ?? source?["fda"])
     }
 
     var requiredGranted: Bool {

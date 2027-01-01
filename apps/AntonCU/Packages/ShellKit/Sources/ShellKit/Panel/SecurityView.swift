@@ -42,7 +42,7 @@ final class SecurityModel {
         security.subtitle security.proposal.note security.section.posture security.all-local.title
         security.all-local.body security.section.permissions security.permission.accessibility.subtitle
         security.permission.screen-recording.subtitle
-        security.permission.input-monitoring.subtitle security.permission.full-disk-access.subtitle
+        security.permission.input-monitoring.subtitle
         security.section.bridge security.bridge.not-built security.badge.yes
         """, statusError.map { [$0.copyKey] } ?? [])
     }
@@ -62,8 +62,6 @@ final class SecurityModel {
                 v: permissions.screenRecording.copyKey),
             ctl(route, "permission-input-monitoring", "status", "status-row", "security.permission-input-monitoring",
                 v: permissions.inputMonitoring.copyKey),
-            ctl(route, "permission-full-disk-access", "status", "status-row",
-                "security.permission-full-disk-access", v: permissions.fullDiskAccess.copyKey),
             ctl(route, "bridge-loopback", "status", "status-row", "security.bridge-loopback"),
             ctl(route, "bridge-token", "status", "status-row", "security.bridge-token"),
             ctl(route, "bridge-cloud", "status", "status-row", "security.bridge-cloud"),
@@ -197,13 +195,6 @@ struct SecurityView: View {
                         testID: "permission-input-monitoring",
                         subtitleKey: "security.permission.input-monitoring.subtitle",
                         value: model.permissions.inputMonitoring
-                    )
-                    RowDivider()
-                    permissionRow(
-                        icon: .lock,
-                        testID: "permission-full-disk-access",
-                        subtitleKey: "security.permission.full-disk-access.subtitle",
-                        value: model.permissions.fullDiskAccess
                     )
                 }
             }

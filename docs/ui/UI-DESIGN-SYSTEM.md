@@ -380,10 +380,10 @@ back to the default.
 | `grip` | `line.3.horizontal` | `IconGrip` | HUD drag handle, drag-the-app hint |
 | `download` | `square.and.arrow.down` | `IconDownload` | Install from Releases, download step |
 | `package` | `shippingbox` | `IconPackage` | Extension row, load-extension step |
-| `lock` | `lock` | `IconLock` | Full Disk Access, neutral security line, consent |
+| `lock` | `lock` | `IconLock` | No remote clients, neutral security line, consent |
 | `globe` | `network` | `IconGlobe` | Use Safari MCP, cloud-services rows |
 | `refresh` | `arrow.clockwise` | `IconRefresh` | Update check, retry, rescan, check status |
-| `copy` | `doc.on.doc` | `IconCopy` | Copy setup, copy command, copy JSON |
+| `copy` | `doc.on.doc` | `IconCopy` | Copy setup, Copy command (`copy-safaridriver-enable`), copy JSON |
 | `pin` | `pin` | `IconPin` | Pin extension to toolbar |
 | `x` | `xmark` | `IconX` | Dialog, onboarding and preview close |
 | `sun` | `sun.max` | `IconSun` | Gallery theme toggle only — do not ship |
@@ -393,7 +393,7 @@ back to the default.
 | `sparkle` | `sparkles` | `IconSparkle` | Defined, unused — reserve; no product surface maps it |
 | `plug` | `powerplug` | `IconPlug` | Local service, network listeners, loopback |
 | `clock` | `clock` | `IconClock` | Input Monitoring, 30-minute limit, waiting state |
-| `external` | `arrow.up.right.square` | `IconExternal` | Open Safari |
+| `external` | `arrow.up.right.square` | `IconExternal` | Open Safari, Open Safari Settings |
 | `user` | `person` | `IconUser` | No-agents empty state |
 | `list` | `list.bullet` | `IconList` | Observation row, provenance row |
 

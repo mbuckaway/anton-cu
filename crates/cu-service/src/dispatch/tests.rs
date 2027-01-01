@@ -3264,7 +3264,6 @@ fn test_dispatch_authenticated_admin_status_get_reports_platform_permissions()
             "accessibility": true,
             "screen_recording": true,
             "input_monitoring": "not_required",
-            "full_disk_access": "unknown",
         })
     );
     assert_eq!(

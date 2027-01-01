@@ -16,7 +16,7 @@ final class PermissionGuideModel {
     static let refreshInterval: Duration = .milliseconds(500)
     static let doneHold: Duration = .seconds(1)
     static let immediateProbeArgs: [String: JSONValue] = [
-        "needs_ax": .bool(false), "needs_screen": .bool(false), "needs_fda": .bool(true),
+        "needs_ax": .bool(false), "needs_screen": .bool(false),
     ]
 
     private let client: UDSClient

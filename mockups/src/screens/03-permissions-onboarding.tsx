@@ -36,8 +36,8 @@ function readGuideVariant(): GuideVariant {
 }
 
 const noteCopy = [
-  "Turning on Screen Recording may require relaunching Anton-CU. Full Disk Access cannot be prompted: add Anton-CU in System Settings ▸ Privacy & Security ▸ Full Disk Access, and it is only needed for Safari automation.",
-  "Turning on Screen Recording may require relaunching Anton-CU. To allow app control, use System Settings ▸ Privacy & Security ▸ System & App Protection Override: choose +, then Choose App, select Anton-CU, and enable it. Full Disk Access cannot be prompted: add Anton-CU in System Settings ▸ Privacy & Security ▸ Full Disk Access, and it is only needed for Safari automation.",
+  "Turning on Screen Recording may require relaunching Anton-CU.",
+  "Turning on Screen Recording may require relaunching Anton-CU. To allow app control, use System Settings ▸ Privacy & Security ▸ System & App Protection Override: choose +, then Choose App, select Anton-CU, and enable it.",
 ];
 
 const guideTitleCopy = [
@@ -205,13 +205,6 @@ export default function PermissionsOnboarding() {
                   )
                 }
                 testId="onboarding-permission-screen-recording"
-              />
-              <StatusRow
-                icon="lock"
-                title="Full Disk Access"
-                subtitle="Only needed to turn on Safari automation"
-                status={<Badge tone="neutral">Optional</Badge>}
-                testId="onboarding-permission-full-disk-access"
               />
             </Card>
 

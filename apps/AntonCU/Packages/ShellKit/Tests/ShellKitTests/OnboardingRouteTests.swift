@@ -23,14 +23,14 @@ private enum OnboardingRouteFixtures {
         """
         {"ok":true,"variant":"\(variant)","pane":"\(pane)",
          "permissions":{"accessibility":\(accessibility),"screen_recording":\(screen),
-           "input_monitoring":"not_required","full_disk_access":"optional"}}
+           "input_monitoring":"not_required"}}
         """
     }
 
     private func ensureJSON(accessibility: Bool, screen: Bool) -> String {
         """
         {"ok":true,"accessibility":\(accessibility),"screen_recording":\(screen),
-         "input_monitoring":"not_required","full_disk_access":"optional"}
+         "input_monitoring":"not_required"}
         """
     }
 
@@ -74,7 +74,7 @@ private enum OnboardingRouteFixtures {
         #expect(controls.map(\.a11y) == screen.controls.map(\.a11y))
         #expect(controls.map(\.role) == screen.controls.map(\.role))
         #expect(controls.map(\.copyKey) == screen.controls.map(\.copyKey))
-        #expect(controls.count == 18)
+        #expect(controls.count == 17)
         #expect(Array(controls.map(\.testID).suffix(9)) == OnboardingRouteFixtures.guideControlIDs)
         #expect(server.adminRequestCount(op: "permissions.guide") == 1)
         #expect(server.adminRequestCount(op: "permissions.ensure") == 1)
@@ -246,7 +246,7 @@ private enum OnboardingRouteFixtures {
         let guide = PermissionGuideModel(client: environment.client())
         #expect(model.guideState == .unavailable(.unavailable(op: "permissions.guide")))
         #expect(model.guidePane == nil)
-        #expect(routeControls(onboarding: model, guide: guide).count == 18)
+        #expect(routeControls(onboarding: model, guide: guide).count == 17)
     }
 
     @Test("never uses a timer or sleep loop and never instructs the Bypass path")

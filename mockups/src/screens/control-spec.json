@@ -106,7 +106,7 @@
           ],
           "visibleWhen": null,
           "enabledWhen": "not-checking",
-          "action": "mcp.safari.set;mcp.safari.enable",
+          "action": "mcp.safari.set",
           "copyKey": "panel.safari-mcp"
         },
         {
@@ -159,6 +159,117 @@
           "enabledWhen": "status-not-checking",
           "action": "mcp.safari.check",
           "copyKey": "panel.check-safari-automation"
+        },
+        {
+          "testid": "open-safari-setup",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "host:open-safari-setup",
+          "copyKey": "panel.open-safari-setup"
+        },
+        {
+          "testid": "safari-setup-dialog",
+          "role": "dialog",
+          "kind": "dialog",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": null,
+          "states": [
+            "open",
+            "closed"
+          ],
+          "visibleWhen": "safari-setup-open",
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "panel.safari-setup-dialog"
+        },
+        {
+          "testid": "close-safari-setup",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": null,
+          "states": [],
+          "visibleWhen": "safari-setup-open",
+          "enabledWhen": null,
+          "action": "dismiss",
+          "copyKey": "panel.close-safari-setup"
+        },
+        {
+          "testid": "safari-setup-done",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": null,
+          "states": [],
+          "visibleWhen": "safari-setup-open",
+          "enabledWhen": null,
+          "action": "host:safari-setup-done",
+          "copyKey": "panel.safari-setup-done"
+        },
+        {
+          "testid": "safari-automation-steps",
+          "role": "list",
+          "kind": "list",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": null,
+          "states": [],
+          "visibleWhen": "safari-setup-open",
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "panel.safari-automation-steps"
+        },
+        {
+          "testid": "open-safari-settings",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": null,
+          "states": [],
+          "visibleWhen": "safari-setup-open",
+          "enabledWhen": null,
+          "action": "host:open-safari",
+          "copyKey": "panel.open-safari-settings"
+        },
+        {
+          "testid": "safari-driver-optional",
+          "role": "status",
+          "kind": "text",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": null,
+          "states": [],
+          "visibleWhen": "safari-setup-open",
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "panel.safari-driver-optional"
+        },
+        {
+          "testid": "copy-safaridriver-enable",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": null,
+          "states": [
+            "idle",
+            "copied",
+            "error"
+          ],
+          "visibleWhen": "safari-setup-open",
+          "enabledWhen": null,
+          "action": "copy:safaridriver-enable",
+          "copyKey": "panel.copy-safaridriver-enable"
         },
         {
           "testid": "agent-claude",
@@ -424,7 +535,7 @@
       "number": "02",
       "slug": "02-computer-apps",
       "title": "Computer apps",
-      "description": "Desktop-access toggle, the safety warning, TCC permission rows, Full Disk Access, and the capability list the service enables.",
+      "description": "Desktop-access toggle, the safety warning, the TCC permission rows (Accessibility, Screen Recording, Input Monitoring), the Safari-automation note, and the capability list the service enables.",
       "surface": "route",
       "origin": "structure",
       "controls": [
@@ -533,36 +644,6 @@
           "copyKey": "computer-apps.permission-input-monitoring"
         },
         {
-          "testid": "permission-full-disk-access",
-          "role": "status",
-          "kind": "status-row",
-          "owner": "screen",
-          "origin": "structure",
-          "default": "Needs action",
-          "states": [
-            "Granted",
-            "Missing",
-            "Needs action"
-          ],
-          "visibleWhen": null,
-          "enabledWhen": null,
-          "action": "none",
-          "copyKey": "computer-apps.permission-full-disk-access"
-        },
-        {
-          "testid": "open-full-disk-access-settings",
-          "role": "button",
-          "kind": "button",
-          "owner": "screen",
-          "origin": "structure",
-          "default": null,
-          "states": [],
-          "visibleWhen": null,
-          "enabledWhen": null,
-          "action": "open:full-disk-access",
-          "copyKey": "computer-apps.open-full-disk-access"
-        },
-        {
           "testid": "security-line",
           "role": "status",
           "kind": "text",
@@ -600,7 +681,7 @@
       "number": "03",
       "slug": "03-permissions-onboarding",
       "title": "Permissions onboarding",
-      "description": "The floating onboarding card and its docked System Settings guide panel: Accessibility, Screen Recording, Full Disk Access (guide only), the guide step indicator (Accessibility → Screen Recording → Done), the draggable app row below macOS 27.3 or the + → Choose App row on macOS 27.3 and later, Finish & apply, and guide close.",
+      "description": "The floating onboarding card and its docked System Settings guide panel: Accessibility and Screen Recording, the guide step indicator (Accessibility → Screen Recording → Done), the draggable app row below macOS 27.3 or the + → Choose App row on macOS 27.3 and later, Finish & apply, and guide close.",
       "surface": "floating",
       "origin": "structure",
       "controls": [
@@ -681,24 +762,6 @@
           "enabledWhen": null,
           "action": "none",
           "copyKey": "onboarding.screen-recording"
-        },
-        {
-          "testid": "onboarding-permission-full-disk-access",
-          "role": "status",
-          "kind": "status-row",
-          "owner": "screen",
-          "origin": "structure",
-          "default": "Optional",
-          "states": [
-            "Granted",
-            "Missing",
-            "Needs action",
-            "Optional"
-          ],
-          "visibleWhen": null,
-          "enabledWhen": null,
-          "action": "none",
-          "copyKey": "onboarding.full-disk-access"
         },
         {
           "testid": "settings-accessibility-toggle",
@@ -893,7 +956,7 @@
       "number": "04",
       "slug": "04-browser-bridge",
       "title": "Browser bridge",
-      "description": "Presentation-only seam (RD-10): the four bridge states, browser picker, and loopback/authenticated security line; no bridge daemon, extension install, status poll, or network call.",
+      "description": "Presentation-only seam (RD-10): the four bridge states, browser picker, loopback/authenticated security line, and the Safari pointer card with setup steps, Open Safari Settings, and the optional safaridriver-enable command; no bridge daemon, extension install, status poll, or network call.",
       "surface": "route",
       "origin": "structure",
       "controls": [
@@ -1051,6 +1114,19 @@
           "copyKey": "browser-bridge.safari-steps"
         },
         {
+          "testid": "open-safari-settings",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "host:open-safari",
+          "copyKey": "browser-bridge.open-safari-settings"
+        },
+        {
           "testid": "copy-safari-setup",
           "role": "button",
           "kind": "button",
@@ -1066,6 +1142,36 @@
           "enabledWhen": null,
           "action": "copy:safari-setup",
           "copyKey": "browser-bridge.copy-safari"
+        },
+        {
+          "testid": "safari-driver-optional",
+          "role": "status",
+          "kind": "text",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": null,
+          "states": [],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "none",
+          "copyKey": "browser-bridge.safari-driver-optional"
+        },
+        {
+          "testid": "copy-safaridriver-enable",
+          "role": "button",
+          "kind": "button",
+          "owner": "screen",
+          "origin": "proposal",
+          "default": null,
+          "states": [
+            "idle",
+            "copied",
+            "error"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "copy:safaridriver-enable",
+          "copyKey": "browser-bridge.copy-safaridriver-enable"
         },
         {
           "testid": "continue-verification",
@@ -1994,23 +2100,6 @@
           "enabledWhen": null,
           "action": "none",
           "copyKey": "security.permission-input-monitoring"
-        },
-        {
-          "testid": "permission-full-disk-access",
-          "role": "status",
-          "kind": "status-row",
-          "owner": "screen",
-          "origin": "proposal",
-          "default": "Needs action",
-          "states": [
-            "Granted",
-            "Missing",
-            "Needs action"
-          ],
-          "visibleWhen": null,
-          "enabledWhen": null,
-          "action": "none",
-          "copyKey": "security.permission-full-disk-access"
         },
         {
           "testid": "bridge-loopback",

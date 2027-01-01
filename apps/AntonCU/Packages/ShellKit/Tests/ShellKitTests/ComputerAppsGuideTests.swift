@@ -17,7 +17,7 @@ import Testing
         return """
         {"ok":true,"variant":"\(variant)",\(paneField)
          "permissions":{"accessibility":true,"screen_recording":true,
-           "input_monitoring":"not_required","full_disk_access":"granted"}}
+           "input_monitoring":"not_required"}}
         """
     }
 
@@ -60,11 +60,8 @@ import Testing
         #expect(server.adminRequestCount(op: "permissions.guide") == 1)
     }
 
-    @Test("screen-recording and full-disk-access buttons open their panes without a service call", arguments: [
-        ("open-screen-recording-settings", GuidePane.screenRecording),
-        ("open-full-disk-access-settings", .fullDiskAccess),
-    ])
-    func directPaneButtonsOpenWithoutServiceCall(testID: String, expected: GuidePane) async throws {
+    @Test("screen-recording button opens its pane without a service call")
+    func directPaneButtonsOpenWithoutServiceCall() async throws {
         let environment = try TestEnvironment()
         defer { environment.cleanup() }
         let server = try makeServer(environment, admin: [:])
@@ -74,16 +71,16 @@ import Testing
             client: environment.client(), defaults: makeDefaults(), openPane: { opened.append($0) }
         )
 
-        await presenter.handleComputerAppsAction(testID)
+        await presenter.handleComputerAppsAction("open-screen-recording-settings")
 
-        #expect(opened == [expected])
+        #expect(opened == [.screenRecording])
         #expect(!presenter.isGuideVisible)
         #expect(server.adminRequestCount(op: "permissions.guide") == 0)
         #expect(server.messages.isEmpty)
     }
 
     @Test("handleComputerAppsAction ignores controls it does not own", arguments: [
-        "check-updates", "open-unknown-settings", "toggle-desktop-access",
+        "check-updates", "open-full-disk-access-settings", "open-unknown-settings", "toggle-desktop-access",
     ])
     func unknownComputerAppsActionIsANoOp(testID: String) async throws {
         let environment = try TestEnvironment()

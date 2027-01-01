@@ -2,23 +2,27 @@
 # enable-safari-mcp.sh — enable Safari remote automation (the gate for Apple's Safari MCP server)
 # and optionally add the safari-mcp entry to Kimi Code's MCP config.
 #
-# User-run helper, not part of Anton-CU. It writes:
-#   ~/Library/WebDriver/com.apple.Safari.plist  ->  AllowRemoteAutomation = true
-# and verifies it with a WebDriver session probe. With `--kimi` (or the `kimi` action) it also
-# writes the safari-mcp stdio entry into ~/.kimi-code/mcp.json.
+# User-run helper, not part of Anton-CU. Safari automation is enabled in Safari itself:
+#   1. Safari ▸ Settings ▸ Advanced ▸ Show features for web developers
+#   2. Safari ▸ Settings ▸ Developer ▸ Allow remote automation and external agents
+#      (older builds label it "Allow remote automation")
+# and verified with a WebDriver session probe. No Full Disk Access is required: this script never
+# reads or writes ~/Library/WebDriver/com.apple.Safari.plist and never uses sudo.
 #
-# Run this from a shell that can write ~/Library/WebDriver (for example Terminal with
-# Full Disk Access, or the shell you used to create that directory). It never uses sudo,
-# never runs `safaridriver --enable`, and is reversible with `disable`/`kimi-remove`.
+# `enable` prints the Safari Settings path and, in an interactive Terminal, offers to run
+# `/usr/bin/safaridriver --enable` directly so the password prompt stays on your terminal; this
+# script never sees, stores or echoes the password. With `--kimi` (or the `kimi` action) it also
+# writes the safari-mcp stdio entry into ~/.kimi-code/mcp.json.
 #
 # Usage:
 #   bash scripts/enable-safari-mcp.sh [enable|disable|status|test|all|kimi|kimi-remove] \
 #        [--port N] [--no-test] [--kimi]
 #
-#   enable  (default)  write the key, verify it, then probe Safari
-#   test               probe only (no write)
-#   status             read the key only (no probe)
-#   disable            restore the backup, or remove the key
+#   enable  (default)  show the Safari Settings path; in an interactive Terminal offer
+#                      `/usr/bin/safaridriver --enable`; then probe Safari
+#   test               probe only (no settings change)
+#   status             show the Safari Settings path and how to probe (no probe, no disk read)
+#   disable            explain how to turn the setting off; with --kimi remove Kimi's entry
 #   all                enable + probe (explicit)
 #   kimi               add safari-mcp to Kimi Code's ~/.kimi-code/mcp.json
 #   kimi-remove        remove safari-mcp from Kimi Code's config
@@ -37,8 +41,6 @@
 
 set -u
 
-PLIST_DIR="$HOME/Library/WebDriver"
-PLIST="$PLIST_DIR/com.apple.Safari.plist"
 BACKUP_DIR="$HOME/Library/Application Support/AntonCU/backups"
 PORT="${PORT:-4455}"
 DO_TEST=1
@@ -47,86 +49,12 @@ KIMI=0
 KIMI_MCP_FILE="${KIMI_MCP_FILE:-$HOME/.kimi-code/mcp.json}"
 
 usage() {
-  sed -n '2,40p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 fail() {
   echo "error: $*" >&2
   exit 1
-}
-
-read_key() {
-  if [ ! -f "$PLIST" ]; then
-    echo "absent"
-    return 0
-  fi
-  local value
-  value=$(plutil -extract AllowRemoteAutomation raw -o - "$PLIST" 2>/dev/null) || {
-    echo "absent"
-    return 0
-  }
-  echo "$value"
-}
-
-ensure_dir() {
-  if [ -d "$PLIST_DIR" ]; then
-    return 0
-  fi
-  mkdir -p "$PLIST_DIR" 2>/dev/null || fail "cannot create $PLIST_DIR from this shell. Run this from a shell that can write it (for example Terminal with Full Disk Access), or create the directory yourself."
-}
-
-backup() {
-  [ -f "$PLIST" ] || return 0
-  mkdir -p "$BACKUP_DIR" 2>/dev/null || fail "cannot create $BACKUP_DIR"
-  local dest
-  dest="$BACKUP_DIR/com.apple.Safari.plist.$(date +%Y%m%d-%H%M%S).bak"
-  cp -p "$PLIST" "$dest" || fail "cannot back up $PLIST"
-  echo "backup: $dest"
-}
-
-write_key() {
-  ensure_dir
-  if [ -f "$PLIST" ]; then
-    if ! plutil -replace AllowRemoteAutomation -bool true "$PLIST" 2>/dev/null; then
-      plutil -insert AllowRemoteAutomation -bool true "$PLIST" \
-        || fail "cannot set AllowRemoteAutomation in $PLIST"
-    fi
-  else
-    cat > "$PLIST" <<'PLIST_EOF'
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-	<key>AllowRemoteAutomation</key>
-	<true/>
-</dict>
-</plist>
-PLIST_EOF
-    [ -f "$PLIST" ] || fail "cannot create $PLIST from this shell"
-  fi
-  plutil -lint "$PLIST" >/dev/null 2>&1 || fail "$PLIST is not a valid plist"
-  local value
-  value=$(read_key)
-  [ "$value" = "true" ] || fail "wrote $PLIST but AllowRemoteAutomation reads '$value'"
-}
-
-disable_key() {
-  if [ ! -f "$PLIST" ]; then
-    echo "No $PLIST; nothing to disable."
-    return 0
-  fi
-  local newest
-  newest=$(ls -1t "$BACKUP_DIR"/com.apple.Safari.plist.*.bak 2>/dev/null | head -1)
-  if [ -n "$newest" ]; then
-    cp -p "$newest" "$PLIST" || fail "cannot restore $newest"
-    echo "restored: $newest"
-    return 0
-  fi
-  if plutil -remove AllowRemoteAutomation "$PLIST" 2>/dev/null; then
-    echo "removed AllowRemoteAutomation from $PLIST"
-  else
-    echo "AllowRemoteAutomation was not present."
-  fi
 }
 
 kimi_backup() {
@@ -248,6 +176,50 @@ kimi_disable() {
   kimi_config remove || fail "Kimi config removal failed; see the message above"
 }
 
+explain_settings() {
+  echo "Safari automation is enabled in Safari, not by writing a file:"
+  echo "  1. Safari ▸ Settings ▸ Advanced ▸ Show features for web developers"
+  echo "  2. Safari ▸ Settings ▸ Developer ▸ Allow remote automation and external agents"
+  echo "     (older builds label it \"Allow remote automation\")"
+  echo "Then quit Safari fully (Cmd+Q) and reopen it."
+  echo "No Full Disk Access is required; this script never reads or writes ~/Library/WebDriver."
+}
+
+# Offer the driver's own --enable path in an interactive terminal. The command inherits this
+# terminal for its password prompt; the script never captures, stores or echoes the password.
+maybe_enable_driver() {
+  [ -x /usr/bin/safaridriver ] || return 0
+  if [ -t 0 ] && [ -t 1 ]; then
+    printf "Run '/usr/bin/safaridriver --enable' now? It asks for your password in this Terminal. [y/N] "
+    local answer=""
+    read -r answer || answer=""
+    case "$answer" in
+      y|Y|yes|YES|Yes)
+        echo "running: /usr/bin/safaridriver --enable"
+        if /usr/bin/safaridriver --enable; then
+          echo "safaridriver --enable finished."
+        else
+          echo "safaridriver --enable did not finish; use Safari Settings above and verify with '$0 test'." >&2
+        fi
+        ;;
+      *)
+        echo "Skipped /usr/bin/safaridriver --enable; use Safari Settings above."
+        ;;
+    esac
+  else
+    echo "Optional: run '/usr/bin/safaridriver --enable' yourself in an interactive Terminal;"
+    echo "it asks for your password there. This script never uses sudo or reads the password."
+  fi
+}
+
+enable_safari() {
+  if pgrep -x Safari >/dev/null 2>&1; then
+    echo "note: Safari is running. Quit Safari (Cmd+Q) before enabling; a running Safari may time out the first automation session."
+  fi
+  explain_settings
+  maybe_enable_driver
+}
+
 probe() {
   command -v curl >/dev/null 2>&1 || fail "curl is required"
   [ -x /usr/bin/safaridriver ] || fail "/usr/bin/safaridriver not found (Safari 27+ is required)"
@@ -276,6 +248,15 @@ probe() {
   done
   if [ "$ready" -ne 1 ]; then
     kill "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+    if grep -qiE -e '--enable|not configured|authenticat|allow remote automation' "$log" 2>/dev/null; then
+      echo "probe: NOT ENABLED"
+      head -c 600 "$log"
+      echo
+      echo "Enable Safari automation in Safari Settings (see '$0 enable'), quit Safari (Cmd+Q), reopen it, and rerun."
+      rm -f "$log"
+      return 1
+    fi
     echo "probe: safaridriver did not start (see $log)" >&2
     return 2
   fi
@@ -306,7 +287,7 @@ probe() {
   if [ "$curl_exit" -eq 28 ] || [ -z "$body" ]; then
     echo "probe: TIMED OUT / UNKNOWN (HTTP ${http_code:-000}, curl exit $curl_exit)"
     echo "The driver accepted the request but Safari did not complete the session."
-    echo "Try: quit Safari (Cmd+Q), reopen it, and rerun; or run 'safaridriver --enable' and authenticate."
+    echo "Try: quit Safari (Cmd+Q), reopen it, and rerun; or check Settings ▸ Developer ▸ Allow remote automation and external agents."
     echo "Driver log: $log"
     return 3
   fi
@@ -315,6 +296,7 @@ probe() {
     echo "probe: NOT ENABLED"
     printf '%s\n' "$body" | head -c 600
     echo
+    echo "Enable Safari automation in Safari Settings (see '$0 enable'), quit Safari (Cmd+Q), reopen it, and rerun."
     rm -f "$log"
     return 1
   fi
@@ -359,30 +341,17 @@ done
 
 case "$ACTION" in
   status)
-    if [ -e "$PLIST" ]; then
-      echo "plist: $PLIST"
-      echo "AllowRemoteAutomation: $(read_key)"
-    else
-      echo "plist: $PLIST (absent)"
-      echo "AllowRemoteAutomation: absent"
-    fi
+    explain_settings
+    echo "This script does not read Safari's WebDriver plist; the probe is the source of truth."
+    echo "Probe with: bash $0 test"
     ;;
   enable)
-    if pgrep -x Safari >/dev/null 2>&1; then
-      echo "note: Safari is running. Quit Safari (Cmd+Q) before enabling; a running Safari may time out the first automation session."
-    fi
-    if [ "$(read_key)" != "true" ]; then
-      backup
-    fi
-    write_key
-    echo "wrote: $PLIST"
-    echo "AllowRemoteAutomation: $(read_key)"
+    enable_safari
     if [ "$DO_TEST" -eq 1 ]; then
       echo "probing (this may briefly open a Safari automation window)..."
       if ! probe; then
-        echo "The plist is set, but the probe did not report ENABLED."
-        echo "Quit Safari fully (Cmd+Q), reopen it, and run: $0 test"
-        echo "The Safari 27.2 setting is 'Allow remote automation and external agents'."
+        echo "The probe did not report ENABLED."
+        echo "Turn the setting on in Safari Settings (see above), quit Safari (Cmd+Q), reopen it, and run: $0 test"
       fi
     fi
     if [ "$KIMI" -eq 1 ]; then
@@ -393,15 +362,7 @@ case "$ACTION" in
     probe
     ;;
   all)
-    if pgrep -x Safari >/dev/null 2>&1; then
-      echo "note: Safari is running. Quit Safari (Cmd+Q) before enabling; a running Safari may time out the first automation session."
-    fi
-    if [ "$(read_key)" != "true" ]; then
-      backup
-    fi
-    write_key
-    echo "wrote: $PLIST"
-    echo "AllowRemoteAutomation: $(read_key)"
+    enable_safari
     echo "probing (this may briefly open a Safari automation window)..."
     probe || true
     if [ "$KIMI" -eq 1 ]; then
@@ -409,7 +370,9 @@ case "$ACTION" in
     fi
     ;;
   disable)
-    disable_key
+    echo "Turn Safari automation off in Safari:"
+    echo "  Safari ▸ Settings ▸ Developer ▸ turn off 'Allow remote automation and external agents'"
+    echo "Then quit Safari (Cmd+Q) and reopen it."
     if [ "$KIMI" -eq 1 ]; then
       kimi_disable
     fi

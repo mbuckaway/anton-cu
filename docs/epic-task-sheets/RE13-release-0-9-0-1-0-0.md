@@ -1,10 +1,40 @@
 # RE13 — 0.9.0 rehearsal and 1.0.0 release (Phases 6–7)
 
+> **2026-12-31 zero-FDA update (supersession note).** Owner approved the mockup changes and the
+> zero-Full-Disk-Access Safari setup revision landed in the uncommitted working tree on
+> `topic/permission-guide` (not merged, not released). Full Disk Access is removed from the product
+> — no FDA probe, no `needs_fda`, no `full_disk_access` field; `cu-macos::webdriver` deleted;
+> `mcp.safari.enable` removed (frozen admin ops **16 = 11 + 5**: `mcp.safari.get`/`set`/`check`);
+> `webdriver_plist_denied` and `safari_restart_required` removed; `mcp.safari.check` is FDA-free
+> (explicit free loopback port, `GET /status`, `POST /session`; stderr not-configured/`--enable`/
+> auth or `Allow remote automation` gate → disabled, session id → enabled, timeout/other → unknown;
+> never reads the plist). Safari automation is user-enabled in Safari Settings ▸ Advanced ▸ Show
+> features for web developers + Developer ▸ Allow remote automation and external agents,
+> quit/reopen Safari; optional copy-only `/usr/bin/safaridriver --enable` pasted by the user in
+> Terminal (Anton-CU never opens Terminal, never runs `--enable`, no `sudo`/credentials). Dashboard:
+> `safari-setup-dialog` via `open-safari-setup`/toggle (`safari-automation-steps`,
+> `open-safari-settings`, `safari-driver-optional`, `copy-safaridriver-enable`,
+> `close-safari-setup`, `safari-setup-done` → Restart Safari dialog); Browser bridge Safari card
+> adds `open-safari-settings`, `safari-driver-optional`, `copy-safaridriver-enable`, 5 steps;
+> screens 02/03/09 have no FDA row/control/note. Registry **9 screens, 137 controls** (01=35, 02=9,
+> 03=17, 04=22, 05=16, 06=7, 07=8, 08=11, 09=12), **319 copy keys**; measurements 02 560×683, 03
+> card 430×293 / guide 430×366, 04 scroll 701, 09 560×695 fits. `RD-16` and
+> `R-77`/`R-84`/`R-118`/`R-119`/`R-120`/`R-121` amended in place. **`PR-16`/`RT161` are
+> superseded/closed; `RT162` (owner-run Safari Settings checkbox verification on 27.4) remains the
+> one open owner-run Safari check; earlier UI review findings (guide docking side, duplicate
+> dialogs, Accessibility copy, 27.4 Settings pane naming) remain open. Do NOT implement Full Disk
+> Access, the plist write, `mcp.safari.enable` or `webdriver_plist_denied`; the `PR-16`-open and
+> 121-control wording below is historical/superseded — use 137 controls / 319 copy keys and
+> `PR-16` closed as superseded.** Verification: workspace tests pass; ShellKit 359 tests / 57
+> suites; app 35 tests; SwiftLint and SwiftFormat clean; `gen-ui-registry --check` 137 controls +
+> copy keys OK; `measure-mockups --check` 22 measurements match. See `docs/REVIEW-FINDINGS.md`
+> 2026-12-31 (zero-FDA round).
+
 <!-- Copyright (c) 2026. All rights reserved. -->
 
 | Epic | Phase(s) | Milestone | Size | Owner role(s) | Status | Topic branch | Plan refs |
 |---|---|---|---|---|---|---|---|
-| `RE13` — 0.9.0 and 1.0.0 releases | `6–7` (completion-plan Phases 6–7; `docs/PROJECTPLAN.md` §3, registered by `RT148`) | No milestone of its own; closes `M10` with a proven release path (`O-18`) and the `v1.0.0` tag | S (5 tasks: `RT172`–`RT176`) | `config-writer` (version-bump manifests); `main session` + `owner` (tag, release run, cask PR merge, clean-host smoke, records, closeout) | **IN PROGRESS** — Phase 6 `RT172`/`RT173` DONE via fix-forward to `v0.9.2`; Phase 7 `RT174`–`RT176` (1.0.0) PENDING on the owner's tag go-ahead; `RE12` `RT161`/`RT162` remain PENDING owner-run. **RT172 DONE — 0.9.0 version bump in `PR #43` (squash `5eec573`, branch `topic/re13-rt172-version-0-9-0`)**; the `tcc-integration` lane landed via PR #39 (squash `edfed53`) and its first green `main` run is **`52227710399`** on `edfed53` (2026-12-28), so `O-13`/`OPEN-7` are resolved/closed, and `main` CI run **`52418503537`** on `151e749` was green (`Gate success` + `tcc-integration`). **RT173 DONE — release `v0.9.2` (2026-12-29):** `0.9.2` patch bump in `PR #48` (squash `151e749`, branch `topic/re13-rt173-version-0-9-2`); tag `v0.9.2` on `151e749` ran `Release` run **`52420555404`** fully green (`guard` → `build-sign` → `publish` → `round-trip` → `Release success`); release `v0.9.2` non-prerelease with exactly four assets (`anton-cu-0.9.2-arm64.dmg` sha256 `f5f006ea9f925aa79ee53f749f1978d56ea90b61af5bb44ef9fe0a5046ec7088`; `anton-cu-0.9.2-arm64.pkg` sha256 `2d34f0078f7b790795f93446ebc479b1dacdfeb45dc6813d4b8901b8480d7bb3`; `SHA256SUMS`; `SHA256SUMS.minisig`); local verification of the v0.9.2 assets passed (`minisign`, `shasum -a 256 -c`, `spctl` DMG/PKG, `pkgutil` notarization trusted, mounted-DMG binary `--version` = `0.9.2`); cask PR #49 (`chore/cask-0.9.2`, head `12ce5426`, CI run `52421926405` `action_required` on the bot-opened PR, approved, `Gate success` green) squash-merged `e683af1`, `main:Casks/anton-cu.rb` reads `version "0.9.2"` sha256 `2d34f007…` matching `SHA256SUMS`; records in the `topic/re13-rt173-records` records PR. History (pre-release fix-forward, never re-tagged): tag `v0.9.0` on `5eec573` ran `Release` run `52403917163`: `guard`/`build-sign` green, four assets uploaded, `publish` failed on a `gh release view --jq -r` invocation bug (`round-trip` skipped; `v0.9.0` marked pre-release per §10); pipeline fix PR #44 (squash `76b0823`); `0.9.1` bump PR #45 (squash `ed7fcd0`); tag `v0.9.1` ran `Release` run `52412061483`: `guard`/`build-sign` green, `publish` failed at cask PR creation (`GitHub Actions is not permitted to create or approve pull requests`), repo setting `can_approve_pull_request_reviews: true` enabled (default workflow permissions stay read), attempt 2 `publish` green (cask PR #46, closed, branch deleted) then `round-trip` failed on `gh release download` without `--repo` after `cd` (`v0.9.1` marked pre-release); pipeline fix PR #47 (squash `3d5a6ba`). Owner Homebrew/install smoke NOT yet run — pending owner acceptance (owner installs and tests 0.9.2 next; pkg/cask install needs admin). Next: `RT174`–`RT176` (1.0.0) pending the owner's tag go-ahead | Per-task `topic/re13-*` branches cut from `main` (`topic/re13-rt172-version-0-9-0`, `topic/re13-rt173-version-0-9-2`, `topic/re13-rt173-records`); release workflow's cask branches `chore/cask-0.9.2` (PR #49, merged `e683af1`), `chore/cask-0.9.1` (PR #46, closed), `chore/cask-0.9.0`, `chore/cask-1.0.0` | Approved completion plan dated 2026-12-27 (single source of truth); `docs/PROJECTPLAN.md` §2.1–§2.2, §3 Phases 6–7, §4 RE13 (`RT172`–`RT176`), §7.1, §7.3–§7.4 (registered by `RT148`); `docs/CI-AND-RELEASE.md` §1, §2.1–§2.3, §3.2–§3.3, §4.4, §5.1, §5.7, §5.7.1, §5.8, §8, §9, §10, §11 (`O-13`, `O-18`, `SIGN-1`); `Casks/anton-cu.rb`; `docs/runbooks/release-signing.md`; `docs/epic-task-sheets/00-README.md`; `docs/execution-prompts/00-README.md` |
+| `RE13` — 0.9.0 and 1.0.0 releases | `6–7` (completion-plan Phases 6–7; `docs/PROJECTPLAN.md` §3, registered by `RT148`) | No milestone of its own; closes `M10` with a proven release path (`O-18`) and the `v1.0.0` tag | S (5 tasks: `RT172`–`RT176`) | `config-writer` (version-bump manifests); `main session` + `owner` (tag, release run, cask PR merge, clean-host smoke, records, closeout) | **IN PROGRESS** — Phase 6 `RT172`/`RT173` DONE via fix-forward to `v0.9.2`; Phase 7 `RT174`–`RT176` (1.0.0) PENDING on the owner's tag go-ahead; `RE12` `RT161` is superseded/closed 2026-12-31 by the zero-FDA Safari setup design; `RT162` remains the one open owner-run Safari Settings checkbox verification. **RT172 DONE — 0.9.0 version bump in `PR #43` (squash `5eec573`, branch `topic/re13-rt172-version-0-9-0`)**; the `tcc-integration` lane landed via PR #39 (squash `edfed53`) and its first green `main` run is **`52227710399`** on `edfed53` (2026-12-28), so `O-13`/`OPEN-7` are resolved/closed, and `main` CI run **`52418503537`** on `151e749` was green (`Gate success` + `tcc-integration`). **RT173 DONE — release `v0.9.2` (2026-12-29):** `0.9.2` patch bump in `PR #48` (squash `151e749`, branch `topic/re13-rt173-version-0-9-2`); tag `v0.9.2` on `151e749` ran `Release` run **`52420555404`** fully green (`guard` → `build-sign` → `publish` → `round-trip` → `Release success`); release `v0.9.2` non-prerelease with exactly four assets (`anton-cu-0.9.2-arm64.dmg` sha256 `f5f006ea9f925aa79ee53f749f1978d56ea90b61af5bb44ef9fe0a5046ec7088`; `anton-cu-0.9.2-arm64.pkg` sha256 `2d34f0078f7b790795f93446ebc479b1dacdfeb45dc6813d4b8901b8480d7bb3`; `SHA256SUMS`; `SHA256SUMS.minisig`); local verification of the v0.9.2 assets passed (`minisign`, `shasum -a 256 -c`, `spctl` DMG/PKG, `pkgutil` notarization trusted, mounted-DMG binary `--version` = `0.9.2`); cask PR #49 (`chore/cask-0.9.2`, head `12ce5426`, CI run `52421926405` `action_required` on the bot-opened PR, approved, `Gate success` green) squash-merged `e683af1`, `main:Casks/anton-cu.rb` reads `version "0.9.2"` sha256 `2d34f007…` matching `SHA256SUMS`; records in the `topic/re13-rt173-records` records PR. History (pre-release fix-forward, never re-tagged): tag `v0.9.0` on `5eec573` ran `Release` run `52403917163`: `guard`/`build-sign` green, four assets uploaded, `publish` failed on a `gh release view --jq -r` invocation bug (`round-trip` skipped; `v0.9.0` marked pre-release per §10); pipeline fix PR #44 (squash `76b0823`); `0.9.1` bump PR #45 (squash `ed7fcd0`); tag `v0.9.1` ran `Release` run `52412061483`: `guard`/`build-sign` green, `publish` failed at cask PR creation (`GitHub Actions is not permitted to create or approve pull requests`), repo setting `can_approve_pull_request_reviews: true` enabled (default workflow permissions stay read), attempt 2 `publish` green (cask PR #46, closed, branch deleted) then `round-trip` failed on `gh release download` without `--repo` after `cd` (`v0.9.1` marked pre-release); pipeline fix PR #47 (squash `3d5a6ba`). Owner Homebrew/install smoke NOT yet run — pending owner acceptance (owner installs and tests 0.9.2 next; pkg/cask install needs admin). Next: `RT174`–`RT176` (1.0.0) pending the owner's tag go-ahead | Per-task `topic/re13-*` branches cut from `main` (`topic/re13-rt172-version-0-9-0`, `topic/re13-rt173-version-0-9-2`, `topic/re13-rt173-records`); release workflow's cask branches `chore/cask-0.9.2` (PR #49, merged `e683af1`), `chore/cask-0.9.1` (PR #46, closed), `chore/cask-0.9.0`, `chore/cask-1.0.0` | Approved completion plan dated 2026-12-27 (single source of truth); `docs/PROJECTPLAN.md` §2.1–§2.2, §3 Phases 6–7, §4 RE13 (`RT172`–`RT176`), §7.1, §7.3–§7.4 (registered by `RT148`); `docs/CI-AND-RELEASE.md` §1, §2.1–§2.3, §3.2–§3.3, §4.4, §5.1, §5.7, §5.7.1, §5.8, §8, §9, §10, §11 (`O-13`, `O-18`, `SIGN-1`); `Casks/anton-cu.rb`; `docs/runbooks/release-signing.md`; `docs/epic-task-sheets/00-README.md`; `docs/execution-prompts/00-README.md` |
 
 **Shared defaults (restated in full; the executing agent applies these without reading the plan).**
 
@@ -144,16 +174,17 @@ task was added and no existing id was renumbered.
 
 1. **`RE12` has exited** (`RT148`–`RT171` merged on `main` with `Gate success`): `main` is green;
    the `tcc-integration` lane on `main` is green with a recorded run id; the `anton-tcc-arm64`
-   runner is registered; `O-13`/`OPEN-7`, `PR-16`, `OPEN-1` are closed;
-   `docs/ui/UI-GAP-REGISTER.md` §4 has zero open rows; `LICENSE` is MIT; the registry reports 121
-   controls with `panel-dashboard.quit`. **Status 2026-12-28:** `main` is green and the
+   runner is registered; `O-13`/`OPEN-7` and `PR-16` are closed (`PR-16` superseded by the 2026-12-31 zero-FDA Safari setup design) and `OPEN-1` stays copy-only pending the owner-run `RT162`;
+   `docs/ui/UI-GAP-REGISTER.md` §4 has zero open rows; `LICENSE` is MIT; the registry reports **137 controls / 319 copy keys** at the 2026-12-31 zero-FDA Safari setup revision (121 controls / 313 copy keys at the 2026-12-28 revision) with `panel-dashboard.quit`. **Status 2026-12-28:** `main` is green and the
    `tcc-integration` lane's first green `main` run is **`52227710399`** on `edfed53` (2026-12-28);
    the `anton-tcc-arm64` runner (`markmacmini-2`, labels `self-hosted, macOS, ARM64,
    anton-tcc-arm64`, v2.339.1 at `~/actions-runner`, LaunchAgent
    `actions.runner.mbuckaway.anton-cu.markmacmini-2`) is registered and online since 2026-12-27;
    `O-13`/`OPEN-7` are closed (`RT163` DONE — merged with PR #41, branch
-   `topic/re12-rt163-closeout`); `RT160`–`RT162` (`RT06` closeout, `PR-16`, `OPEN-1`) and
-   `RT164`–`RT171` remain pending, so `RE12` has not exited yet. The release checklist still
+   `topic/re12-rt163-closeout`); `RT160`–`RT162` (`RT06` closeout, `PR-16` — closed as superseded 2026-12-31, `OPEN-1`) and
+   `RT164`–`RT171` remained pending at that revision, so `RE12` had not exited (superseded
+   2026-12-31: `PR-16`/`RT161` closed as superseded; `RT162` is the one remaining open owner-run
+   Safari Settings checkbox verification; registry 137 controls / 319 copy keys). The release checklist still
    requires a green lane run on the tagged commit.
 2. **`RT172`/`RT174` entry:** `main == origin/main`, clean tree; the full `docs/CI-AND-RELEASE.md`
    §9 local gate exits 0 on the branch; each bump is its own PR (§4.4).
@@ -198,9 +229,9 @@ completed by `RT148`).
 
 | Document | What it governs |
 |---|---|
-| `docs/ui/UI-INVENTORY.md` | the generated 121-control inventory (with `panel-dashboard.quit`) the closeout cites |
+| `docs/ui/UI-INVENTORY.md` | the generated **137-control** inventory (01=35, 02=9, 03=17, 04=22, 05=16, 06=7, 07=8, 08=11, 09=12; with `panel-dashboard.quit`) and 319 copy keys at the 2026-12-31 zero-FDA Safari setup revision the closeout cites (121 controls at the 2026-12-28 revision) |
 | `docs/ui/UI-GEOMETRY.md` | the measured panel/HUD/preview geometry (panel height check after RC-05) |
-| `docs/ui/UI-GAP-REGISTER.md` | §4 must have zero open rows (`RC-05`, `RC-06`, `RE6-O4`, `OPEN-1`, `PR-16` closed) at closeout |
+| `docs/ui/UI-GAP-REGISTER.md` | §4 must have zero open rows (`RC-05`, `RC-06`, `RE6-O4` closed; `PR-16` closed as superseded 2026-12-31; `OPEN-1` copy-only pending `RT162`) at closeout |
 | `docs/ui/README.md` | index, authority order, security posture; no stale count in the closeout |
 
 ---
@@ -222,7 +253,7 @@ completed by `RT148`).
 | Phase | Tasks | Owner | Measurable Exit (completion plan) |
 |---|---|---|---|
 | 6 — 0.9.0 rehearsal release | `RT172`–`RT173` | `config-writer` (manifests), `main session` + `owner` (tag, smoke, records) | **6.4:** GitHub release `v0.9.0` exists with exactly four assets; the `Release` run is fully green; the cask PR is merged and `main:Casks/anton-cu.rb` matches `SHA256SUMS`; the smoke result is recorded; the run id is in the docs. **Status 2026-12-29:** `RT172` and `RT173` are DONE via fix-forward to `v0.9.2` (never re-tagged): tag `v0.9.2` on `151e749` ran `Release` run `52420555404` fully green, release `v0.9.2` non-prerelease with exactly four assets, cask PR #49 merged `e683af1` and `main:Casks/anton-cu.rb` matches `SHA256SUMS`; `v0.9.0` (run `52403917163`) and `v0.9.1` (run `52412061483`) remain marked pre-release as history. The owner Homebrew/install smoke is NOT yet run — pending owner acceptance (6.4's smoke item open). |
-| 7 — 1.0.0 release and closeout | `RT174`–`RT176` | `config-writer` (manifests), `main session` + `owner` (tag, smoke, records) | **7.4:** GitHub release `v1.0.0` exists with exactly four assets and a green `Release` run; `Casks/anton-cu.rb` on `main` reads `version "1.0.0"` with the published `.pkg` sha256; all completion criteria are true. **Status 2026-12-29:** PENDING — `RT174`–`RT176` await the owner's tag go-ahead; `RE12` `RT161`/`RT162` remain PENDING owner-run (on hold until the app is installed/verified by the owner). |
+| 7 — 1.0.0 release and closeout | `RT174`–`RT176` | `config-writer` (manifests), `main session` + `owner` (tag, smoke, records) | **7.4:** GitHub release `v1.0.0` exists with exactly four assets and a green `Release` run; `Casks/anton-cu.rb` on `main` reads `version "1.0.0"` with the published `.pkg` sha256; all completion criteria are true. **Status 2026-12-29:** PENDING — `RT174`–`RT176` await the owner's tag go-ahead; `RE12` `RT161`/`RT162` were PENDING owner-run at that revision — superseded 2026-12-31: `PR-16`/`RT161` closed as superseded by the zero-FDA Safari setup design, `RT162` remains the one open owner-run Safari Settings checkbox verification; registry 137 controls / 319 copy keys. |
 
 ### 3.3 Release-bump file list (exact, for `RT172` and `RT174`)
 
@@ -292,9 +323,9 @@ run `52421926405` was `action_required` on the bot-opened PR and was approved, `
 green) was squash-merged `e683af1`; `main:Casks/anton-cu.rb` reads `version "0.9.2"` sha256
 `2d34f007…`, matching `SHA256SUMS`. Owner Homebrew/install smoke NOT yet run — pending owner
 acceptance (the owner installs and tests 0.9.2 next; pkg/cask install needs admin). Records are in
-the `topic/re13-rt173-records` records PR. `RT161`/`RT162` remain PENDING owner-run (on hold until
-the app is installed/verified by the owner); `RT174`–`RT176` remain PENDING on the owner's tag
-go-ahead.
+the `topic/re13-rt173-records` records PR. `RT161` is superseded/closed 2026-12-31 by the zero-FDA Safari setup design; `RT162` remains the
+one open owner-run Safari Settings checkbox verification; `RT174`–`RT176` remain PENDING on the
+owner's tag go-ahead.
 
 **`RT174` — 1.0.0 version bump PR (its own PR) [INFRA] — PENDING (owner tag go-ahead).**
 `config-writer` bumps `0.9.0` -> `1.0.0` in `Cargo.toml`, the member pins, `Cargo.lock` and
@@ -312,8 +343,8 @@ by `RE12` `RT163`: PR #41, branch `topic/re12-rt163-closeout`; first green `main
 run **`52227710399`** on `edfed53`, 2026-12-28; closeout confirms); final dated
 entry in `docs/PROJECTPLAN.md` §7.4, `STATUS.md`, `TODO.md`, `README.md`, both `00-README.md`
 boards (`RE12`/`RE13` DONE, register exhausted); delete/prune topic branches; final epic status
-report. `RT161`/`RT162` remain PENDING owner-run (on hold until the app is installed/verified by
-the owner); the closeout waits on the owner's tag go-ahead and the pending owner Homebrew/install
+report. `RT161` is superseded/closed 2026-12-31 by the zero-FDA Safari setup design; `RT162` remains
+the one open owner-run Safari Settings checkbox verification; the closeout waits on the owner's tag go-ahead and the pending owner Homebrew/install
 smoke on `v0.9.2`.
 
 ---
@@ -453,7 +484,7 @@ if grep -RInE --include='*.swift' 'NWListener|NWConnection' apps/AntonCU; then
 fi
 [ -n "$(find apps/AntonCU -name '*.swift' -not -path '*/.build/*' -print -quit)" ]
 
-# 10: generated registry (121 controls with panel-dashboard.quit)
+# 10: generated registry (137 controls / 319 copy keys at the 2026-12-31 zero-FDA revision; 121 at the 2026-12-28 revision)
 node scripts/gen-ui-registry.mjs --check
 
 # local-only gates
@@ -610,8 +641,9 @@ cask PR #49 merged `e683af1`; records in the `topic/re13-rt173-records` records 
 `52403917163`) and `v0.9.1` (run `52412061483`) remain pre-release as history. The owner
 Homebrew/install smoke is NOT yet run — pending owner acceptance (the owner installs and tests
 0.9.2 next; pkg/cask install needs admin). Steps 4–6 (`RT174`–`RT176`, 1.0.0 bump, tag, closeout)
-remain PENDING on the owner's tag go-ahead; `RT161`/`RT162` remain PENDING owner-run. The steps
-above are retained as the planned sequence.
+remain PENDING on the owner's tag go-ahead; `RT161` is superseded/closed 2026-12-31 by the zero-FDA Safari setup design; `RT162` remains the
+one open owner-run Safari Settings checkbox verification. The steps above are retained as the
+planned sequence.
 
 **Owner-only steps.**
 
@@ -653,7 +685,7 @@ above are retained as the planned sequence.
 6. `RE12`'s exit remains true at the tagged commit (`Gate success` + `tcc-integration` green on
    the tagged commit — the 2026-12-28 `main` lane run `52227710399` on `edfed53` does not
    substitute for a green `tcc-integration` run on the tagged commit itself; `UI-GAP-REGISTER.md` §4
-   zero open rows, 121 controls); no `BLOCKING:` is open; no forbidden
+   zero open rows, **137 controls / 319 copy keys** at the 2026-12-31 zero-FDA Safari setup revision); no `BLOCKING:` is open; no forbidden
    change exists (no re-tag, no hand-edited cask, no manual deploy, no new CI job).
 
 **Status at 2026-12-27: PENDING.** `RE13` is blocked on `RE12` exit (`RT148`–`RT171` merged,
@@ -693,8 +725,8 @@ and approved, `Gate success` green) was squash-merged `e683af1` and `main:Casks/
 are not yet met: the owner Homebrew/install smoke has NOT been run — pending owner acceptance (the
 owner installs and tests 0.9.2 next; pkg/cask install needs admin) — and `v1.0.0`/cask
 `1.0.0`/closeout (`RT174`–`RT176`) remain PENDING on the owner's tag go-ahead. `RE12`
-`RT161`/`RT162` remain PENDING owner-run (on hold until the app is installed/verified by the
-owner). The 2026-12-27 and 2026-12-28 status paragraphs above are preserved as history.
+`RT161` is superseded/closed 2026-12-31 by the zero-FDA Safari setup design; `RT162` remains the
+one open owner-run Safari Settings checkbox verification. The 2026-12-27 and 2026-12-28 status paragraphs above are preserved as history.
 
 ---
 
@@ -723,8 +755,8 @@ owner). The 2026-12-27 and 2026-12-28 status paragraphs above are preserved as h
   (`RT172`/`RT173`) completed via fix-forward to `v0.9.2`; no `BLOCKING:` is open. The owner
   Homebrew/install smoke is NOT yet run — pending owner acceptance (the owner installs and tests
   `0.9.2` next; pkg/cask install needs admin), and Phase 7 (`RT174`–`RT176`) awaits the owner's
-  tag go-ahead; `RE12` `RT161`/`RT162` remain PENDING owner-run (on hold until the app is
-  installed/verified by the owner).
+  tag go-ahead; `RE12` `RT161` is superseded/closed 2026-12-31 by the zero-FDA Safari setup design; `RT162`
+  remains the one open owner-run Safari Settings checkbox verification.
 
 ### Risks
 

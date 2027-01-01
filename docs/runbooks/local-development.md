@@ -8,8 +8,10 @@ the SwiftUI shell (`apps/AntonCU`, generated from `apps/AntonCU/project.yml`; th
 `scripts/fixtures-verify.sh` and `scripts/fixtures-verify-selftest.sh` exist. RE1–RE11 are merged to
 `main` (RE9 distribution/update merged via PR #31, squash `68391f9`; RE10 parity closure via PR #33,
 squash `e6e56aa`; RE11 UI contract conformance via PR #35, squash `240b4ab`); RE12 is in progress
-(`RT148`–`RT163` DONE, `RT160` and `RT164`–`RT171` DONE in the closeout PR, `RT161`/`RT162` PENDING
-owner-run). The gate commands below match
+(`RT148`–`RT163` DONE, `RT160` and `RT164`–`RT171` DONE in the closeout PR; `RT161` is closed as
+superseded by the 2026-12-31 zero-FDA Safari setup and `RT162` remains owner-run copy-only
+verification, no longer on the product path). Safari automation needs no TCC permission and no Full
+Disk Access (`docs/runbooks/safari-automation.md`). The gate commands below match
 `docs/CI-AND-RELEASE.md` §4 and §9 and `.github/workflows/ci.yml` exactly. There is no docs gate
 (removed 2026-12-21; docs conformance is verified in review, RE11).
 

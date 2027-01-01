@@ -11,6 +11,9 @@ struct DashboardView: View {
     var body: some View {
         ZStack {
             panel
+            if model.safariSetupOpen {
+                safariSetupDialog
+            }
             if model.restartPending {
                 restartDialog
             }
@@ -168,6 +171,7 @@ struct DashboardView: View {
     private var safariAutomationLine: some View {
         let spec = controls.spec("safari-automation-status")
         let check = controls.spec("check-safari-automation")
+        let setup = controls.spec("open-safari-setup")
         let valueKey = spec.valueKey ?? "state.safari-automation.not-verified"
         let tone: BadgeTone = switch model.safariAutomationKey {
         case "state.safari-automation.enabled": .ok
@@ -189,6 +193,9 @@ struct DashboardView: View {
             .accessibilityValue(Text(verbatim: label))
             SpecButton(spec: check, small: true, icon: .refresh) {
                 Task { await model.handle(check.testID) }
+            }
+            SpecButton(spec: setup, small: true) {
+                Task { await model.handle(setup.testID) }
             }
         }
         .padding(.horizontal, Space.sm)
@@ -286,6 +293,69 @@ struct DashboardView: View {
                 .padding(Inset.cardBody)
             }
         }
+    }
+
+    private var safariSetupDialog: some View {
+        let dialog = controls.spec("safari-setup-dialog")
+        let steps = controls.spec("safari-automation-steps")
+        let open = controls.spec("open-safari-settings")
+        let optional = controls.spec("safari-driver-optional")
+        let copySpec = controls.spec("copy-safaridriver-enable")
+        let close = controls.spec("close-safari-setup")
+        let done = controls.spec("safari-setup-done")
+        return DialogOverlay(
+            titleKey: dialog.copyKey,
+            identifier: dialog.a11y,
+            content: {
+                safariAutomationSteps(spec: steps)
+                HStack {
+                    SpecButton(spec: open, small: true, icon: .external) {
+                        Task { await model.handle(open.testID) }
+                    }
+                    Spacer(minLength: 0)
+                }
+                CopyText(key: optional.copyKey)
+                    .font(.antonTiny)
+                    .foregroundStyle(Color.antSecondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityIdentifier(optional.a11y)
+                    .accessibilityLabel(Text(LocalizedStringKey(optional.copyKey)))
+                HStack {
+                    SpecButton(spec: copySpec, small: true, icon: .copy) {
+                        Task { await model.handle(copySpec.testID) }
+                    }
+                    Spacer(minLength: 0)
+                }
+            },
+            footer: {
+                SpecButton(spec: close, small: true) {
+                    Task { await model.handle(close.testID) }
+                }
+                SpecButton(spec: done, variant: .primary, small: true) {
+                    Task { await model.handle(done.testID) }
+                }
+            }
+        )
+    }
+
+    private func safariAutomationSteps(spec: ControlSpec) -> some View {
+        VStack(alignment: .leading, spacing: Space.xs) {
+            ForEach(0 ..< 3, id: \.self) { index in
+                HStack(alignment: .top, spacing: Space.xs) {
+                    Text(verbatim: "\(index + 1).")
+                        .font(.antonDialogBody)
+                        .foregroundStyle(Color.antSecondaryText)
+                    VariantCopyText(key: spec.copyKey, variant: index)
+                        .font(.antonDialogBody)
+                        .foregroundStyle(Color.antSecondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(spec.a11y)
+        .accessibilityLabel(Text(LocalizedStringKey(spec.copyKey)))
     }
 
     private var restartDialog: some View {

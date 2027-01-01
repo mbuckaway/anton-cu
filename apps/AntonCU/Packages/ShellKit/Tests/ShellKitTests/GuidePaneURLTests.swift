@@ -10,7 +10,6 @@ struct GuidePaneURLTests {
             GuidePane.accessibility,
             "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility"
         ),
-        (.fullDiskAccess, "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"),
         (
             .screenRecording,
             "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_ScreenCapture"
@@ -43,8 +42,8 @@ struct GuidePaneURLTests {
         #expect(pane.legacySystemSettingsURL?.absoluteString == expected)
     }
 
-    @Test("the Full Disk Access and root panes have no second fallback URL", arguments: [
-        GuidePane.fullDiskAccess, .privacyAndSecurityRoot,
+    @Test("the root pane has no second fallback URL", arguments: [
+        GuidePane.privacyAndSecurityRoot,
     ])
     func panesWithoutFallback(pane: GuidePane) {
         #expect(pane.legacySystemSettingsURL == nil)

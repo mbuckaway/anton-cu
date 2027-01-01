@@ -202,7 +202,7 @@ crates/cu-macos/src/
   capture/         ScreenCaptureKit capture, JPEG encode, masks (RE3)
   input/           pid-scoped input delivery, SkyLight, context-menu recovery (RE4)
   permissions.rs   permission probes, waiter and OS-aware guide routing (RD-21, RE7)
-  webdriver.rs, agentconfig.rs, launchd.rs, codesign.rs, paths.rs, lock.rs, signals.rs
+  agentconfig.rs, launchd.rs, codesign.rs, paths.rs, lock.rs, signals.rs
                    (implemented by their owning epics, RE3–RE9)
 
 crates/cu-service/src/
@@ -231,7 +231,7 @@ crates/cu-service/src/
 | `AXTree`, `TraversalBudget` (`docs/source-inventory.md:291-306`) | `cu-macos::ax` |
 | `Screenshot.Screenshot.capture` (`docs/source-inventory.md:344-356`) | `cu-macos::capture` |
 | `BackgroundInput`, SkyLight wrappers (`docs/source-inventory.md:380-384`) | `cu-macos::input`, `skylight` |
-| `PermissionFlow` (`docs/source-inventory.md:470-475`) | `cu-macos::permissions` |
+| `PermissionFlow` (`docs/source-inventory.md:470-475`) | `cu-macos::permissions` (Accessibility and Screen Recording only; no Full Disk Access probe — RD-16) |
 | `RecordingPipeline`, `JSONLStore` (`docs/source-inventory.md:558-597`) | `cu-core::record`, `cu-service::recording` |
 | `ControlPanelPresenter`, routes (`docs/source-inventory.md:490-500`) | `apps/AntonCU` |
 | `LaunchAgent.install` (`docs/source-inventory.md:449-450`) | `cu-macos::launchd` |
@@ -443,11 +443,11 @@ Approval policy: `requires_approval_token` defaults to true (a deliberate tighte
 
 | Op | Args | Result |
 |---|---|---|
-| `status.get` | `refresh_agents?` (bool) | Runtime version, status, permissions, desktop access, detected agents, recording state, and update. `update` is currently hard-coded `{"state":"unknown"}` in `admin.rs`; the shell's update state comes from `update.check`, `update.prepare` and the `anton-cu update` helper, not from `status.get`. Without `refresh_agents:true` the cached per-host agent detection report is used; `true` forces fresh detection; a non-bool is `invalid_request`. `permissions` is the four-field object `{state, accessibility, screen_recording, input_monitoring, full_disk_access}` (`input_monitoring: "not_required"` advisory; `full_disk_access: "granted"\|"denied"\|"absent"`; `{"state":"unavailable"}` without a runtime). `desktop_access` is `{"state":"available","enabled":<bool>}` when the state file is readable or absent (absent → default enabled true, UI-INVENTORY default) and `{"state":"unknown"}` only when it exists and cannot be read |
+| `status.get` | `refresh_agents?` (bool) | Runtime version, status, permissions, desktop access, detected agents, recording state, and update. `update` is currently hard-coded `{"state":"unknown"}` in `admin.rs`; the shell's update state comes from `update.check`, `update.prepare` and the `anton-cu update` helper, not from `status.get`. Without `refresh_agents:true` the cached per-host agent detection report is used; `true` forces fresh detection; a non-bool is `invalid_request`. `permissions` is the object `{state, accessibility, screen_recording, input_monitoring}` (`input_monitoring: "not_required"` advisory; `{"state":"unavailable"}` without a runtime; no `full_disk_access` field). `desktop_access` is `{"state":"available","enabled":<bool>}` when the state file is readable or absent (absent → default enabled true, UI-INVENTORY default) and `{"state":"unknown"}` only when it exists and cannot be read |
 | `settings.get` | — | `{ok:true, launch_at_login:<bool>, menu_bar_icon:<string>, recording_limit_s:<u64>}` with effective defaults `true` / `shield` / `1800` when keys or the file are absent; `settings.json` is a version-1 envelope with optional `recording_limit_s`, `launch_at_login` and `menu_bar_icon`. An absent or legacy file returns defaults without writing; a malformed or version-mismatched file is never rewritten and returns `invalid_request`; without a wired state root the op keeps the honest `not_implemented` fallback |
 | `settings.set` | Partial settings object (`launch_at_login?` bool, `menu_bar_icon?` one of `a-mark`/`shield`/`grid`; at least one field) | Merges the partial update into `settings.json` under the exclusive lock with an atomic 0600 write, preserving the envelope `version` and any stored `recording_limit_s` (neither `version` nor `recording_limit_s` is writable through this op), and returns the same effective `{ok, launch_at_login, menu_bar_icon, recording_limit_s}` object. Unknown keys, non-object args, an empty patch, an invalid icon or a malformed/version-mismatched existing file return `invalid_request`; the shell never writes `settings.json` directly |
-| `permissions.ensure` | `needs_ax`, `needs_screen`, `needs_fda?`, `timeout_ms?` | Current permission values `{ok:true, accessibility:<bool>, screen_recording:<bool>, input_monitoring:"not_required", full_disk_access?}`; `needs_fda` probes `~/Library/WebDriver` with `open(O_RDONLY\|O_DIRECTORY\|O_CLOEXEC)` and reports `granted`/`denied`/`absent` (RD-16); `EPERM`→`denied`, `ENOENT`→`absent`, any other errno is a typed platform error. A denied grant carries `recovery: {error_code:"webdriver_plist_denied", tcc_service:"SystemPolicyAllFiles", pane: FULL_DISK_ACCESS_PANE}` with no `retry_after`; `needs_ax`/`needs_screen` are the waiter conditions, never `needs_fda`; a timeout returns the current values with `ok:true` (never an error) |
-| `permissions.guide` | `kind` | Guide shown with the additive result fields `variant` and `pane` for the host OS, and current values. `variant` is one of `legacy_accessibility` or `system_app_protection_override`; `pane` is a pane token, one of `accessibility`, `system_app_protection_override`, or `privacy_and_security_root` (never a raw URL). Below macOS 27.3 `variant` is `legacy_accessibility` and `pane` is `accessibility` (Privacy & Security → Accessibility). On macOS 27.3 and later `variant` is `system_app_protection_override` and `pane` is `system_app_protection_override`; the guide targets Privacy & Security → System & App Protection Override via `x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility`, instructing `+` → **Choose App** for the signed Anton-CU app and never instructing, requesting, requiring or relying on **Bypass System Protections** (RD-21, RD-22). `Q15` was re-resolved on macOS 27.4 (`docs/spikes/28-settings-deep-links-macos-27-4.md`): the system preference extension exports the `Privacy_Accessibility` query anchor (verified in the installed binary) and measured reports confirm the modern URL opens the pane titled System & App Protection Override on 27.3+, so `override_pane_verified: true`; `privacy_and_security_root` remains only the fallback when the modern URL fails to open. Screen Recording uses `x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_ScreenCapture`. The public trust probe does not report grant scope, so no scope-probe API is invented; scope visibility remains a recorded limitation (RD-40). The result also carries `permissions` with the four fields. No new admin op is added and `admin_version` stays 1. |
+| `permissions.ensure` | `needs_ax`, `needs_screen`, `timeout_ms?` | Current permission values `{ok:true, accessibility:<bool>, screen_recording:<bool>, input_monitoring:"not_required"}`; there is no `needs_fda` argument and no `full_disk_access` field (RD-16). `needs_ax`/`needs_screen` are the waiter conditions: satisfied → immediate reply; otherwise the 0.5 s / 240 s waiter; a timeout returns the current values with `ok:true` (never an error). |
+| `permissions.guide` | `kind` | Guide shown with the additive result fields `variant` and `pane` for the host OS, and current values. `variant` is one of `legacy_accessibility` or `system_app_protection_override`; `pane` is a pane token, one of `accessibility`, `system_app_protection_override`, or `privacy_and_security_root` (never a raw URL). Below macOS 27.3 `variant` is `legacy_accessibility` and `pane` is `accessibility` (Privacy & Security → Accessibility). On macOS 27.3 and later `variant` is `system_app_protection_override` and `pane` is `system_app_protection_override`; the guide targets Privacy & Security → System & App Protection Override via `x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility`, instructing `+` → **Choose App** for the signed Anton-CU app and never instructing, requesting, requiring or relying on **Bypass System Protections** (RD-21, RD-22). `Q15` was re-resolved on macOS 27.4 (`docs/spikes/28-settings-deep-links-macos-27-4.md`): the system preference extension exports the `Privacy_Accessibility` query anchor (verified in the installed binary) and measured reports confirm the modern URL opens the pane titled System & App Protection Override on 27.3+, so `override_pane_verified: true`; `privacy_and_security_root` remains only the fallback when the modern URL fails to open. Screen Recording uses `x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_ScreenCapture`. The public trust probe does not report grant scope, so no scope-probe API is invented; scope visibility remains a recorded limitation (RD-40). The result also carries `permissions` with `accessibility`, `screen_recording` and `input_monitoring`. No new admin op is added and `admin_version` stays 1. |
 | `desktop_access.set` | `enabled` | Persisted value or typed write error |
 | `recording.start` | `consent:true`, `task_only?` | `{ok, session_id, started_at_ms}`; refusal codes `consent_required` / `session_busy` |
 | `recording.stop` | `session_id` | Finalised session summary; `invalid_session` when unknown |
@@ -456,12 +456,11 @@ Approval policy: `requires_approval_token` defaults to true (a deliberate tighte
 | `preview.get` | `session_id?` | Latest bounded preview frame for the live session, or unavailable; memory only |
 | `mcp.safari.get` | `refresh?` (bool) | Detected agents and, per agent, the `safari-mcp` ownership state (`absent`, `equivalent`, `conflict`) and whether the entry is Anton-CU's. Without `refresh:true` the cached per-host agent detection report is used; `true` forces fresh detection; a non-bool is `invalid_request` |
 | `mcp.safari.set` | `enabled`, `agents?` | Journal id plus a per-agent result (`written`, `already_equivalent`, `removed`, `skipped_absent`) or a typed `conflict`/refusal with a diff; never overwrites a user entry (RD-15) |
-| `mcp.safari.check` | — | Safari automation state for the Dashboard status line: `disabled`, `enabled` or `unknown`, from a user-initiated `POST /session` probe; never `--enable`, never a private API (§6.4A) |
-| `mcp.safari.enable` | `enabled` | Journal id plus `written`, `already_equivalent`, `denied` (no Full Disk Access → `webdriver_plist_denied`), `absent` (no `~/Library/WebDriver`) or `removed`; a successful write is followed by `safari_restart_required` when Safari is running (RD-16) |
+| `mcp.safari.check` | — | FDA-free Safari automation probe for the Dashboard status line: picks a free loopback port, spawns `/usr/bin/safaridriver -p <port>`, polls `GET /status`, sends `POST /session` with the Safari capability, and returns `state` (`disabled`, `enabled` or `unknown`) plus `label` and `user_initiated:true`; the `Allow remote automation` gate or a startup stderr not-configured/`--enable`/authenticate message is `disabled`, a session id is `enabled`, timeout/other is `unknown`; it never reads Safari's WebDriver plist, never runs `--enable` and uses no private API (§6.4A) |
 | `update.check` | — | User-initiated release check; the only request headers are `User-Agent: anton-cu/<current_version>` (no user, machine or usage data). Available → `{"ok":true,"state":"available","version","asset_url","sha256","signature_url"}`; up to date → `{"ok":true,"state":"up-to-date"}`; failure → `{"ok":false,"state":"failed","error_code","error"}` with a documented update error code. The service fetches the GitHub Releases latest tag (`https://api.github.com/repos/mbuckaway/anton-cu/releases/latest`), verifies the minisign signature over `SHA256SUMS` with the embedded `packaging/minisign.pub` before reading the per-asset SHA-256, and persists `update-state.json` with `latestVersion`, `checkedAt` (monotonic `Clock` seconds from the process's monotonic clock origin, not Unix epoch time) and `sourceID` (`github-releases` or `fixture`). `ANTON_CU_NO_UPDATE_CHECK` returns `up-to-date` without network; `ANTON_CU_UPDATE_MANIFEST` points the source/fetcher at a fixture release tree |
 | `update.prepare` | `version`, `asset_url`, `sha256`, `signature_url` (all non-empty strings; missing/empty/non-string → `invalid_request`) | Re-verifies the minisign signature over `SHA256SUMS`, compares the argued `sha256` with the signed digest, fetches the DMG (only from the GitHub Releases download prefix), verifies its SHA-256, stages it under `$TMPDIR/kimi-cu-upgrade-<UUID>` (mode 0700), extracts and verifies the app bundle (codesign, bundle id `io.github.mbuckaway.anton-cu`, expected version), and writes the `update-recovery.json` journal (`beforeSwap`) with mode 0600, with `ownerPID` set to the preparing process id and `ownerStartedAt` from the monotonic clock. `update.prepare` is not fenced: the recording/maintenance fence is validated at apply. Success → `{"ok":true,"state":"available","staged":true}` (the additive `staged` field); any signature/checksum failure aborts typed before any state or staging write; other failures return the documented update error code (a failed prepare removes its staging directory) |
 
-Admin ops are refused for tool-tier peers (RD-4A): the dispatcher checks `peer_tier == Admin` at the `type:"admin"` boundary before op routing, and an admin refusal carries `error_code:"unauthorized"`. Unknown ops are `invalid_request`; `preview.get` reads `args.session_id` only, a non-string `args.session_id` is `invalid_request`, and the top-level `session_id` must equal the authenticated session. Adding an op is additive and does not change `admin_version` unless the envelope changes. The 11-op handler table landed in RE5 `RT53`: `status.get` reports runtime version, watchdog status and permissions from the existing platform seams; recording is served by the RE8 coordinator (§6.4), while the update field remains the hard-coded `{"state":"unknown"}` token in `admin.rs` (update state is tracked through `update.check`, `update.prepare` and the helper, not `status.get`); `preview.get` semantics stay RT34. Agent detection is cached per host home, so repeated `status.get` and `mcp.safari.get` calls do not respawn `claude mcp get` / `kimi --version`; `mcp.safari.set` refreshes detection and invalidates the cache after applying (and mutation invalidates it), while `mcp.safari.enable` and `mcp.safari.check` do not touch agent detection. `refresh_agents` and `refresh` are additive optional args: `admin_version` stays 1, and a non-bool value is `invalid_request`.
+Admin ops are refused for tool-tier peers (RD-4A): the dispatcher checks `peer_tier == Admin` at the `type:"admin"` boundary before op routing, and an admin refusal carries `error_code:"unauthorized"`. Unknown ops are `invalid_request`; `preview.get` reads `args.session_id` only, a non-string `args.session_id` is `invalid_request`, and the top-level `session_id` must equal the authenticated session. Adding an op is additive and does not change `admin_version` unless the envelope changes. The 11-op handler table landed in RE5 `RT53`: `status.get` reports runtime version, watchdog status and permissions from the existing platform seams; recording is served by the RE8 coordinator (§6.4), while the update field remains the hard-coded `{"state":"unknown"}` token in `admin.rs` (update state is tracked through `update.check`, `update.prepare` and the helper, not `status.get`); `preview.get` semantics stay RT34. Agent detection is cached per host home, so repeated `status.get` and `mcp.safari.get` calls do not respawn `claude mcp get` / `kimi --version`; `mcp.safari.set` refreshes detection and invalidates the cache after applying (and mutation invalidates it), while `mcp.safari.check` does not touch agent detection. `refresh_agents` and `refresh` are additive optional args: `admin_version` stays 1, and a non-bool value is `invalid_request`.
 
 **Three-press update UI contract.** The shell has one multi-state update control (`settings-updates.settings-check-updates`, test id `settings-check-updates`) with three presses and no separate apply/download control. Press 1 sends `update.check` (state `checking`); an `available` reply caches `{version, asset_url, sha256, signature_url}` and moves the button to its `Download update` label; `up-to-date` clears any pending update; a failed reply renders `failed` with `error.unexpected` and keeps no pending update. Press 2 sends `update.prepare` with the cached payload (state `verifying`); `update.prepare` is not fenced (the activity fence is checked at apply); a reply of `{"ok":true,"state":"available","staged":true}` sets the shell's staged flag and moves the label to `Apply update`; a failure renders `failed`, retains the cached payload, and the next press retries `update.prepare` without re-running `update.check`. Press 3 spawns the short-lived `anton-cu update` helper (`Contents/MacOS/anton-cu update`, 120 s timeout) and renders `applying`; the helper prints one JSON line (`{"ok":true}` or `{"ok":false,"error_code":"..."}`). On `ok` the shell refreshes `status.get` (whose `update` field is currently hard-coded `{"state":"unknown"}`; the shell's update presentation comes from the check/prepare/helper results), clears the pending/staged update and renders `up-to-date`. The blocked helper codes `update_blocked_recording` and `update_blocked_operation` render the existing `state.update.blocked-recording` / `state.update.blocked-operation` copy on the `update-state` badge while keeping the staged payload and the enabled `Apply update` label; other helper failures render `failed` with `error.unexpected`. No check, prepare or apply runs on a timer or in the background.
 
@@ -472,10 +471,11 @@ Admin ops are refused for tool-tier peers (RD-4A): the dispatcher checks `peer_t
 ### 6.4A Agent MCP configuration writer (RD-15; Q12)
 
 The Dashboard `Use Safari MCP` toggle is off by default and is the only writer of third-party agent
-config; the per-agent connect switches on routes 01 and 05 stay copy-only. Turning it on does two
-things: it writes one `safari-mcp` stdio entry — `command = /usr/bin/safaridriver`,
-`args = ["--mcp"]` — into the user-scope config of each detected agent, and it performs the Safari
-automation write (RD-16). Other agents stay copy-only.
+config; the per-agent connect switches on routes 01 and 05 stay copy-only. Turning it on does one
+thing: it writes one `safari-mcp` stdio entry — `command = /usr/bin/safaridriver`,
+`args = ["--mcp"]` — into the user-scope config of each detected agent. It does **not** enable Safari
+automation: there is no Safari write (RD-16); when automation is not enabled the toggle's `mcp.safari.set`
+call is followed by the Safari setup dialog, which is guidance only. Other agents stay copy-only.
 
 **Detection is ported, not invented.** The source already discovered local agents and reported them in
 the panel; Claude Code, Codex and Gemini are the three it detected (`R-83`;
@@ -523,76 +523,80 @@ leave that agent copy-only. Untrusted Gemini folder (`~/.gemini` or the settings
 owned by the user, or group/world-writable) → refuse the write and report; no partial write. Untrusted
 Kimi folder or an unparsable `mcp.json` (symlink, not owned by the user, group/world-writable, comments,
 trailing commas, a BOM) → refuse and report; Kimi would fail to read the file too, so Anton-CU does not
-"fix" it. Full Disk Access missing → the Safari write is refused with `webdriver_plist_denied` while the
-agent config still proceeds.
+"fix" it. Safari automation setup is independent of the agent config: a disabled automation state opens
+the setup dialog and never blocks the agent entries.
 
-**Q12 amendment.** The per-agent connect switches remain copy-only; this toggle is the only writer.
-Anton-CU never wraps, spawns, proxies or bundles Apple's Safari MCP server and never runs
-`safaridriver --enable`. It does write the Safari automation value itself (RD-16); the pane the value
-belongs to is Settings ▸ Advanced ▸ Show features for web developers and Settings ▸ Developer ▸
-**Allow remote automation and external agents** (older builds label it "Allow remote automation"). The
-verified sequence is below: check Full Disk Access, write the plist, then restart Safari.
+**Q12 amendment.** The per-agent connect switches remain copy-only; this toggle is the only agent
+config writer. Anton-CU never wraps, spawns, proxies or bundles Apple's Safari MCP server and never
+runs `safaridriver --enable`. It does **not** enable Safari automation (RD-16). Safari automation is
+enabled manually by the user with no TCC or Full Disk Access grant: Safari ▸ Settings ▸ Advanced ▸
+**Show features for web developers**, then Safari ▸ Settings ▸ Developer ▸ **Allow remote automation
+and external agents** (older builds label it "Allow remote automation"), then quit Safari fully (⌘Q)
+and reopen it. Optional fallback: the user pastes `/usr/bin/safaridriver --enable` into Terminal and
+enters their administrator password; Anton-CU provides the literal command for Copy command only — it
+never opens Terminal, never runs `--enable`, never uses `sudo`, and never asks for or stores
+credentials. When automation is not enabled after the toggle calls `mcp.safari.set`, the shell opens
+the `safari-setup-dialog` ("Enable Safari automation"): 3-step `safari-automation-steps`,
+`open-safari-settings` (opens Safari), `safari-driver-optional`, `copy-safaridriver-enable` (copies
+the literal `/usr/bin/safaridriver --enable`), `close-safari-setup`, and `safari-setup-done`
+("I've enabled it", which opens the Restart-Safari dialog). The Browser bridge Safari card carries
+`open-safari-settings`, `safari-driver-optional`, `copy-safaridriver-enable` and a 5th optional step.
 
 **Detecting Safari automation (`mcp.safari.check`; R-120).** There is no read-only API that reports
 whether Safari's **Allow remote automation** is on: `safaridriver --diagnose` only raises log verbosity,
 `--enable` mutates the setting and asks for a password, the private `WebDriver.framework` exposes no
 public state accessor, and Safari's container preferences are TCC-gated. The Dashboard therefore shows
-a status it can prove, not a guess.
+a status it can prove, not a guess. Anton-CU never reads or writes
+`~/Library/WebDriver/com.apple.Safari.plist`; the probe is Full-Disk-Access-free and needs no TCC
+permission.
 
-*The value is written, not merely observed.* `~/Library/WebDriver/com.apple.Safari.plist`, boolean key
-`AllowRemoteAutomation`. Verified 2026-12-12 on Safari 27.2.1 / macOS 27.2.1: writing the key **does**
-enable the setting — write it, quit Safari fully (Cmd+Q), reopen, and the `POST /session` probe returns
-a session id; `safaridriver --enable` is not needed. The key missing or `false` is still **not**
-evidence that automation is off (the file is also `--enable`'s authorisation cache), so it is never
-rendered as "off".
+*The user enables it, not Anton-CU.* There is no service Safari write: `mcp.safari.enable` is removed
+(the frozen admin set is 16 ops) and the probe never runs `--enable`. The Safari Developer-features
+setting is the manual path above; the optional Terminal fallback is copy-only and user-run. Anton-CU
+never opens Terminal, never uses `sudo`, and never asks for or stores credentials.
 
-*Who writes the plist.* The **service** writes it, through `mcp.safari.enable` (RD-16): the shell is a
-UDS client and never writes service state (R-90). `~/Library/WebDriver` is gated by
-`kTCCServiceSystemPolicyAllFiles`, so the write needs Full Disk Access: probe with
-`open(O_RDONLY|O_DIRECTORY|O_CLOEXEC)` (`EPERM` = denied, `ENOENT` = the directory does not exist yet;
-`stat` succeeds without the grant and is never the probe), refuse with `webdriver_plist_denied` and open
-`x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles` when denied, otherwise back
-the plist up, write atomically, read back, roll back on mismatch and journal the outcome. The user-run
-helper `scripts/enable-safari-mcp.sh` remains the manual path for a shell that already has the access.
-
-*Restart Safari.* A running Safari keeps the previous value and a probe would only time out, so the
-panel shows a dialog instead: "Restart Safari to finish enabling Safari automation", with Later, Check
-Again and Open Safari. Anton-CU does not quit Safari for the user — `NSRunningApplication.terminate()`
-is an Apple Event and would need the Automation grant, and a signal would lose private windows and
-in-flight downloads. Check Again re-evaluates only `NSRunningApplication.launchDate`; it does not
-probe. If Safari was not running at write time, no dialog is shown and the note says the change applies
-the next time Safari opens.
+*Restart Safari.* A running Safari keeps the previous automation state and a probe would only time
+out, so the panel shows a dialog after setup: "Restart Safari to finish enabling Safari automation",
+with Later, Check Again and Open Safari. Anton-CU does not quit Safari for the user —
+`NSRunningApplication.terminate()` is an Apple Event and would need the Automation grant, and a
+signal would lose private windows and in-flight downloads. Check Again re-evaluates only
+`NSRunningApplication.launchDate`; it does not probe. The restarted Safari is then verified only by
+the user-initiated `Check status`.
 
 *Authoritative probe — user-initiated only.* `mcp.safari.check` runs the probe service-side:
 
-1. spawn `/usr/bin/safaridriver -p 0` (ephemeral port; no `--enable`, no `--diagnose`);
+1. pick a free loopback port (one short-lived `TcpListener` bind to `127.0.0.1:0`, dropped before
+   spawn, never accepting) and spawn `/usr/bin/safaridriver -p <port>` (no `--enable`, no `--diagnose`);
 2. poll `GET /status` for up to about 3 s until the driver answers;
 3. `POST /session` with `{"capabilities":{"alwaysMatch":{"browserName":"safari"}}}`;
-4. classify: 2xx with a session id → `Enabled`; non-2xx with `value.error == "session not created"` and a
-   `value.message` matching `/Allow remote automation/i` → `Disabled`; a timeout (a running Safari can
-   accept the request and then time out after ~30 s, `requesting new automation session` →
-   `The session timed out while connecting to a Safari instance`), spawn failure or any other answer →
-   `Unknown` — never `Disabled`;
+4. classify: 2xx with a session id → `Enabled`; non-2xx with `value.error == "session not created"` and
+   a `value.message` matching `/Allow remote automation/i`, or a driver startup stderr message that
+   says the driver is not configured, asks for `--enable`, or fails authentication → `Disabled`; a
+   timeout (a running Safari can accept the request and then time out after ~30 s, `requesting new
+   automation session` → `The session timed out while connecting to a Safari instance`), spawn failure
+   or any other answer → `Unknown` — never `Disabled`;
 5. clean up: `DELETE /session/{id}` on the enabled path, then terminate the driver process.
 
 `GET /status` alone is not a detector: it answers `ready` even when automation is off, which is why the
-`POST /session` handshake is the discriminator.
+`POST /session` handshake is the discriminator. The probe never reads Safari's WebDriver plist.
 
 *Side effects and cleanup.* The disabled path is side-effect free. The enabled path opens a Safari
 automation window and may launch Safari if it is not running, so the probe never runs on a timer: the
 `Check status` button is the only trigger and the UI says "Checking opens a brief Safari automation
 window when it is enabled." The probe holds the machine's single WebDriver session slot, so a live user
 Selenium session makes it report `Unknown` rather than queue; the driver process is always terminated
-(a `defer`/drop guard), and the probe connects only to that child's ephemeral loopback port — Anton-CU
-binds no socket of its own (RD-7).
+(a `defer`/drop guard), and the probe connects only to that child's ephemeral loopback port — the only
+bind is the dropped free-port picker (RD-7).
 
 *UI states.* `Not verified` (default: no check has run), `Checking…` (probe in flight, button disabled),
 `Disabled`, `Enabled`, `Unknown`. The Dashboard line is `Safari automation: <badge>` beside the
 `Check status` button, and it is kept **separate** from the `Use Safari MCP` toggle: an off toggle means
-"no agent config is written", not "automation is disabled".
+"no agent config is written", not "automation is disabled". The setup dialog and Browser bridge Safari
+card copy carry the manual-enable steps and the copy-only `/usr/bin/safaridriver --enable` command.
 
-*Security.* No `safaridriver --enable`, no read or write of Safari's container preferences, no private
-API and no elevation. The probe is local, short-lived and sends nothing anywhere.
+*Security.* No `safaridriver --enable`, no read or write of Safari's WebDriver plist or container
+preferences, no private API and no elevation. The probe is local, short-lived and sends nothing
+anywhere.
 
 ### 6.5 Observation and recording shapes
 
@@ -662,8 +666,6 @@ RE11 keeps the cross-doc references current and verifies them by review (no auto
 | Menu ownership | `invalid_menu_owner` | Same | Acquire or refresh an owner |
 | Tool | `stale_window`, stale or foreign binding (`STALE_BINDING_ERROR`, 120 B), `native_sheet_guard`, `ax_window_move`, `unverifiable` | `docs/source-inventory.md:390` | Re-list or re-observe; `unverifiable` requires a screenshot check |
 | Permission | Recovery record `{permission, entrypoint, retry_after}` | `docs/source-inventory.md:392` | Guide the user, then retry after the stated delay |
-| Full Disk Access | `webdriver_plist_denied` with a recovery record naming `SystemPolicyAllFiles` and no retry-after | RD-16; R-77 | Guide only: open the pane, the user grants and relaunches the app; never retry in a loop and never escalate |
-| Safari restart | `safari_restart_required` | RD-16; R-121 | Retry after the user has quit and reopened Safari; `Check Again` re-reads the launch date, it does not probe |
 | Platform | AX error, capture error, missing SkyLight symbol | `docs/source-inventory.md:305,352,381` | No fallback; report typed failure |
 | Recording | `session_busy`, `invalid_session`, `consent_required`, `write_failure`, `limit_expired`, `journal_cap`, `traversal` | `docs/DESIGN.md` §6.4; `docs/runbooks/protocol-compatibility.md:266-269` | Stop the live session, supply consent or fix storage/path |
 | Update | `update_signature_mismatch`, `update_checksum_mismatch`, `update_download_failed`, `update_staging_failed`, `update_apply_failed`, `update_schema_unreadable`, `update_blocked_recording`, `update_blocked_operation`, `update_not_prepared` | RD-9 | Abort; roll back; no unattended retry; blocked recordings/operations leave the prepared update staged and report the blocked copy |
@@ -783,7 +785,7 @@ A seam does not flip until:
 | Q9 | Is the recording limit 1800 s, and which clock enforces it? (`docs/source-inventory.md:721`) | `cu-service` | Setting with a 1800 s default; monotonic clock; expiry finalises with an end reason; test with an injected clock. |
 | Q10 | How is secure input recorded? Only the flag is proven (`docs/source-inventory.md:728`). | `cu-core` recording | Stamp the Rust field `secure_input` while the secure-input probe reports a live owner (`owner_pid()` is `Some`), independent of the event target pid; persisted as the JSON key `secureInput` (source camelCase, nested under `keyboard` in the persisted row), with keyboard `text`/`keyEquivalent` stripped and payload text redacted; tap/AX events are enriched with resolved app/window/target context before filtering so excluded apps and private windows suppress in the production path; verify with the secure-field fixture and production-path tests; document in `session.json`. |
 | Q11 | What feeds the Browser bridge route while the bridge is out of scope? (`docs/source-inventory.md:642-651`) | `apps/AntonCU` | Read only a bridge status file if a future bridge writes one; otherwise show `not-installed`; no socket, no HTTP, no polling (RD-10). |
-| Q12 | What does an agent-connection "connect" toggle change? (`docs/source-inventory.md:496`) | `cu-service` | **Amended by RD-15 and RD-16.** The per-agent connect switches stay copy-only; the Dashboard `Use Safari MCP` toggle is the only writer. It configures detected agents at user scope through per-agent adapters (Claude Code CLI, Codex `toml_edit`, Gemini JSONC, Kimi Code plain-JSON merge), classifies each entry absent/equivalent/conflict, never overwrites a user entry, and journals, backs up, reads back and rolls back every write. The same toggle performs the Safari automation write through `mcp.safari.enable`, gated on Full Disk Access and followed by the Restart-Safari dialog. It never runs `safaridriver --enable` and never wraps, spawns or proxies Apple's Safari MCP server. |
+| Q12 | What does an agent-connection "connect" toggle change? (`docs/source-inventory.md:496`) | `cu-service` | **Amended by RD-15 and RD-16.** The per-agent connect switches stay copy-only; the Dashboard `Use Safari MCP` toggle is the only writer. It configures detected agents at user scope through per-agent adapters (Claude Code CLI, Codex `toml_edit`, Gemini JSONC, Kimi Code plain-JSON merge), classifies each entry absent/equivalent/conflict, never overwrites a user entry, and journals, backs up, reads back and rolls back every write. The toggle configures agent entries only; it does not enable Safari automation. Safari automation is enabled manually in Safari Settings with no TCC or Full Disk Access grant (RD-16): when the automation state is not `enabled`, the toggle opens the `safari-setup-dialog` (3-step instructions, Open Safari Settings, optional copy-only `/usr/bin/safaridriver --enable` command, Close, I've enabled it), and I've enabled it opens the Restart-Safari dialog. Anton-CU never opens Terminal, never runs `safaridriver --enable`, never uses `sudo` or handles credentials, and never wraps, spawns or proxies Apple's Safari MCP server. |
 | Q13 | **Resolved (RE9 RT93/RT94/RT131).** What is the update commit choreography and journal schema? (`docs/source-inventory.md:714`) | `cu-service` | Journal schema pinned by `fixtures/kimicu-0.7.10/update/state-schemas.json` (`update-recovery.json` fields and `beforeSwap`/`newServicePending`/`rollbackPending`/`committed` phases). The shell has one three-press control (`update.check` → `update.prepare` with additive `staged:true` → spawn `anton-cu update` helper); `update.prepare` is not fenced, a failed prepare removes its staging directory, and `ownerPID` is the preparing process id with `checkedAt`/`ownerStartedAt` from the monotonic `Clock` (seconds from the process's monotonic clock origin, not Unix epoch). The helper stops the agent, backs up, swaps, restarts (`launchctl bootstrap` fallback), verifies one healthy session, cleans up only then (backup, journal and staging directory are removed after the healthy session), and rolls back on failure; a live recording or in-flight operation blocks apply via the activity lease (`update_blocked_recording`/`update_blocked_operation`), stale-lease reclamation holds the exclusive advisory lock on the stale lease inode and re-verifies that the path still names that inode before unlink, so only one concurrent owner wins; `LeasePlatform::process_alive` compares process start time to `startedAt` (pid-only fallback when unavailable). `up03_stage_backup_rollback` exercises apply and forced-failure rollback with the fake platform; the golden-host rehearsal is the release-path proof. |
 | Q14 | **Resolved (D-25/RD-25).** Should `get_window_state` be exempt from the approval token? (`docs/source-inventory.md:690`) | `cu-service` | The target requires the token for `get_window_state`; approval is on by default against the distinct 0600 `runtime.approval` secret; recorded as `fixed` under D-25/RD-25. |
 | Q15 | **Resolved (RE7 `RT71`, 2026-12-20); re-resolved 2026-12-31 (record 28).** What is the System and App Protection Override deep link on macOS 27.3, and does a public probe expose grant scope? | `cu-macos` | Re-resolved on macOS 27.4 (build `26D5036l`): the system preference extension (`com.apple.settings.PrivacySecurity.extension`) exports the query anchors `Privacy_Accessibility` and `Privacy_ScreenCapture` (verified in the installed binary), and independent measured reports on 27.3+ confirm `x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility` opens the pane titled **System & App Protection Override**; no separate override token exists. The service therefore sets `override_pane_verified: true` and returns `pane` `system_app_protection_override` on macOS 27.3+; `privacy_and_security_root` remains only the fallback when the modern URL fails to open. Scope visibility remains a limitation: the public trust probe does not report Choose App versus the broad override, so no scope-probe API is invented (RD-21, RD-40). Evidence: `docs/spikes/28-settings-deep-links-macos-27-4.md`. |
@@ -806,4 +808,4 @@ The nine route ids, their order and their membership in the stack are frozen by 
 
 The panel has one scroll container, the body; header and footer never move, and the whole window never scrolls. Route 01's overflow is the only one with a proposed copy-fit remediation, and it is recorded as a proposal, not applied (`docs/ui/UI-GEOMETRY.md` §4).
 
-Three presentation rules ride with the same decision and are shell state, not service state (RD-3, R-90). **Preview refresh is 1 Hz while visible**: one `preview.get` per second while `07` is on screen, stopping on close, on hide and while `unavailable` renders, with retry the only way back (`docs/ui/UI-DATA-MAP.md` §5; RD-39). **Onboarding auto-opens once per install**: after first launch, and only while a required permission is missing; the shell persists `onboarding.completed` in its own `UserDefaults` domain and writes it when the card is applied or dismissed, so the card never reopens on its own (`docs/ui/UI-GAP-REGISTER.md` `G-13`). First-run auto-open shows the card only and never opens System Settings. **The guide panel refreshes at 0.5 s only while visible**: the guide panel is a separate non-activating floating panel, started only by an explicit user action (dashboard `grant-permissions`, or the card's Open Settings/Allow), docked 16 pt beneath the System Settings window (tracked by owner PID/bundle id `com.apple.systempreferences` and `kCGWindowBounds` only, never `kCGWindowName`; screen-clamped; centered on the main screen when Settings is absent and re-docked when it reopens). While visible it runs an immediate `permissions.ensure` probe (`needs_ax:false, needs_screen:false, needs_fda:true`) and then polls every 0.5 s through an injectable sleep/clock seam in `PermissionGuideModel` under `ShellKit/Permissions/` (never a `Timer` in `Onboarding/`); the service remains the probe authority. It advances Accessibility → Screen Recording → Done (1 s Done hold, a design choice); a user-started, visible guide opens the next required Screen Recording pane once when Accessibility flips to granted (runbook rules 3/4 and G-4 amendment; launch, card-only and hidden states never open Settings); `Finish & apply` on Screen Recording terminates and relaunches the app; closing restores the remembered route. Guidance only: the user performs every toggle — no programmatic grant, prompt API, private API, `TCC.db`, `sudo` or **Bypass System Protections**. None of these rules caches permission truth across launches, and none adds a service op.
+Three presentation rules ride with the same decision and are shell state, not service state (RD-3, R-90). **Preview refresh is 1 Hz while visible**: one `preview.get` per second while `07` is on screen, stopping on close, on hide and while `unavailable` renders, with retry the only way back (`docs/ui/UI-DATA-MAP.md` §5; RD-39). **Onboarding auto-opens once per install**: after first launch, and only while a required permission is missing; the shell persists `onboarding.completed` in its own `UserDefaults` domain and writes it when the card is applied or dismissed, so the card never reopens on its own (`docs/ui/UI-GAP-REGISTER.md` `G-13`). First-run auto-open shows the card only and never opens System Settings. **The guide panel refreshes at 0.5 s only while visible**: the guide panel is a separate non-activating floating panel, started only by an explicit user action (dashboard `grant-permissions`, or the card's Open Settings/Allow), docked 16 pt beneath the System Settings window (tracked by owner PID/bundle id `com.apple.systempreferences` and `kCGWindowBounds` only, never `kCGWindowName`; screen-clamped; centered on the main screen when Settings is absent and re-docked when it reopens). While visible it runs an immediate `permissions.ensure` probe (`needs_ax:false, needs_screen:false`) and then polls every 0.5 s through an injectable sleep/clock seam in `PermissionGuideModel` under `ShellKit/Permissions/` (never a `Timer` in `Onboarding/`); the service remains the probe authority. It advances Accessibility → Screen Recording → Done (1 s Done hold, a design choice); a user-started, visible guide opens the next required Screen Recording pane once when Accessibility flips to granted (runbook rules 3/4 and G-4 amendment; launch, card-only and hidden states never open Settings); `Finish & apply` on Screen Recording terminates and relaunches the app; closing restores the remembered route. Guidance only: the user performs every toggle — no programmatic grant, prompt API, private API, `TCC.db`, `sudo` or **Bypass System Protections**. None of these rules caches permission truth across launches, and none adds a service op.

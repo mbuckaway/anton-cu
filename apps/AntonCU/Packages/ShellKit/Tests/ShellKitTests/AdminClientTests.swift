@@ -48,8 +48,6 @@ import Testing
         ("deadline_exceeded", AdminError.deadlineExceeded),
         ("disconnected", AdminError.disconnected),
         ("desktop_access_denied", AdminError.desktopAccessDenied),
-        ("webdriver_plist_denied", AdminError.webdriverPlistDenied),
-        ("safari_restart_required", AdminError.safariRestartRequired),
         ("approval_required", AdminError.approvalRequired),
         ("cancelled", AdminError.cancelled),
         ("something_new", AdminError.unexpected(code: "something_new")),

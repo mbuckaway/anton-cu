@@ -60,14 +60,6 @@ struct OnboardingCard: View {
                         value: model.permissions.screenRecording,
                         fallbackKey: "state.permission.needs-action"
                     )
-                    RowDivider()
-                    permissionRow(
-                        icon: .lock,
-                        testID: "onboarding-permission-full-disk-access",
-                        subtitleKey: "onboarding.full-disk-access.subtitle",
-                        value: model.permissions.fullDiskAccess,
-                        fallbackKey: "state.permission.optional"
-                    )
                 }
             }
             .padding(.top, Size.headerGap)

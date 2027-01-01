@@ -13,7 +13,6 @@ public enum GuidePane: String, Equatable, Sendable {
     case accessibility
     case systemAppProtectionOverride = "system_app_protection_override"
     case privacyAndSecurityRoot = "privacy_and_security_root"
-    case fullDiskAccess = "full_disk_access"
     case screenRecording = "screen_recording"
 }
 
@@ -141,7 +140,7 @@ final class OnboardingModel {
     func ensurePermissions() async -> Bool {
         do {
             let args: [String: JSONValue] = [
-                "needs_ax": .bool(false), "needs_screen": .bool(false), "needs_fda": .bool(true),
+                "needs_ax": .bool(false), "needs_screen": .bool(false),
             ]
             let reply = try await client.admin(op: "permissions.ensure", args: args)
             guard let value = reply.value else {
@@ -191,7 +190,7 @@ final class OnboardingModel {
         let variant = variantIndex
         let base = specs("""
         onboarding.subtitle onboarding.accessibility.subtitle onboarding.screen-recording.subtitle
-        onboarding.full-disk-access.subtitle onboarding.step-1 onboarding.step-2 onboarding.result.checked
+        onboarding.step-1 onboarding.step-2 onboarding.result.checked
         onboarding.result.applied
         """)
         let keys = ["onboarding.note.permissions", "onboarding.guide.hint", "onboarding.guide.drag",
@@ -210,8 +209,6 @@ final class OnboardingModel {
                 "onboarding.accessibility", v: permissions.accessibility.copyKey),
             ctl(route, "onboarding-permission-screen-recording", "status", "status-row",
                 "onboarding.screen-recording", v: permissions.screenRecording.copyKey),
-            ctl(route, "onboarding-permission-full-disk-access", "status", "status-row",
-                "onboarding.full-disk-access", v: permissions.fullDiskAccess.copyKey),
             ctl(route, "settings-accessibility-toggle", "button", "row", "onboarding.settings-toggle",
                 tag: variantIndex),
             ctl(route, "permissions-turned-on", "button", "button", "onboarding.turned-on", en: step == .idle),

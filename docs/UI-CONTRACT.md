@@ -88,26 +88,29 @@ Rules:
 
 | # | Route | Title | Purpose | Key states | Controls | Origin |
 |---|---|---|---|---|---|---|
-| 01 | `#/01-panel-dashboard` | Menu-bar panel | The dashboard the menu-bar item opens (panel title `Anton-CU`): computer apps, browser connection, the `Use Safari MCP` toggle with per-agent status, four local agents, the Restart-Safari dialog, permissions, update status, and the footer Quit button. | computer apps on/off; browser connection not set up/connected; Safari MCP off/on (off removes only entries Anton-CU wrote; on lists Claude Code, Codex, Gemini and Kimi Code) and per-agent absent/equivalent/conflict; four agents enabled/installed; permissions required/granted; Safari automation not verified/checking/disabled/enabled/unknown; Restart-Safari dialog open/closed (Later / Check Again / Open Safari); update status; Quit button idle | 27 | Evidence-backed (structure) |
-| 02 | `#/02-computer-apps` | Computer apps | Desktop-access toggle, safety warning, TCC permission rows, Full Disk Access row, and the capability list. Route root `computer-apps`. | desktop access on/off; Accessibility granted/missing; Screen Recording granted/missing; Input Monitoring not required; Full Disk Access granted/missing | 11 | Evidence-backed |
-| 03 | `#/03-permissions-onboarding` | Permissions onboarding | The first-run onboarding card and the non-activating floating guide panel docked below System Settings: Accessibility, Screen Recording, Full Disk Access (guide only), step indicator and live status, OS-variant app affordance (draggable app row below macOS 27.3; `+` → Choose App on macOS 27.3 and later; `UI-COPY-DECK.md` §5.3), Finish & apply (relaunch). | card open/closed; step idle → checked → applied; guide panel visible/hidden; guide phase accessibility → screen recording → done; guide app row dragging; first-run auto-open (card only) once per install | 18 | Evidence-backed |
-| 04 | `#/04-browser-bridge` | Browser bridge | Presentation-only connection states, pinning copy, and a display-only Safari setup card (four steps) pointing at Apple's Safari MCP server. The bridge is excluded (RD-10): there is no extension install, verification, loopback service, WebSocket or network call. | Not installed / Verifying / Connected / Failed (observed states); Chrome/Edge pick; Safari setup card (display-only, four steps); pinned/unpinned | 19 | Evidence-backed (structure); bridge excluded by RD-10 |
+| 01 | `#/01-panel-dashboard` | Menu-bar panel | The dashboard the menu-bar item opens (panel title `Anton-CU`): computer apps, browser connection, the `Use Safari MCP` toggle with per-agent status and user-initiated automation check, the Safari setup dialog (three steps, Open Safari Settings, copy-only optional command), four local agents, the Restart-Safari dialog, permissions, update status, and the footer Quit button. | computer apps on/off; browser connection not set up/connected; Safari MCP off/on (off removes only entries Anton-CU wrote; on lists Claude Code, Codex, Gemini and Kimi Code) and per-agent absent/equivalent/conflict; Safari setup dialog open/closed; Safari automation not verified/checking/disabled/enabled/unknown; four agents enabled/installed; permissions required/granted; Restart-Safari dialog open/closed (Later / Check Again / Open Safari), opened locally by `safari-setup-done`; update status; Quit button idle | 35 | Evidence-backed (structure) |
+| 02 | `#/02-computer-apps` | Computer apps | Desktop-access toggle, safety warning, TCC permission rows (Accessibility, Screen Recording, Input Monitoring), the Safari-automation note, and the capability list. Route root `computer-apps`. | desktop access on/off; Accessibility granted/missing; Screen Recording granted/missing; Input Monitoring not required | 9 | Evidence-backed |
+| 03 | `#/03-permissions-onboarding` | Permissions onboarding | The first-run onboarding card and the non-activating floating guide panel docked below System Settings: Accessibility, Screen Recording, step indicator and live status, OS-variant app affordance (draggable app row below macOS 27.3; `+` → Choose App on macOS 27.3 and later; `UI-COPY-DECK.md` §5.3), Finish & apply (relaunch). | card open/closed; step idle → checked → applied; guide panel visible/hidden; guide phase accessibility → screen recording → done; guide app row dragging; first-run auto-open (card only) once per install | 17 | Evidence-backed |
+| 04 | `#/04-browser-bridge` | Browser bridge | Presentation-only connection states, pinning copy, and a display-only Safari setup card (five steps, Open Safari Settings, copy-only optional command) pointing at Apple's Safari MCP server. The bridge is excluded (RD-10): there is no extension install, verification, loopback service, WebSocket or network call. | Not installed / Verifying / Connected / Failed (observed states); Chrome/Edge pick; Safari setup card (display-only, five steps and optional copy-only command); pinned/unpinned | 22 | Evidence-backed (structure); bridge excluded by RD-10 |
 | 05 | `#/05-agent-connections` | Agent connections | Detected local agents, copy-only Copy setup buttons, the restart hint, the copyable MCP stdio setup and the Kimi Code config block. | Detected / None; per-agent enabled/installed (no detecting/failed); copy success/error | 16 | Evidence-backed (structure) |
 | 06 | `#/06-recording-hud` | Recording HUD | The opt-in recording pill: elapsed timer, stop, and discard with confirmation. | recording (timer running); discard confirmation open/closed | 7 | Evidence-backed |
 | 07 | `#/07-operation-preview` | Operation preview | The floating live preview of the agent's target, with waiting/live/unavailable states, a paused secondary preview and local-only framing. | Waiting / Live / Unavailable; paused secondary preview | 8 | Evidence-backed (structure) |
 | 08 | `#/08-settings-updates` | Settings & updates | General settings including a conditional language picker, user-initiated GitHub Release updates, privacy status, About/provenance, and the Security entry. Panel heading: "Settings & About". | launch at login on/off; language picker visible only when more than one localization is available; update checking/available/verifying/applying/failed/up to date; security row present | 11 | **Proposal** |
-| 09 | `#/09-security-local-only` | Security & privacy | Read-only local-only posture: no telemetry, no cloud, loopback-only listeners, permissions, bridge authentication, threat-model summary. | granted/not-required permission rows; all posture rows read-only | 13 | **Proposal** |
+| 09 | `#/09-security-local-only` | Security & privacy | Read-only local-only posture: no telemetry, no cloud, loopback-only listeners, permissions, bridge authentication, threat-model summary. | granted/not-required permission rows; all posture rows read-only | 12 | **Proposal** |
 
-Nine screens, **130 registered controls** in total (120 at the 1.0 UI lock; RE12 `RT164` added
+Nine screens, **137 registered controls** in total (120 at the 1.0 UI lock; RE12 `RT164` added
 `panel-dashboard.quit` as the 121st on 2026-12-28; the permission guide added the nine `03` guide
-controls on 2026-12-31, bringing `03` from 9 to 18). Screens `03`, `06`, and `07` are floating
-surfaces, not entries in the panel's route stack. Screens `08` and `09` are additions; the original
-UI has no established settings route or security view (`mockups/README.md`).
+controls on 2026-12-31, bringing `03` from 9 to 18; the zero-FDA Safari setup revision later on
+2026-12-31 adds eight controls on `01` (27 → 35), removes two on `02` (11 → 9), removes one on `03`
+(18 → 17), adds three on `04` (19 → 22) and removes one on `09` (13 → 12), for 137). Screens `03`,
+`06`, and `07` are floating surfaces, not entries in the panel's route stack. Screens `08` and `09`
+are additions; the original UI has no established settings route or security view
+(`mockups/README.md`).
 
 ## 4. Controls per screen
 
 The ordered per-control table is generated and must not be hand-edited:
-[`ui/UI-INVENTORY.md`](ui/UI-INVENTORY.md) is the generated inventory of all 130 controls in registry
+[`ui/UI-INVENTORY.md`](ui/UI-INVENTORY.md) is the generated inventory of all 137 controls in registry
 order, with id, testid, accessibility identifier, role, kind, owner, origin, default, states,
 visibility, enablement, action and copy key. The machine-readable form is
 [`ui-control-registry.json`](ui-control-registry.json); regenerate both with
@@ -115,16 +118,16 @@ visibility, enablement, action and copy key. The machine-readable form is
 
 | # | Route | Controls |
 |---|---|---|
-| 01 | `01-panel-dashboard` | 27 |
-| 02 | `02-computer-apps` | 11 |
-| 03 | `03-permissions-onboarding` | 18 |
-| 04 | `04-browser-bridge` | 19 |
+| 01 | `01-panel-dashboard` | 35 |
+| 02 | `02-computer-apps` | 9 |
+| 03 | `03-permissions-onboarding` | 17 |
+| 04 | `04-browser-bridge` | 22 |
 | 05 | `05-agent-connections` | 16 |
 | 06 | `06-recording-hud` | 7 |
 | 07 | `07-operation-preview` | 8 |
 | 08 | `08-settings-updates` | 11 |
-| 09 | `09-security-local-only` | 13 |
-| | **Total** | **130** |
+| 09 | `09-security-local-only` | 12 |
+| | **Total** | **137** |
 
 The hand-maintained per-screen tables that used to live here were removed: they drifted from the
 registry (§4.9 was one row short and §4.1 was out of order). One generated list replaces them. The
@@ -159,7 +162,8 @@ item opens the control panel; there is no separate dropdown menu.** The panel *i
    open/close control is frozen; the status item is outside the registry. The dashboard footer
    carries the registered Quit button `quit` (control `panel-dashboard.quit`), which sends `host:quit`
    and terminates the app; it was additively the 121st control (RE12 `RT164`, 2026-12-28; see §6),
-   and the nine permission-guide controls added on `03` (2026-12-31) bring the registry to 130.
+   and the nine permission-guide controls added on `03` (2026-12-31) bring the registry to 130
+   before the zero-FDA Safari setup revision later that day brings it to 137 (§6).
 6. Snapshot assertion: `anton-cu.panel-dashboard.panel-dashboard` exists, and the first focusable
    control is reachable. The HUD (`06`) and preview (`07`) are separate floating surfaces and are
    not part of this route stack.
@@ -169,7 +173,7 @@ item opens the control panel; there is no separate dropdown menu.** The panel *i
 Two surfaces share route `03`:
 
 - the **first-run card** (`onboarding-card`): the summary card with the two promptable TCC
-  permissions, the optional guide-only Full Disk Access row, the two-step buttons and its inline
+  permissions (Accessibility and Screen Recording), the two-step buttons and its inline
   guide picture (`onboarding-guide` in the mockup and capture); and
 - the **guide panel**, a separate non-activating floating `NSPanel` (`PermissionGuidePanel`) docked to
   System Settings: step indicator, phase hint, OS-variant app affordance, live status and the
@@ -203,7 +207,7 @@ or the guide panel at launch. The completion flag is `onboarding.completed` in t
    (`UI-COPY-DECK.md` §5.3) — and `permissions-apply` (Finish & apply) in the Screen Recording
    phase. App-affordance and apply controls leave the surface in the Done phase.
 4. While the guide panel is visible the shell refreshes the permission values every 0.5 s with the
-   immediate probe `permissions.ensure{needs_ax:false, needs_screen:false, needs_fda:true}`; the
+   immediate probe `permissions.ensure{needs_ax:false, needs_screen:false}`; the
    service remains the probe authority and decides no grant. The refresh lives in
    `Permissions/PermissionGuideModel` and stops when the panel hides. When Accessibility flips to
    granted while the guide is user-started and visible, the shell opens the next required pane
@@ -216,10 +220,9 @@ or the guide panel at launch. The completion flag is `onboarding.completed` in t
 6. The Screen Recording Finish & apply action (`permissions-apply`) terminates and relaunches
    Anton-CU (`host:relaunch`) so the Screen Recording grant takes effect on the new instance.
 7. The first-run card reports Accessibility and Screen Recording and notes that turning Screen
-   Recording on may require relaunching Anton-CU. A third row,
-   `onboarding-permission-full-disk-access`, is optional and guide-only: Full Disk Access cannot be
-   prompted, so the card names System Settings ▸ Privacy & Security ▸ Full Disk Access and does not
-   poll it.
+   Recording on may require relaunching Anton-CU; on macOS 27.3 and later the note adds the
+   System & App Protection Override sentence. There is no Full Disk Access row: Safari automation
+   needs no TCC permission and is enabled in Safari Settings (§5.6).
 8. The user changes the switch in System Settings; Anton-CU never writes TCC. The card's two steps
    remain: `permissions-turned-on` advances `idle → checked`; `permissions-finish` applies the
    result (`checked → applied`) and completes onboarding. Success copy names what is now possible.
@@ -300,6 +303,44 @@ local and memory-only. It refreshes at 1 Hz while visible and stops on hide (`R-
    `permission-*`, `bridge-*`).
 3. No row on this screen mutates state. Grant actions stay on `02-computer-apps` and `03`.
 
+### 5.6 Safari automation setup (zero-FDA design)
+
+Safari automation is a Safari setting the user enables manually; it needs **no TCC permission** and
+Anton-CU never reads or writes Safari's WebDriver plist.
+
+1. `toggle-safari-mcp` sends `mcp.safari.set{enabled}` only — it lists or removes the `safari-mcp`
+   entry for Claude Code, Codex, Gemini and Kimi Code. Turning it on while automation is not already
+   verified `Enabled` opens the Safari setup dialog (`safari-setup-dialog`) locally.
+2. The setup dialog lists three steps (`safari-automation-steps`): turn on **Show features for web
+   developers** in Safari Settings ▸ Advanced, turn on **Allow remote automation and external
+   agents** in Safari Settings ▸ Developer, then quit Safari fully (Cmd+Q) and reopen it once.
+   `open-safari-settings` opens Safari (`host:open-safari`). The optional hint
+   (`safari-driver-optional`) names the literal command `/usr/bin/safaridriver --enable` and states
+   that Anton-CU never opens Terminal for the user; `copy-safaridriver-enable` copies exactly that
+   command to the clipboard (`copy:safaridriver-enable`) and nothing else. There is **no
+   Terminal-open** control or action anywhere, and no control runs `--enable` or uses `sudo`.
+3. `close-safari-setup` closes the dialog. `safari-setup-done` ("I've enabled it") closes the dialog,
+   sets the shell's restart-pending note with the Safari `launchDate` baseline, and opens the
+   **Restart Safari** dialog locally (`restart-safari-dialog`) — it is not triggered by a wire error
+   code. The dialog explains that Safari reads the setting only when it starts; `dismiss-restart-safari`
+   (Later) clears the note, `check-safari-restart` (Check Again) re-reads the Safari launch date and
+   resets the status to `Not verified` without probing, and `open-safari` opens Safari.
+4. `check-safari-automation` sends the user-initiated `mcp.safari.check`. The probe is FDA-free: it
+   spawns `/usr/bin/safaridriver` on an explicit free port, polls `GET /status`, sends
+   `POST /session`, and always terminates the driver. Not-configured / `--enable` / auth stderr or
+   the Allow-remote-automation gate classifies as `disabled`; a session id classifies as `enabled`;
+   a timeout or other answer classifies as `unknown`. It never reads the WebDriver plist, never runs
+   `--enable`, and never uses `sudo`. The check is disabled while it runs and while the restart
+   dialog is pending.
+5. `04-browser-bridge` mirrors the same manual setup in `safari-setup-steps` (five numbered
+   variants; the fifth is the optional `/usr/bin/safaridriver --enable` command to run in Terminal),
+   with `open-safari-settings`, `copy-safari-setup` (copies the five steps), `safari-driver-optional`,
+   and `copy-safaridriver-enable` (copies the literal command only).
+6. Removed by this design: the Full Disk Access permission row/control on `02`/`03`/`09`,
+   `mcp.safari.enable`, the error codes `webdriver_plist_denied` and `safari_restart_required`, and a
+   wire-triggered Restart Safari dialog. Anton-CU never opens Terminal, never runs `--enable` and
+   never uses `sudo`.
+
 ## 6. Contract status
 
 All thirteen previously unfrozen points are closed. The decision record is
@@ -318,15 +359,18 @@ All thirteen previously unfrozen points are closed. The decision record is
 - First-run onboarding is a decided behaviour (G-13), not an open question.
 
 Deliberately absent, and not to be invented: `start-recording`, `onboarding-open`, a tenth screen,
-and any mutating control on `09`. Residual items that do not leave an id ambiguous are
-`UI-D-13` (cursor overlay / second detail window are v1 non-goals), `OPEN-1` (Safari Developer
-features), `PR-16` (Full Disk Access reaching the launch-agent child) and `RE6-O4` (what feeds the
-browser route, Q11 — closed 2026-12-27 by accepting fallback (a): render `not-installed`
-unconditionally, read no file, no poll; `docs/epic-task-sheets/RE6-menu-bar-app.md:1191`; the
-earlier "preview frame shape" wording was a mislabel, and RE12 `RT166` recorded the closure in the
-RE6 sheet/prompt on 2026-12-28). They are recorded in the gap register; `OPEN-1` and `PR-16` remain
-owner-blocked pending the owner-run RE12 `RT162`/`RT161` spikes (procedure prepared in
-`docs/runbooks/safari-automation.md`; the agent session lacks Full Disk Access).
+a Terminal-open control, a Full Disk Access control, and any mutating control on `09`. Residual
+items that do not leave an id ambiguous are `UI-D-13` (cursor overlay / second detail window are v1
+non-goals), `OPEN-1` (Safari Developer features), and `RE6-O4` (what feeds the browser route, Q11 —
+closed 2026-12-27 by accepting fallback (a): render `not-installed` unconditionally, read no file, no
+poll; `docs/epic-task-sheets/RE6-menu-bar-app.md:1191`; the earlier "preview frame shape" wording was
+a mislabel, and RE12 `RT166` recorded the closure in the RE6 sheet/prompt on 2026-12-28). `PR-16`
+(Full Disk Access reaching the launch-agent child) is **closed (2026-12-31) as superseded** by the
+zero-FDA Safari setup design: there is no Full Disk Access probe, no WebDriver plist write, no
+Full Disk Access control and no `webdriver_plist_denied`. `OPEN-1` remains copy-only in
+`safari-automation-steps` and `safari-setup-steps`; the former owner-run `RT162`/`RT161` spikes are
+no longer on the product path because Anton-CU never writes the plist. They are recorded in the gap
+register.
 
 **Residual control decisions resolved (2026-12-28).** `RC-05`: the registered Quit entry point
 `panel-dashboard.quit` on `01` — appended after `check-updates`, additively the 121st control
@@ -344,8 +388,8 @@ stays `240b4ab` (PR #35); RE12 `RT164` adds the **121st control** `panel-dashboa
 additively after the lock, moving `CopyKeys` 312 → 313 and `01` from 26 to 27 controls. The
 registry, `UI-INVENTORY.md`, these UI documents, the mockups and the snapshot goldens move
 together; `node scripts/gen-ui-registry.mjs --check` reported 121 controls at that change (130 after
-the 2026-12-31 permission-guide addendum below). Recorded with the
-matching `docs/PROJECTPLAN.md` §2.3 addendum.
+the 2026-12-31 permission-guide addendum below, then 137 after the zero-FDA Safari setup revision
+also recorded there). Recorded with the matching `docs/PROJECTPLAN.md` §2.3 addendum.
 
 **Permission-guide addendum (2026-12-31).** The oracle-style permission guide adds nine additive
 controls on `03-permissions-onboarding` — `guide-close`, `guide-step-accessibility`,
@@ -355,8 +399,31 @@ controls on `03-permissions-onboarding` — `guide-close`, `guide-step-accessibi
 (no prompt, no private API, no TCC write), uses the verified macOS 27.3+ `system_app_protection_override`
 pane via the modern Privacy & Security extension deep link (`docs/spikes/28-settings-deep-links-macos-27-4.md`),
 and keeps the first-run card unchanged. The registry, `UI-INVENTORY.md`, the UI documents, the
-mockups and the snapshot goldens move together; `node scripts/gen-ui-registry.mjs --check` reports
-130 controls and Gate L1 reports 318 keys.
+mockups and the snapshot goldens move together; `node scripts/gen-ui-registry.mjs --check` reported
+130 controls and Gate L1 reported 318 keys at that change (superseded by the addendum below).
+
+**Zero-FDA Safari setup addendum (2026-12-31).** The Safari setup revision moves Safari automation
+to a user-enabled Safari setting with no TCC permission and no WebDriver-plist read or write. It adds
+eleven controls — eight on `01-panel-dashboard` after `check-safari-automation` in order:
+`open-safari-setup`, `safari-setup-dialog`, `close-safari-setup`, `safari-setup-done`,
+`safari-automation-steps`, `open-safari-settings`, `safari-driver-optional`,
+`copy-safaridriver-enable`; and three on `04-browser-bridge` (`open-safari-settings`,
+`safari-driver-optional`, `copy-safaridriver-enable`; the row order after `safari-setup-steps` is
+`open-safari-settings`, `copy-safari-setup`, `safari-driver-optional`, `copy-safaridriver-enable`) —
+and removes four Full Disk Access controls (`computer-apps.permission-full-disk-access`,
+`computer-apps.open-full-disk-access-settings`, `permissions-onboarding.onboarding-permission-full-disk-access`,
+`security-local-only.permission-full-disk-access`). The registry is **9 screens, 137 controls**
+(`01` 35, `02` 9, `03` 17, `04` 22, `05` 16, `06` 7, `07` 8, `08` 11, `09` 12) and `CopyKeys` is
+**319** (the revision adds twelve keys and removes eleven). `mcp.safari.enable` is removed, leaving
+16 frozen admin ops; the error codes `webdriver_plist_denied` and `safari_restart_required` are
+removed; `toggle-safari-mcp` sends `mcp.safari.set` only; the Restart Safari dialog opens locally
+from `safari-setup-done`; `permissions.ensure` takes `{needs_ax, needs_screen, timeout_ms?}` and
+replies `{ok, accessibility, screen_recording, input_monitoring:"not_required"}` (no
+`full_disk_access`); `status.get.permissions` and `permissions.guide.permissions` drop
+`full_disk_access`. Anton-CU never opens Terminal, never runs `/usr/bin/safaridriver --enable`
+itself, and never uses `sudo`; the optional command is copy-only. The registry, `UI-INVENTORY.md`,
+the UI documents, the mockups, measurements and screenshots move together;
+`node scripts/gen-ui-registry.mjs --check` reports 137 controls and Gate L1 reports 319 keys.
 
 ## 7. Change process
 

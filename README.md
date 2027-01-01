@@ -192,9 +192,14 @@ PENDING owner tag go-ahead); `RT161`/`RT162` are on hold until the owner has ins
   (original Kimi system only; the bridge is excluded from Anton-CU, RD-10). Safari is enabled
   through Apple's Safari MCP server (`safaridriver --mcp`, Safari 27+) and is not wrapped by
   Anton-CU; the Dashboard's **Use Safari MCP** toggle pre-configures the four detected agents
-  (Claude Code, Codex, Gemini, Kimi Code) and performs the Safari automation write itself, under
-  Full Disk Access (RD-15, RD-16). The Dashboard also reports the **Safari automation** state from a
-  user-initiated `safaridriver` probe, and asks the user to restart Safari after the write.
+  (Claude Code, Codex, Gemini, Kimi Code). Safari automation is enabled manually by the user in
+  Safari Settings (Advanced → Show features for web developers; Developer → Allow remote automation
+  and external agents; quit and reopen Safari) with no TCC or Full Disk Access grant: Anton-CU
+  writes no Safari setting and never reads or writes the WebDriver plist, shows the steps in the
+  Safari setup dialog, and offers an optional copy-only `/usr/bin/safaridriver --enable` command
+  that it never executes, opens Terminal for, or runs with `sudo` (RD-15, RD-16). The Dashboard
+  reports the **Safari automation** state from a user-initiated, Full-Disk-Access-free
+  `safaridriver` probe, and asks the user to restart Safari after setup.
 - [`docs/KIMI-WEBBRIDGE-DAEMON.md`](docs/KIMI-WEBBRIDGE-DAEMON.md) — design and flow analysis of
   the original local `kimi-webbridge` daemon: actors, trust boundaries, tool-call relay, storage,
   telemetry, update flow, and the outbound-traffic audit (original Kimi system only; excluded,
@@ -216,18 +221,19 @@ The plan deliverables — the specification this port is executed from:
 - [`docs/UI-CONTRACT.md`](docs/UI-CONTRACT.md) — routes, states, and the frozen UI test ids.
 - [`docs/ui/README.md`](docs/ui/README.md) — the Mac-app UI build contract: the ten-document set
   (README, UI-INVENTORY, UI-DATA-MAP, UI-BEHAVIOUR, UI-DESIGN-SYSTEM, UI-COPY-DECK, UI-GEOMETRY,
-  UI-LOCALISATION, UI-GAP-REGISTER, UI-PLATFORM-SEAM) covering the 130-control inventory over nine
-  screens (the 121st control is the Dashboard Quit button `panel-dashboard.quit`; the permission
-  guide adds nine controls on screen 03), all derived from
+  UI-LOCALISATION, UI-GAP-REGISTER, UI-PLATFORM-SEAM) covering the 137-control inventory over nine
+  screens (screen 01 carries the Safari setup dialog controls and the Dashboard Quit button
+  `panel-dashboard.quit`; screen 04 carries the optional driver-command controls; the permission
+  guide adds controls on screen 03), all derived from
   [`mockups/src/screens/control-spec.json`](mockups/src/screens/control-spec.json).
 - [`docs/source-inventory.md`](docs/source-inventory.md) — the reverse-engineering inventory the
   design cites.
 - [`docs/REVIEW-FINDINGS.md`](docs/REVIEW-FINDINGS.md) — the review findings and their dispositions.
 - [`docs/runbooks/`](docs/runbooks/) — local development, permissions/TCC, protocol compatibility,
   Safari automation, and release signing.
-- [`docs/runbooks/safari-automation.md`](docs/runbooks/safari-automation.md) — the verified Safari
-  remote-automation recipe (write `AllowRemoteAutomation`, quit and reopen Safari, probe) and the
-  `scripts/enable-safari-mcp.sh` helper, including its Kimi Code `mcp.json` option.
+- [`docs/runbooks/safari-automation.md`](docs/runbooks/safari-automation.md) — the Safari
+  remote-automation setup (manual enable in Safari Settings, quit and reopen Safari, FDA-free
+  probe) and the `scripts/enable-safari-mcp.sh` helper, including its Kimi Code `mcp.json` option.
 - [`docs/runbooks/mockups-to-mac-app.md`](docs/runbooks/mockups-to-mac-app.md) — the mockups →
   signed Mac app runbook (XcodeGen, Rust service, signing/TCC, snapshots, conformance).
 - [`docs/spikes/`](docs/spikes/) — the Phase-0 capability probes and their evidence.
@@ -245,11 +251,14 @@ fixtures/    pinned KimiCU 0.7.10 captures (`manifest.json`; subdirs `ax/`, `too
 scripts/     env, decompile, mockup-capture and Safari-automation helpers
 ```
 
-`scripts/enable-safari-mcp.sh` is a user-run helper and the manual fallback; Anton-CU performs the same
-write itself through the service, under Full Disk Access (RD-16). The helper writes the Safari
-`AllowRemoteAutomation` plist key, probes a WebDriver session, and restores the backup on `disable`;
-with `kimi` / `kimi-remove` (or `--kimi` alongside `enable`/`all`/`disable`) it also adds or removes
-the `safari-mcp` entry in Kimi Code's `~/.kimi-code/mcp.json`, preserving other `mcpServers`
+`scripts/enable-safari-mcp.sh` is a user-run helper for Safari automation setup: it explains the
+Safari Settings path, probes a WebDriver session on an explicit `test`, and in an interactive
+Terminal can run `/usr/bin/safaridriver --enable` while inheriting the TTY so the administrator
+password prompt stays in the user's terminal (the script never reads or writes Safari's WebDriver
+plist, never uses `sudo`, and no Full Disk Access is required). Anton-CU itself never runs
+`--enable`, never opens Terminal, and never reads or writes the plist (RD-16). With `kimi` /
+`kimi-remove` (or `--kimi` alongside `enable`/`all`/`disable`) the helper also adds or removes the
+`safari-mcp` entry in Kimi Code's `~/.kimi-code/mcp.json`, preserving other `mcpServers`
 (see [`docs/runbooks/safari-automation.md`](docs/runbooks/safari-automation.md)).
 
 The raw reverse-engineering evidence (pseudocode dumps, symbol dumps, Ghidra outputs and

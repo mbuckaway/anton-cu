@@ -28,12 +28,8 @@ use cu_core::update::check::{asset_url, signature_url};
 use cu_core::update::env::UpdateEnv;
 use cu_core::update::fake::FakeUpdatePlatform;
 use cu_core::update::state::{RecoveryPhase, read_recovery_journal};
-use cu_macos::permissions::{
-    DEFAULT_TIMEOUT_MS, FullDiskAccessError, FullDiskAccessState, PermissionRuntime,
-    PermissionSeams,
-};
+use cu_macos::permissions::{DEFAULT_TIMEOUT_MS, PermissionRuntime, PermissionSeams};
 use cu_macos::safari_automation::ProbeState;
-use cu_macos::webdriver::{WriteOutcome, WriteState};
 use mockall::predicate::eq;
 use serde_json::{Map, Value, json};
 
@@ -44,17 +40,16 @@ use crate::watchdog::WatchdogStatus;
 use super::{
     ADMIN_OPS, ADMIN_VERSION, AdminContext, AdminOp, DetectionCache, ERROR_ARGS_AGENTS,
     ERROR_ARGS_CONFIRM, ERROR_ARGS_ENABLED, ERROR_ARGS_GUIDE_KIND, ERROR_ARGS_LAUNCH_AT_LOGIN,
-    ERROR_ARGS_MENU_BAR_ICON, ERROR_ARGS_NEEDS_AX, ERROR_ARGS_NEEDS_FDA, ERROR_ARGS_NEEDS_SCREEN,
-    ERROR_ARGS_OBJECT, ERROR_ARGS_REFRESH, ERROR_ARGS_REFRESH_AGENTS, ERROR_ARGS_SESSION_ID,
+    ERROR_ARGS_MENU_BAR_ICON, ERROR_ARGS_NEEDS_AX, ERROR_ARGS_NEEDS_SCREEN, ERROR_ARGS_OBJECT,
+    ERROR_ARGS_REFRESH, ERROR_ARGS_REFRESH_AGENTS, ERROR_ARGS_SESSION_ID,
     ERROR_ARGS_SESSION_ID_REQUIRED, ERROR_ARGS_SETTINGS_EMPTY, ERROR_ARGS_TASK_ONLY,
     ERROR_ARGS_TIMEOUT_MS, ERROR_ARGS_UPDATE_ASSET_URL, ERROR_ARGS_UPDATE_SHA256,
-    ERROR_ARGS_UPDATE_SIGNATURE_URL, ERROR_ARGS_UPDATE_VERSION, ERROR_SAFARI_RESTART_REQUIRED,
-    ERROR_UNSUPPORTED_OP, ERROR_WEBDRIVER_PLIST_DENIED, FROZEN_ADMIN_OPS, FULL_DISK_ACCESS_PANE,
-    INPUT_MONITORING_NOT_REQUIRED, LATER_ADMIN_OPS, MockSafariAdmin, PreviewError, PreviewReply,
-    PreviewState, PreviewStore, REASON_NOT_IMPLEMENTED, REASON_SAFARI_UNAVAILABLE,
-    RESTART_DIALOG_BUTTONS, RESTART_DIALOG_TITLE, RuntimeStatus, SAFARI_PANE_REMOTE_AUTOMATION,
-    SAFARI_PANE_WEB_DEVELOPER, SubsystemState, TCC_SERVICE_ALL_FILES, recording_status_map,
-    route_op, safari_status_line, status_get,
+    ERROR_ARGS_UPDATE_SIGNATURE_URL, ERROR_ARGS_UPDATE_VERSION, ERROR_UNSUPPORTED_OP,
+    FROZEN_ADMIN_OPS, INPUT_MONITORING_NOT_REQUIRED, LATER_ADMIN_OPS, MockSafariAdmin,
+    PreviewError, PreviewReply, PreviewState, PreviewStore, REASON_NOT_IMPLEMENTED,
+    REASON_SAFARI_UNAVAILABLE, RuntimeStatus, SAFARI_PANE_REMOTE_AUTOMATION,
+    SAFARI_PANE_WEB_DEVELOPER, SubsystemState, recording_status_map, route_op, safari_status_line,
+    status_get,
 };
 
 fn allowed() -> bool {
@@ -473,7 +468,7 @@ fn assert_frozen_ops_parse_and_round_trip() {
         seen.insert(*name);
     }
     assert_eq!(seen.len(), FROZEN_ADMIN_OPS.len());
-    assert_eq!(seen.len(), 17);
+    assert_eq!(seen.len(), 16);
 }
 
 fn assert_preview_invalid_session_id(session_id: Value) {
@@ -498,7 +493,7 @@ fn assert_preview_invalid_session_id(session_id: Value) {
 }
 
 #[test]
-fn test_admin_op_tables_are_the_frozen_11_and_17() {
+fn test_admin_op_tables_are_the_frozen_11_and_16() {
     assert_eq!(
         ADMIN_OPS,
         &[
@@ -523,7 +518,6 @@ fn test_admin_op_tables_are_the_frozen_11_and_17() {
             "mcp.safari.get",
             "mcp.safari.set",
             "mcp.safari.check",
-            "mcp.safari.enable",
         ][..]
     );
     assert_eq!(
@@ -539,7 +533,6 @@ fn test_admin_op_tables_are_the_frozen_11_and_17() {
             "mcp.safari.get",
             "mcp.safari.set",
             "mcp.safari.check",
-            "mcp.safari.enable",
             "recording.start",
             "recording.stop",
             "recording.discard",
@@ -549,8 +542,10 @@ fn test_admin_op_tables_are_the_frozen_11_and_17() {
         ][..]
     );
     assert_eq!(ADMIN_OPS.len(), 11);
-    assert_eq!(LATER_ADMIN_OPS.len(), 6);
-    assert_eq!(FROZEN_ADMIN_OPS.len(), 17);
+    assert_eq!(LATER_ADMIN_OPS.len(), 5);
+    assert_eq!(FROZEN_ADMIN_OPS.len(), 16);
+    assert!(!FROZEN_ADMIN_OPS.contains(&"mcp.safari.enable"));
+    assert!(!LATER_ADMIN_OPS.contains(&"mcp.safari.enable"));
     assert_eq!(ADMIN_VERSION, 1);
 }
 
@@ -572,7 +567,6 @@ fn test_admin_op_as_str_returns_each_wire_name() {
     assert_eq!(AdminOp::McpSafariGet.as_str(), "mcp.safari.get");
     assert_eq!(AdminOp::McpSafariSet.as_str(), "mcp.safari.set");
     assert_eq!(AdminOp::McpSafariCheck.as_str(), "mcp.safari.check");
-    assert_eq!(AdminOp::McpSafariEnable.as_str(), "mcp.safari.enable");
 }
 
 #[test]
@@ -588,6 +582,7 @@ fn test_admin_op_parse_rejects_names_outside_the_frozen_set() {
     assert_eq!(AdminOp::parse("status.get "), None);
     assert_eq!(AdminOp::parse("Status.get"), None);
     assert_eq!(AdminOp::parse("mcp.safari.remove"), None);
+    assert_eq!(AdminOp::parse("mcp.safari.enable"), None);
 }
 
 #[test]
@@ -607,6 +602,10 @@ fn test_admin_route_op_unknown_op_returns_invalid_request() {
     let empty = Map::new();
     assert_eq!(
         route_op("bogus", &empty, &context),
+        Err(ProtocolError::invalid_request(ERROR_UNSUPPORTED_OP))
+    );
+    assert_eq!(
+        route_op("mcp.safari.enable", &empty, &context),
         Err(ProtocolError::invalid_request(ERROR_UNSUPPORTED_OP))
     );
     assert_eq!(ERROR_UNSUPPORTED_OP, "unsupported admin op");
@@ -648,7 +647,6 @@ fn test_admin_status_get_reports_runtime_permissions_and_honest_states() {
                 "accessibility": true,
                 "screen_recording": false,
                 "input_monitoring": INPUT_MONITORING_NOT_REQUIRED,
-                "full_disk_access": "unknown",
             },
             "desktop_access": {"state": "unknown"},
             "agents": {"state": "unknown"},
@@ -668,7 +666,6 @@ fn test_admin_status_get_permissions_both_granted() {
             "accessibility": true,
             "screen_recording": true,
             "input_monitoring": INPUT_MONITORING_NOT_REQUIRED,
-            "full_disk_access": "unknown",
         })
     );
 }
@@ -683,7 +680,6 @@ fn test_admin_status_get_permissions_accessibility_only() {
             "accessibility": true,
             "screen_recording": false,
             "input_monitoring": INPUT_MONITORING_NOT_REQUIRED,
-            "full_disk_access": "unknown",
         })
     );
 }
@@ -698,7 +694,6 @@ fn test_admin_status_get_permissions_screen_recording_only() {
             "accessibility": false,
             "screen_recording": true,
             "input_monitoring": INPUT_MONITORING_NOT_REQUIRED,
-            "full_disk_access": "unknown",
         })
     );
 }
@@ -713,15 +708,8 @@ fn test_admin_status_get_permissions_both_denied() {
             "accessibility": false,
             "screen_recording": false,
             "input_monitoring": INPUT_MONITORING_NOT_REQUIRED,
-            "full_disk_access": "unknown",
         })
     );
-}
-
-#[test]
-fn test_admin_status_get_permissions_seam_reports_full_disk_access_unknown() {
-    let value = status_with_permissions(true, true);
-    assert_eq!(value["permissions"]["full_disk_access"], json!("unknown"));
 }
 
 #[test]
@@ -804,12 +792,7 @@ fn test_admin_route_op_settings_without_state_root_and_safari_ops_return_typed_u
     };
     let settings_without_root = ["settings.get", "settings.set"];
     assert_ops_unlanded(&context, &settings_without_root);
-    for op in [
-        "mcp.safari.get",
-        "mcp.safari.set",
-        "mcp.safari.check",
-        "mcp.safari.enable",
-    ] {
+    for op in ["mcp.safari.get", "mcp.safari.set", "mcp.safari.check"] {
         let value = route_value(op, &Map::new(), &context);
         assert_eq!(value["ok"], json!(false));
         assert_eq!(value["reason"], json!(REASON_SAFARI_UNAVAILABLE));
@@ -1238,161 +1221,15 @@ fn mcp_safari_check_is_user_initiated() {
 }
 
 #[test]
-fn mcp_safari_enable_running_safari_gets_dialog_not_probe() {
-    // Arrange
-    let store = PreviewStore::new();
-    let mut safari = MockSafariAdmin::new();
-    safari
-        .expect_write_webdriver()
-        .with(eq(true))
-        .times(1)
-        .return_const(WriteOutcome {
-            state: WriteState::Written,
-            journal_id: Some("journal-1".to_owned()),
-            restart_required: true,
-            recovery: None,
-        });
-    let context = safari_context(&store, &safari);
-    let mut object = Map::new();
-    object.insert("args".to_owned(), json!({"enabled": true}));
-
-    // Act
-    let value = route_value("mcp.safari.enable", &object, &context);
-
-    // Assert
-    assert_eq!(value["ok"], json!(false));
-    assert_eq!(value["error_code"], json!(ERROR_SAFARI_RESTART_REQUIRED));
-    assert_eq!(value["state"], json!("written"));
-    assert_eq!(value["safari_restart_required"], json!(true));
-    assert_eq!(value["journal_id"], json!("journal-1"));
-    assert_eq!(value["dialog"]["title"], json!(RESTART_DIALOG_TITLE));
-    assert_eq!(
-        value["dialog"]["buttons"],
-        json!(RESTART_DIALOG_BUTTONS.to_vec())
-    );
-}
-
-#[test]
-fn mcp_safari_enable_restart_dialog_and_forbidden_command_scan() {
-    // Arrange
-    let store = PreviewStore::new();
-    let mut safari = MockSafariAdmin::new();
-    safari
-        .expect_write_webdriver()
-        .with(eq(true))
-        .times(1)
-        .return_const(WriteOutcome {
-            state: WriteState::Written,
-            journal_id: Some("journal-1".to_owned()),
-            restart_required: true,
-            recovery: None,
-        });
-    let context = safari_context(&store, &safari);
-    let mut object = Map::new();
-    object.insert("args".to_owned(), json!({"enabled": true}));
-
-    // Act
-    let value = route_value("mcp.safari.enable", &object, &context);
-    let webdriver_source = include_str!("../../../cu-macos/src/webdriver.rs");
+fn admin_source_has_no_safari_process_or_enable_commands() {
+    // The app never drives safaridriver or Safari from the service; the user
+    // enables remote automation in Safari Settings and may paste
+    // `/usr/bin/safaridriver --enable` themselves.
     let admin_source = include_str!("../admin.rs");
-
-    // Assert: the response offers Open Safari and carries no quit action.
-    assert_eq!(value.get("quit"), None);
-    assert_eq!(
-        value["dialog"]["buttons"],
-        json!(RESTART_DIALOG_BUTTONS.to_vec())
-    );
-    assert_eq!(
-        value["dialog"]["buttons"][2],
-        json!("Open Safari"),
-        "the user opens Safari from the dialog"
-    );
-    assert!(!webdriver_source.contains("terminate"));
     assert!(!admin_source.contains("terminate"));
-    assert!(!webdriver_source.contains(concat!("--", "enable")));
     assert!(!admin_source.contains(concat!("--", "enable")));
-    assert!(!webdriver_source.contains(concat!("su", "do")));
     assert!(!admin_source.contains(concat!("su", "do")));
-    assert!(!webdriver_source.contains(concat!("container", " preferences")));
     assert!(!admin_source.contains(concat!("container", " preferences")));
-}
-
-#[test]
-fn mcp_safari_enable_maps_denied_and_refused_outcomes() {
-    // Arrange
-    let store = PreviewStore::new();
-    let mut safari = MockSafariAdmin::new();
-    safari
-        .expect_write_webdriver()
-        .with(eq(true))
-        .times(1)
-        .return_const(WriteOutcome {
-            state: WriteState::Denied,
-            journal_id: Some("journal-2".to_owned()),
-            restart_required: false,
-            recovery: Some(ERROR_WEBDRIVER_PLIST_DENIED.to_owned()),
-        });
-    safari
-        .expect_write_webdriver()
-        .with(eq(false))
-        .times(1)
-        .return_const(WriteOutcome {
-            state: WriteState::Refused,
-            journal_id: None,
-            restart_required: false,
-            recovery: None,
-        });
-    let context = safari_context(&store, &safari);
-    let mut enabled = Map::new();
-    enabled.insert("args".to_owned(), json!({"enabled": true}));
-    let mut disabled = Map::new();
-    disabled.insert("args".to_owned(), json!({"enabled": false}));
-
-    // Act
-    let denied = route_value("mcp.safari.enable", &enabled, &context);
-    let refused = route_value("mcp.safari.enable", &disabled, &context);
-
-    // Assert
-    assert_eq!(denied["ok"], json!(false));
-    assert_eq!(denied["error_code"], json!(ERROR_WEBDRIVER_PLIST_DENIED));
-    assert_eq!(denied["state"], json!("denied"));
-    assert_eq!(
-        denied["recovery"]["error_code"],
-        json!(ERROR_WEBDRIVER_PLIST_DENIED)
-    );
-    assert_eq!(denied["recovery"]["pane"], json!(FULL_DISK_ACCESS_PANE));
-    assert_eq!(refused["ok"], json!(false));
-    assert_eq!(refused["state"], json!("refused"));
-    assert!(refused.get("error_code").is_none());
-}
-
-#[test]
-fn mcp_safari_enable_success_without_restart_is_ok() {
-    // Arrange
-    let store = PreviewStore::new();
-    let mut safari = MockSafariAdmin::new();
-    safari
-        .expect_write_webdriver()
-        .with(eq(false))
-        .times(1)
-        .return_const(WriteOutcome {
-            state: WriteState::Removed,
-            journal_id: Some("journal-3".to_owned()),
-            restart_required: false,
-            recovery: None,
-        });
-    let context = safari_context(&store, &safari);
-    let mut object = Map::new();
-    object.insert("args".to_owned(), json!({"enabled": false}));
-
-    // Act
-    let value = route_value("mcp.safari.enable", &object, &context);
-
-    // Assert
-    assert_eq!(value["ok"], json!(true));
-    assert_eq!(value["state"], json!("removed"));
-    assert_eq!(value["safari_restart_required"], json!(false));
-    assert_eq!(value["journal_id"], json!("journal-3"));
 }
 
 #[test]
@@ -1406,7 +1243,7 @@ fn mcp_safari_args_validation_rejects_malformed_values() {
     let missing = route_op("mcp.safari.set", &Map::new(), &context);
     let mut non_bool = Map::new();
     non_bool.insert("args".to_owned(), json!({"enabled": "yes"}));
-    let wrong_type = route_op("mcp.safari.enable", &non_bool, &context);
+    let wrong_type = route_op("mcp.safari.set", &non_bool, &context);
     let mut bad_agents = Map::new();
     bad_agents.insert(
         "args".to_owned(),
@@ -1504,7 +1341,7 @@ fn safari_status_line_names_panes_and_configured_agents() {
 }
 
 #[test]
-fn system_safari_admin_synthetic_covers_detect_apply_probe_and_write()
+fn system_safari_admin_synthetic_covers_detect_apply_and_probe()
 -> Result<(), Box<dyn std::error::Error>> {
     use super::{SafariAdmin as _, SystemSafariAdmin};
     use std::collections::BTreeMap;
@@ -1523,15 +1360,15 @@ fn system_safari_admin_synthetic_covers_detect_apply_probe_and_write()
         uid,
         Arc::new(cu_macos::agentconfig::detect::SystemRunner::default()),
     );
-    let admin = SystemSafariAdmin::synthetic(host, home, state_root, 77);
+    let admin = SystemSafariAdmin::synthetic(host, home, 77);
     let report = admin.detect();
     let apply = admin.apply_agent(AgentId::KimiCode, true)?;
     let probe = admin.probe();
-    let write = admin.write_webdriver(true);
     assert!(report.is_empty());
     assert_eq!(apply.outcome, Outcome::Written);
-    assert_eq!(probe, ProbeState::NotVerified);
-    assert_eq!(write.state, WriteState::Absent);
+    // The system probe ran (it spawns safaridriver), so it never reports the
+    // pre-probe `NotVerified` state; the exact outcome depends on the host.
+    assert_ne!(probe, ProbeState::NotVerified);
     Ok(())
 }
 
@@ -1550,9 +1387,11 @@ fn system_safari_admin_for_home_with_explicit_state_root_is_hermetic()
         (key == cu_core::paths::DATA_DIR_ENV).then(|| root_string.clone())
     });
     let probe = admin.probe();
-    let write = admin.write_webdriver(false);
-    assert_eq!(probe, ProbeState::NotVerified);
-    assert_eq!(write.state, WriteState::Absent);
+    assert_ne!(probe, ProbeState::NotVerified);
+    // The env lookup resolves the state root at the injected path, so an
+    // agent apply writes its journal under that root with 0600 permissions.
+    let apply = admin.apply_agent(AgentId::KimiCode, true)?;
+    assert_eq!(apply.outcome, Outcome::Written);
     let journal_path = cu_macos::agentconfig::journal::journal_path(&state_root);
     assert_eq!(
         std::fs::metadata(&journal_path)?.permissions().mode() & 0o777,
@@ -1619,42 +1458,6 @@ fn mcp_safari_get_soft_off_codex_reports_enabled_false() {
         value["status"]
             .as_str()
             .is_some_and(|status| status.contains("Configured agents: none"))
-    );
-}
-
-#[test]
-fn mcp_safari_enable_absent_returns_typed_refusal() {
-    // Arrange
-    let store = PreviewStore::new();
-    let mut safari = MockSafariAdmin::new();
-    safari
-        .expect_write_webdriver()
-        .with(eq(true))
-        .times(1)
-        .return_const(WriteOutcome {
-            state: WriteState::Absent,
-            journal_id: Some("journal-absent".to_owned()),
-            restart_required: false,
-            recovery: None,
-        });
-    let context = safari_context(&store, &safari);
-    let mut object = Map::new();
-    object.insert("args".to_owned(), json!({"enabled": true}));
-
-    // Act
-    let value = route_value("mcp.safari.enable", &object, &context);
-
-    // Assert
-    assert_eq!(value["ok"], json!(false));
-    assert_eq!(value["state"], json!("absent"));
-    assert_eq!(value["reason"], json!("webdriver_plist_absent"));
-    assert_eq!(value["journal_id"], json!("journal-absent"));
-    let error = value["error"].as_str().expect("error string");
-    assert!(error.contains("~/Library/WebDriver"));
-    assert!(error.contains("does not exist yet; nothing was written"));
-    assert_eq!(
-        value["recovery"]["path"],
-        json!("~/Library/WebDriver/com.apple.Safari.plist")
     );
 }
 
@@ -1867,7 +1670,7 @@ fn system_safari_admin_cache_respects_refresh_and_invalidation()
         uid,
         Arc::new(cu_macos::agentconfig::detect::SystemRunner::default()),
     );
-    let admin = SystemSafariAdmin::synthetic(host, home.clone(), state_root, 78);
+    let admin = SystemSafariAdmin::synthetic(host, home.clone(), 78);
     let cached_empty = admin.detect();
     std::fs::create_dir_all(home.join(".codex"))?;
     std::fs::write(
@@ -1902,7 +1705,6 @@ fn default_permission_seams() -> PermissionSeams {
     PermissionSeams {
         probe_ax: Arc::new(|| false),
         probe_screen: Arc::new(|| false),
-        probe_fda: Arc::new(|| Ok(FullDiskAccessState::Absent)),
         clock: Arc::new(clock),
         sleeper: Arc::new(|_| {}),
         os_version: Arc::new(|| (27, 3)),
@@ -1993,15 +1795,10 @@ fn guide_value(args: Value, seams: PermissionSeams) -> Value {
     route_op("permissions.guide", &object, &context).expect("permissions.guide routes")
 }
 
-fn status_with_permission_runtime(
-    accessibility: bool,
-    screen_recording: bool,
-    fda: Result<FullDiskAccessState, FullDiskAccessError>,
-) -> Value {
+fn status_with_permission_runtime(accessibility: bool, screen_recording: bool) -> Value {
     let mut seams = default_permission_seams();
     seams.probe_ax = Arc::new(move || accessibility);
     seams.probe_screen = Arc::new(move || screen_recording);
-    seams.probe_fda = Arc::new(move || fda);
     let runtime = PermissionRuntime::with_seams(seams);
     let store = PreviewStore::new();
     let context = runtime_context(&runtime, &store);
@@ -2037,14 +1834,6 @@ fn test_admin_permissions_ensure_non_bool_needs_screen_returns_invalid_request()
     assert_eq!(
         ensure_error(json!({"needs_ax": true, "needs_screen": 1})),
         Some(ProtocolError::invalid_request(ERROR_ARGS_NEEDS_SCREEN))
-    );
-}
-
-#[test]
-fn test_admin_permissions_ensure_non_bool_needs_fda_returns_invalid_request() {
-    assert_eq!(
-        ensure_error(json!({"needs_ax": true, "needs_screen": true, "needs_fda": "true"})),
-        Some(ProtocolError::invalid_request(ERROR_ARGS_NEEDS_FDA))
     );
 }
 
@@ -2137,123 +1926,6 @@ fn test_admin_permissions_ensure_satisfied_returns_current_values() {
             "input_monitoring": INPUT_MONITORING_NOT_REQUIRED,
         })
     );
-}
-
-#[test]
-fn test_admin_permissions_ensure_needs_fda_granted_adds_full_disk_access() {
-    // Arrange
-    let mut seams = default_permission_seams();
-    seams.probe_ax = Arc::new(|| true);
-    seams.probe_screen = Arc::new(|| true);
-    seams.probe_fda = Arc::new(|| Ok(FullDiskAccessState::Granted));
-
-    // Act
-    let value = ensure_value(
-        json!({"needs_ax": true, "needs_screen": true, "needs_fda": true}),
-        seams,
-    );
-
-    // Assert
-    assert_eq!(
-        value,
-        json!({
-            "ok": true,
-            "accessibility": true,
-            "screen_recording": true,
-            "input_monitoring": INPUT_MONITORING_NOT_REQUIRED,
-            "full_disk_access": "granted",
-        })
-    );
-    assert_eq!(value.get("recovery"), None);
-}
-
-#[test]
-fn test_admin_permissions_ensure_needs_fda_denied_adds_full_disk_access() {
-    // Arrange
-    let mut seams = default_permission_seams();
-    seams.probe_ax = Arc::new(|| true);
-    seams.probe_screen = Arc::new(|| true);
-    seams.probe_fda = Arc::new(|| Ok(FullDiskAccessState::Denied));
-
-    // Act
-    let value = ensure_value(
-        json!({"needs_ax": true, "needs_screen": true, "needs_fda": true}),
-        seams,
-    );
-
-    // Assert
-    assert_eq!(value["full_disk_access"], json!("denied"));
-    assert_eq!(value["ok"], json!(true));
-}
-
-#[test]
-fn test_admin_permissions_ensure_needs_fda_denied_includes_recovery_without_retry_after() {
-    // Arrange
-    let mut seams = default_permission_seams();
-    seams.probe_ax = Arc::new(|| true);
-    seams.probe_screen = Arc::new(|| true);
-    seams.probe_fda = Arc::new(|| Ok(FullDiskAccessState::Denied));
-
-    // Act
-    let value = ensure_value(
-        json!({"needs_ax": true, "needs_screen": true, "needs_fda": true}),
-        seams,
-    );
-
-    // Assert
-    assert_eq!(
-        value["recovery"],
-        json!({
-            "error_code": ERROR_WEBDRIVER_PLIST_DENIED,
-            "tcc_service": TCC_SERVICE_ALL_FILES,
-            "pane": FULL_DISK_ACCESS_PANE,
-        })
-    );
-    assert_eq!(value["recovery"].get("retry_after"), None);
-}
-
-#[test]
-fn test_admin_tcc_service_all_files_matches_the_wire_name() {
-    assert_eq!(TCC_SERVICE_ALL_FILES, "SystemPolicyAllFiles");
-}
-
-#[test]
-fn test_admin_permissions_ensure_needs_fda_absent_adds_full_disk_access() {
-    // Arrange
-    let mut seams = default_permission_seams();
-    seams.probe_ax = Arc::new(|| true);
-    seams.probe_screen = Arc::new(|| true);
-    seams.probe_fda = Arc::new(|| Ok(FullDiskAccessState::Absent));
-
-    // Act
-    let value = ensure_value(
-        json!({"needs_ax": true, "needs_screen": true, "needs_fda": true}),
-        seams,
-    );
-
-    // Assert
-    assert_eq!(value["full_disk_access"], json!("absent"));
-    assert_eq!(value["ok"], json!(true));
-    assert_eq!(value.get("recovery"), None);
-}
-
-#[test]
-fn test_admin_permissions_ensure_needs_fda_probe_error_reports_unknown() {
-    // Arrange
-    let mut seams = default_permission_seams();
-    seams.probe_ax = Arc::new(|| true);
-    seams.probe_screen = Arc::new(|| true);
-    seams.probe_fda = Arc::new(|| Err(FullDiskAccessError::Platform(2)));
-
-    // Act
-    let value = ensure_value(
-        json!({"needs_ax": true, "needs_screen": true, "needs_fda": true}),
-        seams,
-    );
-
-    // Assert
-    assert_eq!(value["full_disk_access"], json!("unknown"));
-    assert_eq!(value["ok"], json!(true));
 }
 
 #[test]
@@ -2392,7 +2064,6 @@ fn test_admin_permissions_guide_legacy_returns_variant_pane_and_permissions() {
     let mut seams = default_permission_seams();
     seams.probe_ax = Arc::new(|| true);
     seams.probe_screen = Arc::new(|| false);
-    seams.probe_fda = Arc::new(|| Ok(FullDiskAccessState::Absent));
     seams.os_version = Arc::new(|| (26, 0));
 
     // Act
@@ -2409,7 +2080,6 @@ fn test_admin_permissions_guide_legacy_returns_variant_pane_and_permissions() {
                 "accessibility": true,
                 "screen_recording": false,
                 "input_monitoring": INPUT_MONITORING_NOT_REQUIRED,
-                "full_disk_access": "absent",
             },
         })
     );
@@ -2421,7 +2091,6 @@ fn test_admin_permissions_guide_27_3_unverified_returns_root_fallback() {
     let mut seams = default_permission_seams();
     seams.probe_ax = Arc::new(|| true);
     seams.probe_screen = Arc::new(|| true);
-    seams.probe_fda = Arc::new(|| Ok(FullDiskAccessState::Granted));
     seams.os_version = Arc::new(|| (27, 3));
 
     // Act
@@ -2430,7 +2099,6 @@ fn test_admin_permissions_guide_27_3_unverified_returns_root_fallback() {
     // Assert
     assert_eq!(value["variant"], json!("system_app_protection_override"));
     assert_eq!(value["pane"], json!("privacy_and_security_root"));
-    assert_eq!(value["permissions"]["full_disk_access"], json!("granted"));
     assert_eq!(value["permissions"]["accessibility"], json!(true));
     assert_eq!(
         value["permissions"]["input_monitoring"],
@@ -2442,7 +2110,6 @@ fn test_admin_permissions_guide_27_3_unverified_returns_root_fallback() {
 fn test_admin_permissions_guide_27_4_verified_returns_override_pane() {
     // Arrange
     let mut seams = default_permission_seams();
-    seams.probe_fda = Arc::new(|| Ok(FullDiskAccessState::Denied));
     seams.os_version = Arc::new(|| (27, 4));
     seams.override_pane_verified = true;
 
@@ -2452,20 +2119,6 @@ fn test_admin_permissions_guide_27_4_verified_returns_override_pane() {
     // Assert
     assert_eq!(value["variant"], json!("system_app_protection_override"));
     assert_eq!(value["pane"], json!("system_app_protection_override"));
-    assert_eq!(value["permissions"]["full_disk_access"], json!("denied"));
-}
-
-#[test]
-fn test_admin_permissions_guide_fda_probe_error_reports_unknown() {
-    // Arrange
-    let mut seams = default_permission_seams();
-    seams.probe_fda = Arc::new(|| Err(FullDiskAccessError::Platform(2)));
-
-    // Act
-    let value = guide_value(json!({"kind": "accessibility"}), seams);
-
-    // Assert
-    assert_eq!(value["permissions"]["full_disk_access"], json!("unknown"));
 }
 
 #[test]
@@ -2486,9 +2139,9 @@ fn test_admin_permissions_guide_result_text_avoids_bypass_wording() {
 }
 
 #[test]
-fn test_admin_status_get_permission_runtime_reports_four_fields() {
+fn test_admin_status_get_permission_runtime_reports_permission_fields() {
     // Act
-    let value = status_with_permission_runtime(true, false, Ok(FullDiskAccessState::Granted));
+    let value = status_with_permission_runtime(true, false);
 
     // Assert
     assert_eq!(
@@ -2498,36 +2151,26 @@ fn test_admin_status_get_permission_runtime_reports_four_fields() {
             "accessibility": true,
             "screen_recording": false,
             "input_monitoring": INPUT_MONITORING_NOT_REQUIRED,
-            "full_disk_access": "granted",
         })
     );
+    assert_eq!(value["permissions"].get("full_disk_access"), None);
 }
 
 #[test]
-fn test_admin_status_get_permission_runtime_reports_fda_denied() {
+fn test_admin_status_get_permission_runtime_reports_both_denied() {
     // Act
-    let value = status_with_permission_runtime(true, true, Ok(FullDiskAccessState::Denied));
+    let value = status_with_permission_runtime(false, false);
 
     // Assert
-    assert_eq!(value["permissions"]["full_disk_access"], json!("denied"));
-}
-
-#[test]
-fn test_admin_status_get_permission_runtime_reports_fda_absent() {
-    // Act
-    let value = status_with_permission_runtime(false, false, Ok(FullDiskAccessState::Absent));
-
-    // Assert
-    assert_eq!(value["permissions"]["full_disk_access"], json!("absent"));
-}
-
-#[test]
-fn test_admin_status_get_permission_runtime_reports_fda_probe_error_unknown() {
-    // Act
-    let value = status_with_permission_runtime(false, false, Err(FullDiskAccessError::Platform(2)));
-
-    // Assert
-    assert_eq!(value["permissions"]["full_disk_access"], json!("unknown"));
+    assert_eq!(
+        value["permissions"],
+        json!({
+            "state": "available",
+            "accessibility": false,
+            "screen_recording": false,
+            "input_monitoring": INPUT_MONITORING_NOT_REQUIRED,
+        })
+    );
 }
 
 #[test]
@@ -2544,7 +2187,6 @@ fn test_admin_status_get_prefers_permission_runtime_over_permissions_seam() {
     let mut seams = default_permission_seams();
     seams.probe_ax = Arc::new(|| true);
     seams.probe_screen = Arc::new(|| true);
-    seams.probe_fda = Arc::new(|| Ok(FullDiskAccessState::Granted));
     let runtime = PermissionRuntime::with_seams(seams);
     let store = PreviewStore::new();
     let context = AdminContext {
@@ -2570,7 +2212,6 @@ fn test_admin_status_get_prefers_permission_runtime_over_permissions_seam() {
             "accessibility": true,
             "screen_recording": true,
             "input_monitoring": INPUT_MONITORING_NOT_REQUIRED,
-            "full_disk_access": "granted",
         })
     );
 }

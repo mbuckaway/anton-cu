@@ -23,12 +23,14 @@ final class DashboardModel {
     private(set) var safariMCPEnabled = false
     private(set) var safariAutomationKey = "state.safari-automation.not-verified"
     private(set) var isCheckingAutomation = false
+    private(set) var safariSetupOpen = false
     private(set) var restartPending = false
     private(set) var safariLaunchBaseline: Date?
     private(set) var updateState: UpdateBadgeState = .upToDate
     private(set) var copyStates: [String: CopyOutcome] = [:]
 
     static let footerVersionKey = "common.footer.version"
+    static let safariDriverEnableCommand = "/usr/bin/safaridriver --enable"
 
     init(
         client: UDSClient,
@@ -156,6 +158,9 @@ final class DashboardModel {
     }
 
     func handle(_ testID: String) async {
+        if handleSafariAction(testID) {
+            return
+        }
         switch testID {
         case "toggle-computer-apps":
             await toggleDesktopAccess()
@@ -165,12 +170,6 @@ final class DashboardModel {
             await toggleSafariMCP()
         case "check-safari-automation":
             await checkSafariAutomation()
-        case "dismiss-restart-safari":
-            dismissRestart()
-        case "check-safari-restart":
-            checkSafariRestart()
-        case "open-safari":
-            openSafari()
         case "quit":
             quit()
         case "toggle-agent-claude", "toggle-agent-codex", "toggle-agent-gemini", "toggle-agent-kimi":
@@ -178,6 +177,28 @@ final class DashboardModel {
         default:
             break
         }
+    }
+
+    private func handleSafariAction(_ testID: String) -> Bool {
+        switch testID {
+        case "open-safari-setup":
+            safariSetupOpen = true
+        case "close-safari-setup":
+            safariSetupOpen = false
+        case "safari-setup-done":
+            finishSafariSetup()
+        case "open-safari-settings", "open-safari":
+            openSafari()
+        case "copy-safaridriver-enable":
+            copySafariDriverEnable()
+        case "dismiss-restart-safari":
+            dismissRestart()
+        case "check-safari-restart":
+            checkSafariRestart()
+        default:
+            return false
+        }
+        return true
     }
 
     private func copySetup(_ testID: String) {
@@ -193,6 +214,18 @@ final class DashboardModel {
         case .copied: 1
         case .error: 2
         }
+    }
+
+    private func copySafariDriverEnable() {
+        let result = copy(Self.safariDriverEnableCommand)
+        copyStates["copy-safaridriver-enable"] = result ? .copied : .error
+        announce(LocalizedCopy.variantValue(for: "panel.copy-safaridriver-enable", variant: result ? 1 : 2))
+    }
+
+    private func finishSafariSetup() {
+        safariSetupOpen = false
+        restartPending = true
+        safariLaunchBaseline = safariLaunchDate()
     }
 
     func dismissRestart() {
@@ -240,16 +273,13 @@ final class DashboardModel {
         let target = !safariMCPEnabled
         do {
             _ = try await client.admin(op: "mcp.safari.set", args: ["enabled": .bool(target)])
-            _ = try await client.admin(op: "mcp.safari.enable", args: ["enabled": .bool(target)])
             safariMCPEnabled = target
             actionError = nil
+            if target, safariAutomationKey != "state.safari-automation.enabled" {
+                safariSetupOpen = true
+            }
             await refreshStatus()
         } catch {
-            if error == .safariRestartRequired {
-                safariMCPEnabled = target
-                restartPending = true
-                safariLaunchBaseline = safariLaunchDate()
-            }
             actionError = error
         }
     }
@@ -313,6 +343,21 @@ final class DashboardModel {
                 v: safariAutomationKey),
             ctl(route, "check-safari-automation", "button", "button", "panel.check-safari-automation",
                 tag: isCheckingAutomation ? 1 : 0, en: !isCheckingAutomation && !restartPending),
+            ctl(route, "open-safari-setup", "button", "button", "panel.open-safari-setup"),
+            ctl(route, "safari-setup-dialog", "dialog", "dialog", "panel.safari-setup-dialog",
+                vis: safariSetupOpen),
+            ctl(route, "close-safari-setup", "button", "button", "panel.close-safari-setup",
+                vis: safariSetupOpen),
+            ctl(route, "safari-setup-done", "button", "button", "panel.safari-setup-done",
+                vis: safariSetupOpen),
+            ctl(route, "safari-automation-steps", "list", "list", "panel.safari-automation-steps",
+                vis: safariSetupOpen),
+            ctl(route, "open-safari-settings", "button", "button", "panel.open-safari-settings",
+                vis: safariSetupOpen),
+            ctl(route, "safari-driver-optional", "status", "text", "panel.safari-driver-optional",
+                vis: safariSetupOpen),
+            ctl(route, "copy-safaridriver-enable", "button", "button", "panel.copy-safaridriver-enable",
+                tag: copyStates["copy-safaridriver-enable"] == .copied ? 1 : 0, vis: safariSetupOpen),
             ctl(route, "agent-claude", "row", "row", "panel.agent-claude", v: detail("agent-claude")),
             ctl(route, "toggle-agent-claude", "button", "row", "panel.toggle-claude",
                 tag: copyVariant("toggle-agent-claude")),

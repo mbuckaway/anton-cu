@@ -60,7 +60,9 @@ sets; representative dispositions (full detail in the cited files):
   `Allow remote automation` gate message. `~/Library/WebDriver` is a protected/TCC location, so the
   helper is user-run. Recorded in `R-120`, RD-15, `DESIGN.md` §6.4A, the `UI-CONTRACT` route-04 card
   (now four steps) and the new `docs/runbooks/safari-automation.md`; the registry counts are unchanged
-  (9 screens / 90 controls).
+  (9 screens / 90 controls). Historical: superseded 2026-12-31 — the plist write/Full Disk Access path
+  is removed by the zero-FDA Safari setup design (`mcp.safari.check` is FDA-free and never reads the
+  plist; automation is user-enabled in Safari Settings); see the 2026-12-31 zero-FDA round below.
 - **Safari helper — Kimi Code config option** (2026-12-12): `scripts/enable-safari-mcp.sh` gained a
   `kimi` / `kimi-remove` action and a `--kimi` flag (with `enable` / `all` / `disable`) that add or
   remove the `safari-mcp` stdio entry (`/usr/bin/safaridriver --mcp`) in Kimi Code's
@@ -83,7 +85,10 @@ sets; representative dispositions (full detail in the cited files):
   "Anton-CU never turns it on" disposition above: that text is kept as history, and the runbook,
   `DESIGN.md` §6.4A, `README.md` and `KIMI-WEBBRIDGE-EXTENSION.md` now say the product performs the
   write. The user-run helper remains the zero-grant manual fallback. FDA is all-or-nothing on macOS
-  27.2, which the UI copy states; `PR-16` tracks the launch-agent grant risk.
+  27.2, which the UI copy states; `PR-16` tracks the launch-agent grant risk. Historical: superseded
+  2026-12-31 — the zero-FDA Safari setup design removes the FDA probe, the plist write/backup and
+  `mcp.safari.enable` (frozen admin ops 16: 11 + 5); `PR-16`/`RT161` are closed as superseded; see
+  the 2026-12-31 zero-FDA round below.
 - **Restart-Safari dialog** (2026-12-12): `restart-safari-dialog`, `check-safari-restart`,
   `dismiss-restart-safari`, `open-safari` on route 01. Instruct + Check Again only: quitting Safari
   for the user would need the Automation grant plus `NSAppleEventsUsageDescription`, and a signal
@@ -224,7 +229,9 @@ recorded UI residuals are dispositioned — `RC-05` Quit control closed by RE12 
 HUD origin persistence closed by `RT165`, `RE6-O4` closed under fallback (a) by `RT166`; `OPEN-1`
 and `PR-16` remain PENDING owner-run spikes `RT162`/`RT161` (the agent session lacks Full Disk
 Access; procedures in `docs/runbooks/safari-automation.md`); see the 2026-12-28 closeout round
-below.
+below. Superseded 2026-12-31: `PR-16`/`RT161` are closed as superseded by the zero-FDA Safari setup
+design; `OPEN-1` stays copy-only and `RT162` remains the one open owner-run Safari Settings checkbox
+verification (see the 2026-12-31 zero-FDA round at the end of this file).
 
 ## Round — epic-prompt gap closure (2026-12-13)
 
@@ -734,7 +741,7 @@ merges.
 
 **Pre-execution audit (delivery-auditor swarm over RE1–RE6).** Folded into RE7: `permissions.ensure`/`guide`, `desktop_access.set` and `settings.*` were registered but `not_implemented` (admin.rs:499-509) — RT71/RT72 wired them (`settings.get/set` stay RE9); `status.get` reported `desktop_access: unknown` — RT72 now reports `{"state":"available","enabled":<bool>}` (absent → default true) or `{"state":"unknown"}` only for an unreadable file; the `cu-macos/README.md` module/RT51 `codesign`/uds21-24 gap was closed; missing `ui12`/`ui13`/`ui14` Rust selectors, `up08`/`up09` and the `up::*` suite were landed; the RE6 shell defects (dead `open-*` controls, no FDA/screen-recording pane URLs, no `absent` `PermissionValue` mapping) were fixed under the sheet/prompt §1/§8/OPEN-5 scope amendment (change control, recorded in the RE7 sheet/prompt). Carried out of RE7 with owners recorded in the plan: RE1 stale sheet counts (RE10/RE11), RE3 live masked-auth-dialog proof (RE8/RE10), RE4 stubbed input seams + `click_state` regression (RE4 follow-up/RE10).
 
-**Decisions recorded during execution.** `status.get.permissions` is the four-field object (UI-DATA-MAP:145 / `ControlSpec.swift:91-97`); FDA wire tokens are `granted`/`denied`/`absent` (DESIGN §6.4) with Swift mapping `denied`→`.missing`, `absent`→`.needsAction`; `needs_fda` is never a waiter condition and never prompted (UI-DATA-MAP keeps `needs_fda:true`); the launch-agent plist adds `KeepAlive = {SuccessfulExit: false}` so the service restarts after an abnormal exit (R-101/RT74 proved a `RunAtLoad`-only job is not relaunched after `SIGKILL`); Q15 was verified on the golden host (macOS 27.4, 26D5036g) with the `privacy_and_security_root` fallback and no invented URL (no override-pane deep link exists in the system preference extension) — superseded 2026-12-31: Q15 is re-resolved with the modern `Privacy_Accessibility` extension deep link (`docs/spikes/28-settings-deep-links-macos-27-4.md`; `override_pane_verified: true`, pane `system_app_protection_override` on 27.3+, root fallback only); the `anton-tcc-arm64` `tcc-integration` lane stays `OPEN-7` (no runner/job, no workflow change) and `up09_tcc_reidentity` runs in the default integration profile with an ad-hoc-signed probe bundle (superseded 2026-12-28: the self-hosted runner `markmacmini-2` is online since 2026-12-27, the `tcc-integration` lane landed in PR #39, squash `edfed53`, and is green on `main` in CI run `52227710399`; `RT155`/`RT163` DONE, `O-13`/`OPEN-7` RESOLVED/CLOSED).
+**Decisions recorded during execution.** `status.get.permissions` is the four-field object (UI-DATA-MAP:145 / `ControlSpec.swift:91-97`); FDA wire tokens are `granted`/`denied`/`absent` (DESIGN §6.4) with Swift mapping `denied`→`.missing`, `absent`→`.needsAction`; `needs_fda` is never a waiter condition and never prompted (UI-DATA-MAP keeps `needs_fda:true`) [historical — superseded 2026-12-31: FDA is removed from the product, the permissions payload has no `full_disk_access` field and `permissions.ensure` has no `needs_fda`]; the launch-agent plist adds `KeepAlive = {SuccessfulExit: false}` so the service restarts after an abnormal exit (R-101/RT74 proved a `RunAtLoad`-only job is not relaunched after `SIGKILL`); Q15 was verified on the golden host (macOS 27.4, 26D5036g) with the `privacy_and_security_root` fallback and no invented URL (no override-pane deep link exists in the system preference extension) — superseded 2026-12-31: Q15 is re-resolved with the modern `Privacy_Accessibility` extension deep link (`docs/spikes/28-settings-deep-links-macos-27-4.md`; `override_pane_verified: true`, pane `system_app_protection_override` on 27.3+, root fallback only); the `anton-tcc-arm64` `tcc-integration` lane stays `OPEN-7` (no runner/job, no workflow change) and `up09_tcc_reidentity` runs in the default integration profile with an ad-hoc-signed probe bundle (superseded 2026-12-28: the self-hosted runner `markmacmini-2` is online since 2026-12-27, the `tcc-integration` lane landed in PR #39, squash `edfed53`, and is green on `main` in CI run `52227710399`; `RT155`/`RT163` DONE, `O-13`/`OPEN-7` RESOLVED/CLOSED).
 
 **Phase 5 review (rust-review + swift-review flocks) — fixed, none deferred.** Rust: pipelined frame drain before socket poll and reusable scratch buffer (`cu-core/src/uds/conn.rs`); dead-pid stale-lock reclaim, temp nonce retry, best-effort parent fsync and `Versioned` single-parse reads (`cu-core/src/access.rs`); typed `SignalError` with handler-disposition restore on drop (`cu-macos/src/signals.rs`, `ffi.rs`, `ServerError::Signals`); permission waiter stop seam + cached OS version (`cu-macos/src/permissions.rs`); redundant `SystemBackend` seam removed (`launchd.rs`); seam-only `status.get.permissions` reports `full_disk_access:"unknown"`; doctest=false on `cu-service`; per-run launchd test label (`up.rs`). Swift: shared `GuideReply.parse`; `hasMissingRequiredPermission` treats any non-`granted` required state as missing; `ComputerAppsModel.openError` separated from `statusError`; `GuidePane.systemSettingsURL` non-optional; `Presenter` falls back to the Privacy & Security root when the guide fails; new `ComputerAppsGuideTests` + expanded permission-probe tests. Known accepted refusals: `full_disk_access_probe` keeps `EACCES`→`Platform(EACCES)` (frozen sheet contract), `desktop_access_set` write failures keep `invalid_request` (frozen error catalogue has no storage code), and `up09_tcc_reidentity` stays in the default integration profile per `OPEN-7` (documented in `CI-AND-RELEASE.md` §2.1).
 
@@ -888,7 +895,9 @@ ShellKit full-suite runs after the merge; recorded as an observation, no fix cla
   Developer-features spike) remain PENDING: the agent session lacks Full Disk Access (`ls
   ~/Library/WebDriver` and the Safari container prefs return Operation not permitted); the
   procedures are in `docs/runbooks/safari-automation.md` and the rows stay open in
-  `docs/ui/UI-GAP-REGISTER.md` §4.
+  `docs/ui/UI-GAP-REGISTER.md` §4. Superseded 2026-12-31: `PR-16`/`RT161` are closed as superseded by
+  the zero-FDA Safari setup design; `RT162` remains the one open owner-run Safari Settings checkbox
+  verification (no FDA involved).
 
 **Verification on the closeout branch.** Rust: 4,914 tests default / 4,961 feature-on
 (`--features cu-service/debug-tap`); coverage 92.12% lines / 90.70% branches; Swift: 34 app tests /
@@ -997,7 +1006,9 @@ the stale "no verified deep link" / `privacy_and_security_root` default claims c
 **Counts.** The UI registry is **130 controls** (route 03 = **18 controls**; the permission guide
 adds the nine guide controls) and `CopyKeys` / `Localizable.xcstrings` is **318 keys**. The
 generated registry/inventory/measurements, mockups, snapshots, README and UI docs moved in Phase 4;
-PROJECTPLAN/STATUS/TODO are updated in Phase 5.
+PROJECTPLAN/STATUS/TODO are updated in Phase 5. *(Superseded later on 2026-12-31 by the zero-FDA
+Safari setup revision: **137 controls**, route counts 01=35, 02=9, 03=17, 04=22, 05=16, 06=7, 07=8,
+08=11, 09=12; `CopyKeys` **319**.)*
 
 **Verification.** Rust: 4,916 tests passed. Swift: 355 ShellKit tests, 35 app tests.
 `node scripts/gen-ui-registry.mjs --check` → 9 screens, 130 controls and copy keys OK.
@@ -1006,3 +1017,96 @@ PROJECTPLAN/STATUS/TODO are updated in Phase 5.
 Swift 90% per-file line floor remains unmet for the AppKit/SwiftUI view-and-glue files
 (`Presenter`, `App`, `PanelHostController` views/glue, and the guide/panel view files); these are
 recorded as pre-existing baselines, with no new coverage exclusion added.
+
+Also superseded by the zero-FDA revision below: this round's `permissions.ensure{needs_fda:true}`
+probe shape (the permissions payload and `permissions.ensure` now carry no `full_disk_access` and no
+`needs_fda`).
+
+## Round — 2026-12-31 zero-Full-Disk-Access Safari automation and Safari setup (topic/permission-guide working tree)
+
+**Outcome.** The owner approved the mockup changes and the zero-FDA Safari automation change landed
+on branch `topic/permission-guide` (uncommitted working tree on top of `8d486e8`; **not merged and
+not released**). Full Disk Access is removed from the product:
+- the FDA probe, `needs_fda`, and the `full_disk_access` field are removed from
+  `status.get.permissions`, `permissions.guide.permissions` and `permissions.ensure` (payload
+  `{state, accessibility, screen_recording, input_monitoring:"not_required"}`; ensure reply
+  `{ok, accessibility, screen_recording, input_monitoring}`);
+- `crates/cu-macos/src/webdriver.rs` (plist read/backup/atomic write/read-back/rollback) is deleted;
+- `mcp.safari.enable` is removed — the frozen admin op set is now **16 ops (11 + 5)**: `status.get`,
+  `settings.get`, `settings.set`, `permissions.ensure`, `permissions.guide`, `desktop_access.set`,
+  `preview.get`, `mcp.safari.get`, `mcp.safari.set`, `mcp.safari.check`, `recording.start`,
+  `recording.stop`, `recording.discard`, `recording.status`, `update.check`, `update.prepare`;
+- the error codes `webdriver_plist_denied` and `safari_restart_required` are removed;
+- `mcp.safari.check` is Full-Disk-Access-free: it spawns `/usr/bin/safaridriver` on an explicit free
+  loopback port, polls `GET /status`, sends `POST /session` with the Safari capability, classifies
+  startup stderr not-configured/`--enable`/authentication or the `Allow remote automation` gate as
+  `disabled`, a session id as `enabled`, and timeout/other as `unknown`; it never reads
+  `~/Library/WebDriver/com.apple.Safari.plist` or Safari's container preferences.
+
+**Safari activation is user-performed.** Primary path: Safari ▸ Settings ▸ Advanced ▸ Show features
+for web developers, then Safari ▸ Settings ▸ Developer ▸ Allow remote automation and external agents;
+quit Safari fully (⌘Q) and reopen. Optional fallback: the user copies `/usr/bin/safaridriver --enable`
+and pastes it into Terminal (entering their administrator password there); Anton-CU offers
+**copy-only** (`copy-safaridriver-enable`), never opens Terminal, never runs `--enable`, never uses
+`sudo`, and never asks for or stores credentials.
+
+**UI.** The Dashboard gains `safari-setup-dialog` (opened by `open-safari-setup` or the
+`toggle-safari-mcp` toggle when automation is not enabled): `safari-automation-steps`,
+`open-safari-settings`, `safari-driver-optional`, `copy-safaridriver-enable`, `close-safari-setup`,
+and `safari-setup-done` → the local Restart Safari dialog. The Browser bridge Safari card adds
+`open-safari-settings`, `safari-driver-optional`, `copy-safaridriver-enable` and 5 steps. Screens
+02/03/09 carry no FDA row, control or note: `computer-apps.note.safari-automation` replaces the FDA
+note, `onboarding.note.permissions` drops FDA, and `panel.restart-safari-dialog.body` is updated.
+`toggle-safari-mcp` sends `mcp.safari.set` only (it never enables Safari automation).
+`scripts/enable-safari-mcp.sh` is rewritten no-FDA: explicit-port probe, interactive `enable` can
+run `/usr/bin/safaridriver --enable` in the user's own terminal, no plist read/write. Decisions and
+requirements amended in place: `RD-16` (zero-FDA Safari automation, manual enable, FDA-free probe,
+no plist write, no `mcp.safari.enable`) and `R-77`/`R-84`/`R-118`/`R-119`/`R-120`/`R-121`.
+
+**Review evidence (build/review: oracle, fda, settings, docs, ux).**
+- **Oracle:** the KimiCU 0.7.10 oracle ships no Safari MCP and no Full Disk Access handling — no
+  `WebDriver`/`~/Library/WebDriver`/`AllowRemoteAutomation`/`Privacy_AllFiles` strings or anchors;
+  Safari appears only as bundle IDs in the recording classifier (`docs/KIMICU-HOW-IT-WORKS.md:428-429`),
+  and the oracle's browser path is the WebBridge extension/daemon with no browser TCC permission.
+  This confirms there is no oracle Safari automation contract to port.
+- **FDA platform facts:** on macOS 14–27.2 Full Disk Access (`kTCCServiceSystemPolicyAllFiles`) is
+  all-or-nothing per app (consent cannot be scoped to `~/Library/WebDriver`; "Files & Folders"
+  categories do not include it); on macOS 27.3+ Apple added **Choose Folders** fronted by
+  `kTCCServiceSystemPolicyPrivateFolders`, and `~/Library/WebDriver` falls in that private-folder
+  class — but there is no public API to request or inspect the grant scope, and the product chose
+  **zero-FDA** anyway (no probe, no write, no UI concept). `docs/re` has no notes on WebDriver /
+  `AllowRemoteAutomation` / `safaridriver` / FDA (`permissions-ensure.md` covers only AX + Screen
+  Recording).
+- **`safaridriver` is FDA-free and Apple-signed/entitled:** a non-FDA process can spawn it, poll
+  `GET /status` on an explicit port, and `POST /session`. On 27.4 the `safaridriver -p 0` stderr
+  port-line assumption proved unreliable, so the probe uses an explicit free loopback port — the
+  same design as the rewritten helper.
+- **Safari Settings path (owner-verified flow; contract evidence):** Safari ▸ Settings ▸ Advanced ▸
+  Show features for web developers, then Developer ▸ Allow remote automation and external agents;
+  quit Safari fully and reopen. Whether the checkbox changes `~/Library/WebDriver` on 27.4 and
+  whether Show features is a strict prerequisite is the remaining owner-run check (`RT162`).
+- **27.4 Settings pane naming:** `Privacy_Accessibility` opens **System & App Protection Override**,
+  `Privacy_ScreenCapture` opens **Screen & System Audio Recording**; `Privacy_AllFiles` loses
+  sub-pane targeting and lands on the Privacy & Security root (reproduced twice) — moot for the
+  zero-FDA product since the FDA pane link is removed.
+- **Optional command is copy-only:** `/usr/bin/safaridriver --enable` remains the user's own
+  Terminal action; the product copies the literal only.
+
+**Supersessions and open items.** `PR-16` is **closed as superseded** and `RT161` is superseded by
+this design (no FDA grant to prove, no plist write to perform — there is nothing on the launch-agent
+child path any more). `RT162` (owner-run Safari Settings checkbox verification on 27.4) **remains
+open** as the remaining manual check; the Developer-features prerequisite stays copy-only in
+`safari-automation-steps` / `safari-setup-steps` (`OPEN-1`). Earlier UI review findings — guide
+panel docking side (below vs beside/inside System Settings), duplicate onboarding dialog/inline
+guide, Accessibility copy, and 27.4 Settings pane naming — were **not** part of this change and
+remain open.
+
+**Counts and measurements.** Registry **9 screens, 137 controls** (01=35, 02=9, 03=17, 04=22, 05=16,
+06=7, 07=8, 08=11, 09=12), **319 copy keys**. Measurements: screen 02 560×683 fits; screen 03 card
+430×293 / guide 430×366; screen 04 22 controls 560×736 with scrollHeight 701; screen 09 12 controls
+560×695 fits (`fits: true`).
+
+**Verification.** Workspace tests pass; Swift: ShellKit **359 tests / 57 suites**, app **35 tests**,
+SwiftLint and SwiftFormat clean; `node scripts/gen-ui-registry.mjs --check` → 9 screens, 137 controls
+and copy keys OK; `node scripts/measure-mockups.mjs --check` → 22 route/theme measurements match.
+Pre-existing Swift view/glue coverage baselines remain (no new exclusion added).

@@ -88,9 +88,8 @@ import Testing
             let args = try #require(request["args"] as? [String: Any])
             #expect(args["needs_ax"] as? Bool == false)
             #expect(args["needs_screen"] as? Bool == false)
-            #expect(args["needs_fda"] as? Bool == true)
             #expect(args["timeout_ms"] == nil)
-            #expect(args.count == 3)
+            #expect(args.count == 2)
         }
         #expect(model.permissions.accessibility == .granted)
         #expect(model.lastError == nil)

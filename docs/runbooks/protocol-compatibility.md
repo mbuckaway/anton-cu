@@ -2,11 +2,11 @@
 
 **Status:** Current. The protocol is design-frozen in `DESIGN.md` §4.2 and §6 and implemented in
 `crates/cu-core::uds` and `crates/cu-service`: framing, `hello`, `invoke`, `cancel`, `finish_cell`,
-the additive `admin` tier (17 frozen ops), the 21-tool catalog (20 active tools in the release build;
+the additive `admin` tier (16 frozen ops), the 21-tool catalog (20 active tools in the release build;
 `debug_tap` only under the `debug-tap` feature), the 14 capabilities, the five message types, the
 update error codes, `settings.get`/`settings.set`, the four recording MCP tools, and the eight `fixtures/conformance/` client vectors (RE12 RT170). RE1–RE11 are merged to `main` (RE5 control surfaces, RE6
 app/onboarding, RE7 lifecycle, RE8 record/replay, RE9 distribution/update via PR #31, squash `68391f9`; RE10 parity closure via PR #33, squash `e6e56aa`; RE11 UI contract conformance via PR #35, squash
-`240b4ab`), and RE12 is in progress (`RT148`–`RT163` DONE; `RT160` and `RT164`–`RT171` DONE in the closeout PR; `RT161`/`RT162` PENDING owner-run). Field-by-field shapes and the
+`240b4ab`), and RE12 is in progress (`RT148`–`RT163` DONE; `RT160` and `RT164`–`RT171` DONE in the closeout PR; `RT161` is closed as superseded by the 2026-12-31 zero-FDA Safari setup design and `RT162` remains owner-run copy-only verification, no longer on the product path). The admin set drops `mcp.safari.enable` (2026-12-31) and the Safari error codes `webdriver_plist_denied` and `safari_restart_required` are removed. Field-by-field shapes and the
 `match`/`fixed` disposition of every wire element are owned by `PARITY.md`; this runbook owns
 the **compatibility rules** and the pin.
 
@@ -37,8 +37,8 @@ protocol artifact (`artifacts/kimicu-uds-protocol.json` sha256
 0.7.10 binary sha256 `30185f52695bd799246bb91abacaca1a7c895924b486e207092a866af8377398`, repo pin
 `f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca` (`fixtures/kimicu-0.7.10/manifest.json`); 14 capability
 keys (`crates/cu-core/src/uds/json/wire_keys_golden.rs` `CAPABILITY_KEYS`); eight frozen protocol
-error codes (`crates/cu-core/src/uds/dispatch.rs` `ERROR_CODES`); 17 admin ops
-(`crates/cu-service/src/admin.rs` `FROZEN_ADMIN_OPS`); recording tools
+error codes (`crates/cu-core/src/uds/dispatch.rs` `ERROR_CODES`); 16 admin ops
+(`crates/cu-service/src/admin.rs` `FROZEN_ADMIN_OPS`, 11 + 5); recording tools
 (`crates/cu-service/src/mcp/recording.rs` `TOOL_NAMES`); update error codes
 (`crates/cu-core/src/update/mod.rs` `UpdateError::error_code`). Verify the pin with
 `shasum -a 256 artifacts/kimicu-uds-protocol.json artifacts/tool-schemas.json
@@ -71,8 +71,11 @@ f7982596ce6133bf88f5e9ba5ecccbfd5acd4dca HEAD`.
    authentication: the eight frozen codes (`unauthorized`, `invalid_request`, `invalid_menu_owner`,
    `duplicate_request`, `request_not_found`, `deadline_exceeded`, `approval_required`, `cancelled`)
    plus `desktop_access_denied`. Tool-level: `stale_window`, `native_sheet_guard`, `ax_window_move`,
-   `unverifiable`. Permission and Safari: `webdriver_plist_denied` (with a recovery record naming
-   `SystemPolicyAllFiles`) and `safari_restart_required`. Recording: `session_busy`,
+   `unverifiable`. There are no Safari error codes: Safari automation has no service write path
+   (`mcp.safari.enable` and `webdriver_plist_denied`/`safari_restart_required` are removed) and
+   setup is manual UI guidance; `mcp.safari.check` returns a probe state
+   (`not_verified`/`disabled`/`enabled`/`unknown`), not a typed error (`ARCHITECTURE.md` RD-16).
+   Recording: `session_busy`,
    `invalid_session`, `consent_required`, `write_failure`, `limit_expired`, `journal_cap`,
    `traversal`; the MCP recording front-end returns the tool error `consent_denied` when consent is
    declined or unanswered. Update: `update_signature_mismatch`, `update_checksum_mismatch`,
@@ -203,12 +206,18 @@ Five version-1 message types: the four source types `hello`, `finish_cell`, `can
 - `finish_cell` requires a live, open menu-owner input session and no in-flight request; the other
   combinations are `invalid_menu_owner` or `invalid_request`.
 - `admin` carries `type:"admin"`, `admin_version: 1`, `op`, `id`, `session_id`, `args`, and reuses the
-  result envelope. The op set is frozen (`ARCHITECTURE.md` §4.2, 17 ops): `status.get`, `settings.get`,
-  `settings.set`, `permissions.ensure`, `permissions.guide`, `desktop_access.set`, `preview.get`,
-  `mcp.safari.get`, `mcp.safari.set`, `mcp.safari.check`, `mcp.safari.enable`, `recording.start`,
-  `recording.stop`, `recording.discard`, `recording.status`, `update.check`, `update.prepare`. Admin ops
-  are refused for tool-tier peers with `error_code:"unauthorized"`; only peers matching the Anton-CU
-  app identity may call them. The `session_id` must match the authenticated session. An unknown op is
+  result envelope. The op set is frozen (`ARCHITECTURE.md` §4.2, 16 ops: 11 + 5): `status.get`,
+  `settings.get`, `settings.set`, `permissions.ensure`, `permissions.guide`, `desktop_access.set`,
+  `preview.get`, `mcp.safari.get`, `mcp.safari.set`, `mcp.safari.check`, `recording.start`,
+  `recording.stop`, `recording.discard`, `recording.status`, `update.check`, `update.prepare`.
+  `mcp.safari.enable` is removed (2026-12-31 zero-FDA Safari setup; there is no Safari write path).
+  `permissions.ensure` takes `{needs_ax, needs_screen, timeout_ms?}` and replies
+  `{ok, accessibility, screen_recording, input_monitoring:"not_required"}`; `status.get.permissions`
+  is `{state, accessibility, screen_recording, input_monitoring}` and `permissions.guide.permissions`
+  is `{accessibility, screen_recording, input_monitoring}` — neither carries `full_disk_access`
+  (`ARCHITECTURE.md` RD-16; `docs/runbooks/permissions-and-tcc.md`). Admin ops are refused for
+  tool-tier peers with `error_code:"unauthorized"`; only peers matching the Anton-CU app identity
+  may call them. The `session_id` must match the authenticated session. An unknown op is
   `invalid_request`; adding an op is additive and does not change `admin_version` unless the envelope
   changes.
 

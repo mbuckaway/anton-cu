@@ -162,8 +162,8 @@ fn test_agentconfig_journal_entry_and_report_accessors() {
     assert_eq!(entry.outcome, "written");
     assert_eq!(entry.timestamp, 7);
     assert_eq!(entry.recovery, None);
-    let denied = entry.clone().with_recovery("webdriver_plist_denied");
-    assert_eq!(denied.recovery.as_deref(), Some("webdriver_plist_denied"));
+    let denied = entry.clone().with_recovery("agent_config_denied");
+    assert_eq!(denied.recovery.as_deref(), Some("agent_config_denied"));
 
     let report = DetectionReport::default();
     assert!(report.is_empty());

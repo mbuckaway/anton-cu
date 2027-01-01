@@ -10,7 +10,7 @@ import Testing
     static let statusJSON = """
     {"ok":true,"runtime_version":"0.7.10","status":"listening",
      "permissions":{"state":"available","accessibility":true,"screen_recording":false,
-       "input_monitoring":"not_required","full_disk_access":"needs_action"}}
+       "input_monitoring":"not_required"}}
     """
 
     @Test("ui09_security_local_only")
@@ -30,14 +30,13 @@ import Testing
         #expect(model.controls.map(\.a11y) == screen.controls.map(\.a11y))
         #expect(model.controls.map(\.role) == screen.controls.map(\.role))
         #expect(model.controls.map(\.copyKey) == screen.controls.map(\.copyKey))
-        #expect(model.controls.count == 13)
+        #expect(model.controls.count == 12)
         #expect(model.controls.allSatisfy { $0.role == "group" || $0.role == "status" })
         #expect(model.controls.allSatisfy { $0.kind == "panel" || $0.kind == "status-row" })
         #expect(model.controls.allSatisfy { $0.isOn == nil })
         #expect(model.permissions.accessibility == .granted)
         #expect(model.permissions.screenRecording == .missing)
         #expect(model.permissions.inputMonitoring == .notRequired)
-        #expect(model.permissions.fullDiskAccess == .needsAction)
         let accessibility = try #require(model.controls.first { $0.testID == "permission-accessibility" })
         #expect(accessibility.valueKey == "state.permission.granted")
         let posture = try #require(model.controls.first { $0.testID == "security-row-telemetry" })

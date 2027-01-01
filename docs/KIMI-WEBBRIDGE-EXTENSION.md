@@ -11,6 +11,18 @@ v2.0.41 (formerly "WebBridge"). Companion to
 > `Browser bridge` panel route is in scope, as a presentation-only seam; see
 > [`ANTON-CU-DESIGN-AND-FLOW.md`](ANTON-CU-DESIGN-AND-FLOW.md) §10.
 
+> **Supersession note (2026-12-31).** This document is a historical analysis of the original Kimi
+> WebBridge browser extension. Where §2 "Safari (setup)" below described an earlier Anton-CU Safari
+> automation write — `mcp.safari.enable`, the `~/Library/WebDriver/com.apple.Safari.plist` write
+> under Full Disk Access, and the FDA probe — **that path is superseded and removed**. Anton-CU
+> Safari automation is now a **zero-Full-Disk-Access manual enable**: the user turns on Safari ▸
+> Settings ▸ Advanced ▸ Show features for web developers and Safari ▸ Settings ▸ Developer ▸ Allow
+> remote automation and external agents and quits/reopens Safari; the UI offers an optional
+> copy-only `/usr/bin/safaridriver --enable` command (Anton-CU never opens Terminal, runs `--enable`,
+> uses `sudo`, or asks for credentials); Anton-CU never reads or writes the WebDriver plist and
+> `mcp.safari.check` is a FDA-free probe. See `docs/ARCHITECTURE.md` RD-15/RD-16,
+> `docs/REQUIREMENTS.md` `R-77`/`R-119`–`R-121`, and `docs/runbooks/safari-automation.md`.
+
 The original app is not alone: it **installs and drives a browser extension** so an AI agent
 can control the user's browser. This document covers that whole subsystem — the app-side
 installer, the extension, the local Go daemon they talk to, and what leaves the machine.
@@ -73,13 +85,23 @@ Enable it in Safari — four steps, verified 2026-12-12 on Safari 27.2.1 / macOS
    fresh Safari process; a running Safari can accept the WebDriver request and then time out after
    ~30 s, which reads as "not enabled" when it is only stale.
 
-The write is performed by the Anton-CU service itself (`mcp.safari.enable`, RD-16); the user-run helper
-`scripts/enable-safari-mcp.sh` remains the manual fallback (`enable` writes
-`AllowRemoteAutomation = true` into `~/Library/WebDriver/com.apple.Safari.plist` and probes; `test`
-probes only; `status` reads only; `disable` restores the backup). Writing the plist **does** enable the
-setting, and `safaridriver --enable` is not needed. `~/Library/WebDriver` is gated by TCC
-`kTCCServiceSystemPolicyAllFiles`, so the service needs Full Disk Access and the helper must be run from
-a shell that already has it; neither ever uses `sudo` or escalates.
+Optional fallback: if Safari's checkbox does not stick, the user pastes
+`/usr/bin/safaridriver --enable` into Terminal and enters their administrator password. Anton-CU
+provides that command as a copy-only control (`copy-safaridriver-enable`) in the Safari setup dialog
+and the Browser bridge Safari card; it never opens Terminal, never runs `--enable`, never uses
+`sudo`, and never asks for or stores credentials.
+
+**Superseded history (2026-12-12 → 2026-12-31).** An earlier Anton-CU design performed the write
+itself through the service (`mcp.safari.enable`) by writing `AllowRemoteAutomation = true` into
+`~/Library/WebDriver/com.apple.Safari.plist` under Full Disk Access. That path is removed: `mcp.safari.enable`,
+the FDA probe, the plist backup/rollback and the `webdriver_plist_denied` / `safari_restart_required`
+error codes no longer exist, and Anton-CU never reads or writes the WebDriver plist. Safari automation
+now needs no TCC permission and no Full Disk Access (RD-16). The user-run helper
+`scripts/enable-safari-mcp.sh` remains: it explains the Safari Settings path, `test` probes via an
+explicit port, `status` reads no plist and explains the probe authority, `enable` explains Safari
+Settings and in an interactive Terminal can run `/usr/bin/safaridriver --enable` inheriting the TTY
+so the password prompt stays in the user's terminal. No Full Disk Access is required and nothing
+escalates.
 Full procedure: `docs/runbooks/safari-automation.md`.
 
 To register that server with **Kimi Code**, the same helper writes the entry into
@@ -87,7 +109,7 @@ To register that server with **Kimi Code**, the same helper writes the entry int
 
 ```sh
 bash scripts/enable-safari-mcp.sh kimi            # config only: add mcpServers["safari-mcp"]
-bash scripts/enable-safari-mcp.sh enable --kimi   # enable Safari and add the entry in one pass
+bash scripts/enable-safari-mcp.sh enable --kimi   # enable Safari (Settings guidance + probe) and add the entry in one pass
 ```
 
 `kimi-remove` (or `disable --kimi`) takes it back out. The helper merges
@@ -104,16 +126,20 @@ default) writes a `safari-mcp` stdio entry (`/usr/bin/safaridriver --mcp`) into 
 of Claude Code (its CLI), Codex (`~/.codex/config.toml`), Gemini (`~/.gemini/settings.json`) and Kimi
 Code (`$KIMI_CODE_HOME/mcp.json` or `~/.kimi-code/mcp.json`, plain JSON, no `type`). It classifies an
 existing entry as absent / equivalent / conflict, never overwrites a user's entry, and journals, backs
-up, reads back and rolls back every write (RD-15; Q12). The same toggle turns the Safari setting on
-through the service, under Full Disk Access (RD-16); Anton-CU never runs `safaridriver --enable`, and
-it does **not** wrap, spawn, proxy or bundle Apple's Safari MCP server.
+up, reads back and rolls back every write (RD-15; Q12). The toggle configures agent entries only: it
+does not enable Safari automation and writes no Safari setting (RD-16). When automation is not
+enabled it opens the **Enable Safari automation** setup dialog (3-step Safari Settings instructions,
+Open Safari Settings, the optional copy-only `/usr/bin/safaridriver --enable` command, Close, and
+"I've enabled it", which opens the Restart-Safari dialog). Anton-CU never runs `safaridriver --enable`
+and does **not** wrap, spawn, proxy or bundle Apple's Safari MCP server.
 
 Anton-CU also reports whether that setting is on. The Dashboard's **Safari automation** line runs a
-short `safaridriver` probe (`GET /status` then `POST /session`) on the user's **Check status** and
-reports `Disabled`, `Enabled` or `Unknown`. A timeout (a running Safari can stall ~30 s after accepting
-the request) is `Unknown`, never `Disabled`. A missing key is `Not verified`, never "off". After a
-write, the panel asks the user to restart Safari and does not probe until it has; it never runs
-`safaridriver --enable` (`R-120`, `R-121`; `docs/ARCHITECTURE.md` RD-15, RD-16).
+short, FDA-free `safaridriver` probe (`GET /status` then `POST /session`) on the user's **Check status**
+and reports `Disabled`, `Enabled` or `Unknown` (default `Not verified`). A timeout (a running Safari can
+stall ~30 s after accepting the request) is `Unknown`, never `Disabled`; the probe never reads the
+WebDriver plist. After setup the panel asks the user to restart Safari and does not probe until it
+has; it never runs `safaridriver --enable` (`R-77`, `R-119`–`R-121`; `docs/ARCHITECTURE.md` RD-15,
+RD-16).
 
 ---
 

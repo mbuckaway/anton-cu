@@ -884,7 +884,6 @@ fn assert_admin_op_table_routes(
                 "accessibility": true,
                 "screen_recording": true,
                 "input_monitoring": "not_required",
-                "full_disk_access": "unknown",
             },
             "desktop_access": {"state": "unknown"},
             "agents": {"state": "unknown"},
@@ -925,8 +924,14 @@ fn assert_admin_op_table_routes(
     );
     assert_eq!(ADMIN_VERSION, 1);
     assert_eq!(ADMIN_OPS.len(), 11);
-    assert_eq!(FROZEN_ADMIN_OPS.len(), 17);
+    assert_eq!(FROZEN_ADMIN_OPS.len(), 16);
+    assert!(!FROZEN_ADMIN_OPS.contains(&"mcp.safari.enable"));
+    assert_eq!(
+        route_op("mcp.safari.enable", &empty, &context),
+        Err(ProtocolError::invalid_request(ERROR_UNSUPPORTED_OP))
+    );
     assert_eq!(AdminOp::parse("status.get"), Some(AdminOp::StatusGet));
+    assert_eq!(AdminOp::parse("mcp.safari.enable"), None);
     assert_eq!(AdminOp::parse("bogus.admin.op"), None);
     Ok(status)
 }

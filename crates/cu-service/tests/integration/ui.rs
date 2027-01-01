@@ -15,9 +15,7 @@ use std::time::{Duration, Instant};
 
 use cu_core::access::{DESKTOP_ACCESS_FILE, DESKTOP_ACCESS_VERSION};
 use cu_core::clock::MockClock;
-use cu_macos::permissions::{
-    FullDiskAccessError, FullDiskAccessState, PermissionRuntime, PermissionSeams,
-};
+use cu_macos::permissions::{PermissionRuntime, PermissionSeams};
 use cu_service::admin::{AdminContext, PreviewStore, route_op};
 use serde_json::{Map, Value, json};
 
@@ -31,16 +29,10 @@ fn unused_clock() -> MockClock {
     clock
 }
 
-fn runtime_seams(
-    ax: bool,
-    screen: bool,
-    fda: Result<FullDiskAccessState, FullDiskAccessError>,
-    os_version: (u32, u32),
-) -> PermissionSeams {
+fn runtime_seams(ax: bool, screen: bool, os_version: (u32, u32)) -> PermissionSeams {
     PermissionSeams {
         probe_ax: Arc::new(move || ax),
         probe_screen: Arc::new(move || screen),
-        probe_fda: Arc::new(move || fda),
         clock: Arc::new(unused_clock()),
         sleeper: Arc::new(|_| {}),
         os_version: Arc::new(move || os_version),
@@ -82,12 +74,7 @@ fn guide_reply(
 }
 
 fn assert_guide_variants(store: &PreviewStore) -> Result<(), Box<dyn std::error::Error>> {
-    let legacy = PermissionRuntime::with_seams(runtime_seams(
-        false,
-        false,
-        Ok(FullDiskAccessState::Absent),
-        (27, 2),
-    ));
+    let legacy = PermissionRuntime::with_seams(runtime_seams(false, false, (27, 2)));
     let legacy_reply = guide_reply(&legacy, store)?;
     assert_eq!(legacy_reply["ok"], json!(true));
     assert_eq!(legacy_reply["variant"], json!("legacy_accessibility"));
@@ -98,16 +85,10 @@ fn assert_guide_variants(store: &PreviewStore) -> Result<(), Box<dyn std::error:
             "accessibility": false,
             "screen_recording": false,
             "input_monitoring": "not_required",
-            "full_disk_access": "absent",
         })
     );
 
-    let unverified = PermissionRuntime::with_seams(runtime_seams(
-        true,
-        false,
-        Ok(FullDiskAccessState::Granted),
-        (27, 3),
-    ));
+    let unverified = PermissionRuntime::with_seams(runtime_seams(true, false, (27, 3)));
     let unverified_reply = guide_reply(&unverified, store)?;
     assert_eq!(
         unverified_reply["variant"],
@@ -115,13 +96,8 @@ fn assert_guide_variants(store: &PreviewStore) -> Result<(), Box<dyn std::error:
     );
     assert_eq!(unverified_reply["pane"], json!("privacy_and_security_root"));
 
-    let verified = PermissionRuntime::with_seams(runtime_seams(
-        true,
-        true,
-        Ok(FullDiskAccessState::Denied),
-        (27, 4),
-    ))
-    .with_override_pane_verified(true);
+    let verified = PermissionRuntime::with_seams(runtime_seams(true, true, (27, 4)))
+        .with_override_pane_verified(true);
     let verified_reply = guide_reply(&verified, store)?;
     assert_eq!(
         verified_reply["variant"],
@@ -138,45 +114,16 @@ fn assert_guide_variants(store: &PreviewStore) -> Result<(), Box<dyn std::error:
     Ok(())
 }
 
-fn assert_ensure_satisfied_and_fda_field(
-    store: &PreviewStore,
-) -> Result<(), Box<dyn std::error::Error>> {
-    let runtime = PermissionRuntime::with_seams(runtime_seams(
-        true,
-        true,
-        Ok(FullDiskAccessState::Granted),
-        (27, 4),
-    ));
-    let with_fda = args_object(json!({
-        "needs_ax": true,
-        "needs_screen": true,
-        "needs_fda": true,
-        "timeout_ms": 1000,
-    }));
-    let with_fda_reply = route_op("permissions.ensure", &with_fda, &context(&runtime, store))?;
-    assert_eq!(
-        with_fda_reply,
-        json!({
-            "ok": true,
-            "accessibility": true,
-            "screen_recording": true,
-            "input_monitoring": "not_required",
-            "full_disk_access": "granted",
-        })
-    );
-
-    let without_fda = args_object(json!({
+fn assert_ensure_satisfied(store: &PreviewStore) -> Result<(), Box<dyn std::error::Error>> {
+    let runtime = PermissionRuntime::with_seams(runtime_seams(true, true, (27, 4)));
+    let args = args_object(json!({
         "needs_ax": true,
         "needs_screen": false,
         "timeout_ms": 1000,
     }));
-    let without_fda_reply = route_op(
-        "permissions.ensure",
-        &without_fda,
-        &context(&runtime, store),
-    )?;
+    let reply = route_op("permissions.ensure", &args, &context(&runtime, store))?;
     assert_eq!(
-        without_fda_reply,
+        reply,
         json!({
             "ok": true,
             "accessibility": true,
@@ -184,8 +131,8 @@ fn assert_ensure_satisfied_and_fda_field(
             "input_monitoring": "not_required",
         })
     );
-    assert!(!with_fda_reply.to_string().contains("Bypass"));
-    assert!(!without_fda_reply.to_string().contains("Bypass"));
+    assert!(reply.get("full_disk_access").is_none());
+    assert!(!reply.to_string().contains("Bypass"));
     Ok(())
 }
 
@@ -209,7 +156,7 @@ fn assert_ensure_timeout_returns_current_values(
     });
     let screen_calls = Arc::new(AtomicUsize::new(0));
     let screen_counter = Arc::clone(&screen_calls);
-    let mut seams = runtime_seams(false, false, Ok(FullDiskAccessState::Absent), (27, 4));
+    let mut seams = runtime_seams(false, false, (27, 4));
     seams.probe_screen = Arc::new(move || screen_counter.fetch_add(1, Ordering::SeqCst) >= 1);
     seams.clock = Arc::new(clock);
     seams.sleeper = sleeper;
@@ -244,7 +191,7 @@ fn assert_ensure_timeout_returns_current_values(
 fn ui13_permission_guidance() -> Result<(), Box<dyn std::error::Error>> {
     let store = PreviewStore::new();
     assert_guide_variants(&store)?;
-    assert_ensure_satisfied_and_fda_field(&store)?;
+    assert_ensure_satisfied(&store)?;
     assert_ensure_timeout_returns_current_values(&store)?;
     Ok(())
 }
