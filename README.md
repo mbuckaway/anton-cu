@@ -180,10 +180,41 @@ PR #51 merged the mockup UI rebuild (squash `21f9e75`), PR #52 bumped `0.9.2` �
 (`anton-cu-0.9.3-arm64.dmg`, `anton-cu-0.9.3-arm64.pkg`, `SHA256SUMS`, `SHA256SUMS.minisig`), and
 cask PR #53 squash-merged as `eb365a6` ([`Casks/anton-cu.rb`](Casks/anton-cu.rb) at `0.9.3`).
 
+**2027-01-01 — `v1.0.0` is the current release** (supersedes the `v0.9.3` current-release state
+above and the "not merged and not released" branch notes below): PR #56 merged the permission guide,
+the Anton identity, own-code UI capture, the CLI/MCP parity and the zero-FDA Safari automation
+(squash `d04a299`; PR-head CI run `53161907436` green including `Gate success`), PR #57 bumped
+`0.9.3` → `1.0.0` (squash `e107aa3`; PR CI run `53164319860` green; `RT174` DONE), and post-merge
+`main` CI run `53166668150` on `e107aa3` is fully green (`Lint and static checks`, `Tests and
+coverage`, `Swift shell`, `UI registry`, `TCC integration`, `Gate success`). Tag `v1.0.0`
+(annotated, on `e107aa3`, pushed 2027-01-01) ran `Release` run `53168611630` fully green (`Release
+guard` → `Build and sign` → `Publish release` → `Round-trip verify` → `Release success`); release
+`v1.0.0` is non-prerelease with exactly four assets — `anton-cu-1.0.0-arm64.dmg` (3,371,738 B,
+sha256 `2bf696652f9bfc59b47332b7faff87937d4ba2a411d60b61500b1df1c83f7d0b`),
+`anton-cu-1.0.0-arm64.pkg` (2,978,393 B, sha256
+`7d1d46e0c101ca49a17ba57bee1582d3c9b03bfd0953b589a66287ee5c22e8c5`), `SHA256SUMS` (182 B) and
+`SHA256SUMS.minisig` (305 B). Cask PR #58 (`chore/cask-1.0.0`; CI run `53170216242`
+`action_required` → approved → green) squash-merged as `d15837d`;
+[`Casks/anton-cu.rb`](Casks/anton-cu.rb) reads `version "1.0.0"` with sha256 `7d1d46e0…` matching
+the `.pkg`. The cask is updated by the release pipeline's `chore(release): update the Homebrew
+cask` PR on every release, so the `## Install` commands above need no edit. Post-release smoke
+(local, 2027-01-01): all four assets downloaded; `shasum -a 256 -c SHA256SUMS` OK; `minisign -Vm
+SHA256SUMS -x SHA256SUMS.minisig -p packaging/minisign.pub` verified; DMG `spctl --assess --type
+open` accepted (Notarized Developer ID, Developer ID Application: MARK BUCKAWAY (XYXZZT45G4)); PKG
+`pkgutil --check-signature` notarization trusted, Developer ID Installer: MARK BUCKAWAY
+(XYXZZT45G4), expires 2027-12-22, and `spctl --assess --type install` accepted; mounted DMG app
+`CFBundleShortVersionString` `1.0.0`, `anton-cu --version` `1.0.0`, `codesign` flags
+`0x10000(runtime)`. Owner-run residuals remain open: the clean-host Homebrew install smoke of
+`1.0.0` (needs admin/owner) and `RT162` (owner-run Safari Settings checkbox verification on macOS
+27.4); the epic register is otherwise exhausted. This also supersedes the `RE12`/`RE13` "IN
+PROGRESS" and `RT174`–`RT176` PENDING wording above: RE12/RE13 are DONE, `RT174`–`RT176` are DONE,
+and the epic register is exhausted.
+
 **2027-01-01 — permission guide and identity/CLI/capture branch (`topic/permission-guide`,
 Phases 0–5 complete; branch tip `f9f400d` plus uncommitted working tree; not merged and not
-released).** The branch adds the guidance-only permission guide (a single floating guide docked
-left or right of System Settings inside the screen `visibleFrame`, never below; modern System
+released; superseded 2027-01-01: the branch merged to `main` via PR #56, squash `d04a299`, and
+shipped in `v1.0.0`).** The branch adds the guidance-only permission guide (a single floating guide
+docked left or right of System Settings inside the screen `visibleFrame`, never below; modern System
 Settings deep links; on macOS 27.4 the titles **System & App Protection Override** and **Screen &
 System Audio Recording**; probe-first short-circuit when both permissions are granted;
 user-started Accessibility → Screen Recording transition; first-run card only), the zero-FDA
@@ -203,6 +234,8 @@ sha256 `e6ccef24de888ba11c00db53efc7c6699d956cbfdd450fbb4185bf4dd2b7d745`;
 `scripts/fixtures-verify.sh` OK, 58 fixtures). Latest live visual comparison: 14 PASS (deltas
 11.1–19.9), 6 REVIEW, overall PASS. The branch is not merged and not released; `RT162` (owner-run
 Safari Settings checkbox verification on 27.4) and the `v1.0.0` release steps remain open.
+Superseded 2027-01-01: the branch merged via PR #56 (squash `d04a299`) and shipped in `v1.0.0`;
+the `v1.0.0` release steps are done and `RT162` remains the one owner-run residual.
 
 ## Command-line tool
 
