@@ -1,12 +1,14 @@
 //
 // Copyright (c) 2026. All rights reserved.
 //
+import AppKit
 import CoreGraphics
 import Foundation
 @testable import ShellKit
 import Testing
 
 @MainActor
+// swiftlint:disable:next type_body_length
 struct PresenterTests {
     private func makeDefaults() -> UserDefaults {
         let suite = "io.github.mbuckaway.anton-cu.tests.\(UUID().uuidString)"
@@ -199,6 +201,44 @@ struct PresenterTests {
         ])
     }
 
+    @Test("relaunch defaults to opening a new instance before terminating")
+    @MainActor
+    func relaunchDefaultsOpenNewInstance() async {
+        let appURL = URL(fileURLWithPath: "/Applications/AntonCU.app")
+        let result = await HostActions.openNewInstance(appURL) { _, _, completion in
+            completion(nil, nil)
+        }
+        var createsNewInstance = false
+        let opened = await HostActions.openNewInstance(appURL) { _, configuration, completion in
+            createsNewInstance = configuration.createsNewApplicationInstance
+            completion(NSRunningApplication.current, nil)
+        }
+
+        #expect(result == false)
+        #expect(opened == true)
+        #expect(createsNewInstance)
+    }
+
+    @Test("opening a missing app bundle reports failure through the workspace")
+    @MainActor
+    func openNewInstanceMissingBundleFails() async {
+        let opened = await HostActions.openNewInstance(URL(fileURLWithPath: "/nonexistent/AntonCU.app"))
+
+        #expect(!opened)
+    }
+
+    @Test("reads the Safari launch date safely")
+    @MainActor
+    func safariLaunchDateSafe() {
+        let date = HostActions.safariLaunchDate()
+
+        if let date {
+            #expect(date.timeIntervalSinceNow <= 0)
+        } else {
+            #expect(date == nil)
+        }
+    }
+
     @Test("relaunch opens a new bundle instance and then terminates the current app")
     func relaunchOpensNewInstanceThenTerminates() async {
         let bundle = URL(fileURLWithPath: "/Applications/AntonCU.app", isDirectory: true)
@@ -290,12 +330,45 @@ struct PresenterTests {
         await presenter.beginPermissionGuide(from: .computerApps)
 
         #expect(!presenter.isPanelVisible)
-        #expect(presenter.isOnboardingVisible)
+        #expect(!presenter.isOnboardingVisible)
         #expect(presenter.isGuideVisible)
         #expect(presenter.guide.isVisible)
         #expect(presenter.guide.isUserStarted)
         #expect(presenter.guide.phase == .accessibility)
         #expect(presenter.rememberedDestination == .computerApps)
         #expect(opened == [.accessibility])
+    }
+
+    @Test("grant-permissions does nothing when both required permissions are already granted")
+    func grantPermissionsNoOpWhenGranted() async throws {
+        let environment = try TestEnvironment()
+        defer { environment.cleanup() }
+        let server = try makeServer(environment, admin: [
+            "permissions.ensure": [.ok(ensureJSON(accessibility: true, screen: true))],
+        ])
+        defer { server.stop() }
+        var opened: [GuidePane] = []
+        let presenter = PanelPresenter(
+            client: environment.client(), defaults: makeDefaults(), openPane: { opened.append($0) },
+            relaunch: {}, guideSleep: { _ in }, guideRunTask: { _ in nil }
+        )
+        presenter.show(.dashboard)
+        presenter.push(.computerApps)
+
+        await presenter.beginPermissionGuide(from: .computerApps)
+
+        #expect(presenter.isPanelVisible)
+        #expect(presenter.currentRoute == .computerApps)
+        #expect(!presenter.isOnboardingVisible)
+        #expect(!presenter.isGuideVisible)
+        #expect(!presenter.guide.isUserStarted)
+        #expect(opened.isEmpty)
+        #expect(server.adminRequestCount(op: "permissions.ensure") == 1)
+        #expect(server.adminRequestCount(op: "permissions.guide") == 0)
+        let request = try #require(server.adminRequest(op: "permissions.ensure"))
+        let args = try #require(request["args"] as? [String: Any])
+        #expect(args["needs_ax"] as? Bool == false)
+        #expect(args["needs_screen"] as? Bool == false)
+        #expect(args.count == 2)
     }
 }

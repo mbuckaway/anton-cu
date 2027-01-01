@@ -479,7 +479,7 @@
           "origin": "structure",
           "default": null,
           "states": [],
-          "visibleWhen": null,
+          "visibleWhen": "required-permission-missing",
           "enabledWhen": null,
           "action": "nav:onboarding",
           "copyKey": "panel.grant-permissions"
@@ -681,7 +681,7 @@
       "number": "03",
       "slug": "03-permissions-onboarding",
       "title": "Permissions onboarding",
-      "description": "The floating onboarding card and its docked System Settings guide panel: Accessibility and Screen Recording, the guide step indicator (Accessibility → Screen Recording → Done), the draggable app row below macOS 27.3 or the + → Choose App row on macOS 27.3 and later, Finish & apply, and guide close.",
+      "description": "The first-run onboarding card and a separate single System Settings guide panel: the card carries the two permission rows and steps; the guide panel docks left or right of System Settings (never below) and owns the guide title, close, settings toggle, step indicator (Accessibility → Screen Recording → Done), 27.4 pane guidance (System & App Protection Override / Screen & System Audio Recording), the legacy drag row below macOS 27.3 or the + → Choose App… row on macOS 27.3 and later, live status, and Finish & apply.",
       "surface": "floating",
       "origin": "structure",
       "controls": [
@@ -764,22 +764,6 @@
           "copyKey": "onboarding.screen-recording"
         },
         {
-          "testid": "settings-accessibility-toggle",
-          "role": "button",
-          "kind": "row",
-          "owner": "host",
-          "origin": "structure",
-          "default": "Granted",
-          "states": [
-            "Granted",
-            "Missing"
-          ],
-          "visibleWhen": null,
-          "enabledWhen": null,
-          "action": "host:system-settings",
-          "copyKey": "onboarding.settings-toggle"
-        },
-        {
           "testid": "permissions-turned-on",
           "role": "button",
           "kind": "button",
@@ -823,6 +807,22 @@
           "enabledWhen": null,
           "action": "dismiss",
           "copyKey": "onboarding.close"
+        },
+        {
+          "testid": "settings-accessibility-toggle",
+          "role": "button",
+          "kind": "row",
+          "owner": "host",
+          "origin": "structure",
+          "default": "Granted",
+          "states": [
+            "Granted",
+            "Missing"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "host:system-settings",
+          "copyKey": "onboarding.settings-toggle"
         },
         {
           "testid": "guide-step-accessibility",
@@ -881,7 +881,7 @@
           "kind": "text",
           "owner": "screen",
           "origin": "structure",
-          "default": "In the Accessibility list, turn on the switch for Anton-CU. If it isn't listed, drag Anton-CU into the list, then turn it on.",
+          "default": "In System Settings ▸ Privacy & Security ▸ System & App Protection Override, click +, choose Choose App…, select Anton-CU, and approve the request.",
           "states": [
             "accessibility",
             "screen-recording",
@@ -924,7 +924,7 @@
           "kind": "text",
           "owner": "screen",
           "origin": "structure",
-          "default": "Waiting for the Accessibility switch to be turned on.",
+          "default": "Waiting for Anton-CU to be allowed in System Settings ▸ Privacy & Security ▸ System & App Protection Override.",
           "states": [
             "accessibility-waiting",
             "accessibility-on",
@@ -1795,7 +1795,7 @@
       "number": "08",
       "slug": "08-settings-updates",
       "title": "Settings & updates",
-      "description": "Proposal: general settings including a conditional language picker, user-initiated GitHub Release updates, privacy status, About, and the Security entry.",
+      "description": "General settings including a conditional language picker, user-initiated GitHub Release updates, privacy status, About, and the Security entry. The Anton mark is fixed as the app and menu-bar identity; no menu-bar icon chooser.",
       "surface": "route",
       "origin": "proposal",
       "controls": [
@@ -1827,23 +1827,6 @@
           "enabledWhen": null,
           "action": "settings.set",
           "copyKey": "settings.launch-at-login"
-        },
-        {
-          "testid": "choose-menu-bar-icon",
-          "role": "button",
-          "kind": "button",
-          "owner": "screen",
-          "origin": "proposal",
-          "default": "shield",
-          "states": [
-            "a-mark",
-            "shield",
-            "grid"
-          ],
-          "visibleWhen": null,
-          "enabledWhen": null,
-          "action": "settings.set",
-          "copyKey": "settings.menu-bar-icon"
         },
         {
           "testid": "choose-language",
@@ -1970,7 +1953,7 @@
       "number": "09",
       "slug": "09-security-local-only",
       "title": "Security & privacy",
-      "description": "Proposal: the product's local-only posture — no telemetry, no cloud, loopback-only listeners, permissions, bridge authentication, and the threat model.",
+      "description": "The product's local-only posture — no telemetry, no cloud, loopback-only listeners, permissions, bridge authentication, and the threat model.",
       "surface": "route",
       "origin": "proposal",
       "controls": [

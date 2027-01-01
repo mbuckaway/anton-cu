@@ -11,7 +11,8 @@ struct PermissionGuideView: View {
     var body: some View {
         let controls = model.controls
         VStack(alignment: .leading, spacing: 0) {
-            header(controls)
+            titleBar(controls)
+            settingsRow(controls)
             stepIndicator(controls)
             hintRow
             appAffordance(controls)
@@ -22,22 +23,48 @@ struct PermissionGuideView: View {
         .frame(width: Size.onboardingCardWidth, alignment: .leading)
         .antonPanelBackground(radius: Radius.xl)
         .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(Route.permissionsOnboarding.identifier("onboarding-guide"))
+        .accessibilityLabel(Text(verbatim: LocalizedCopy.variantValue(
+            for: "onboarding.guide", variant: model.variantIndex
+        )))
     }
 
-    private func header(_ controls: [ControlSpec]) -> some View {
+    private func titleBar(_ controls: [ControlSpec]) -> some View {
         let close = controls.spec("guide-close")
-        return HStack(alignment: .top, spacing: Space.sm) {
-            HStack(spacing: Space.sm) {
-                IconView(name: .gear, size: Size.securityIcon)
-                    .foregroundStyle(Color.antSecondaryText)
-                VariantCopyText(key: "onboarding.guide", variant: model.variantIndex)
-                    .font(.antonRowTitle)
-                    .foregroundStyle(Color.antText)
-            }
+        return HStack(alignment: .center, spacing: Space.sm) {
+            IconView(name: .gear, size: Size.securityIcon)
+                .foregroundStyle(Color.antSecondaryText)
+            VariantCopyText(key: model.titleKey, variant: model.variantIndex)
+                .font(.antonTiny.weight(.semibold))
+                .foregroundStyle(Color.antSecondaryText)
+                .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             SpecIconButton(spec: close, icon: .x, iconSize: Size.dialogClose) {
                 Task { await onAction(close.testID) }
             }
+        }
+        .padding(Inset.settingsPaneTitle)
+        .background(Color.surfaceSecondary)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(Color.antSeparator).frame(height: Size.hairline)
+        }
+    }
+
+    private func settingsRow(_ controls: [ControlSpec]) -> some View {
+        let toggle = controls.spec("settings-accessibility-toggle")
+        return HStack(alignment: .center, spacing: Size.settingsPaneRowGap) {
+            AntonMarkTile(size: Size.statusIcon, radius: Size.reconnectStatusRadius)
+            CopyText(key: "panel.dashboard")
+                .font(.antonRowTitle)
+                .foregroundStyle(Color.antText)
+            Spacer(minLength: 0)
+            SpecButton(spec: toggle, small: true) {
+                Task { await onAction(toggle.testID) }
+            }
+        }
+        .padding(Inset.settingsPaneRow)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(Color.antSeparator).frame(height: Size.hairline)
         }
     }
 
@@ -65,7 +92,9 @@ struct PermissionGuideView: View {
         .foregroundStyle(color)
         .accessibilityElement(children: .ignore)
         .accessibilityIdentifier(spec.a11y)
-        .accessibilityLabel(Text(LocalizedStringKey(spec.copyKey)))
+        .accessibilityLabel(Text(verbatim: LocalizedCopy.variantValue(
+            for: spec.copyKey, variant: spec.valueVariant
+        )))
     }
 
     private func stepOrder(_ phase: PermissionGuidePhase) -> Int {
@@ -96,13 +125,14 @@ struct PermissionGuideView: View {
     }
 
     private func dragAffordance(_ spec: ControlSpec) -> some View {
-        VStack(alignment: .leading, spacing: Space.sm) {
+        let spokenLabel = LocalizedCopy.variantValue(for: spec.copyKey, variant: model.variantIndex)
+        return VStack(alignment: .leading, spacing: Space.sm) {
             HStack(spacing: Space.sm) {
                 AppIconDragView(size: AppDragSourceView.iconSize)
                     .frame(width: AppDragSourceView.iconSize, height: AppDragSourceView.iconSize)
                     .accessibilityElement(children: .ignore)
                     .accessibilityIdentifier(spec.a11y)
-                    .accessibilityLabel(Text(LocalizedStringKey(spec.copyKey)))
+                    .accessibilityLabel(Text(verbatim: spokenLabel))
                 CopyText(key: "panel.dashboard")
                     .font(.antonRowTitle)
                     .foregroundStyle(Color.antText)
@@ -120,10 +150,9 @@ struct PermissionGuideView: View {
     }
 
     private func chooseAppRow(_ spec: ControlSpec) -> some View {
-        HStack(alignment: .center, spacing: Space.sm) {
-            Image(nsImage: AppDragSourceView.iconImage(size: AppDragSourceView.iconSize))
-                .resizable()
-                .frame(width: AppDragSourceView.iconSize, height: AppDragSourceView.iconSize)
+        let spokenLabel = LocalizedCopy.variantValue(for: spec.copyKey, variant: model.variantIndex)
+        return HStack(alignment: .center, spacing: Space.sm) {
+            AntonMarkTile(size: AppDragSourceView.iconSize, radius: 12)
             VStack(alignment: .leading, spacing: Space.xs) {
                 HStack(spacing: Space.sm) {
                     CopyText(key: "panel.dashboard")
@@ -146,7 +175,7 @@ struct PermissionGuideView: View {
         .padding(.top, Space.md)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier(spec.a11y)
-        .accessibilityLabel(Text(LocalizedStringKey(spec.copyKey)))
+        .accessibilityLabel(Text(verbatim: spokenLabel))
     }
 
     private var statusLine: some View {

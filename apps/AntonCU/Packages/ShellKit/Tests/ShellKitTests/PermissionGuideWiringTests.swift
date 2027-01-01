@@ -6,6 +6,7 @@ import Foundation
 import Testing
 
 @MainActor
+// swiftlint:disable:next type_body_length
 @Suite(.serialized) struct PermissionGuideWiringTests {
     private func makeDefaults() -> UserDefaults {
         let suite = "io.github.mbuckaway.anton-cu.guidewiring.\(UUID().uuidString)"
@@ -119,6 +120,7 @@ import Testing
 
         #expect(opened == [.accessibility])
         #expect(presenter.isGuideVisible)
+        #expect(!presenter.isOnboardingVisible)
         #expect(presenter.guide.isUserStarted)
         #expect(presenter.rememberedDestination == .computerApps)
     }
@@ -131,7 +133,7 @@ import Testing
             "permissions.guide": [.ok(guideJSON(
                 variant: "legacy_accessibility", pane: "accessibility", accessibility: true, screen: true
             ))],
-            "permissions.ensure": [.ok(ensureJSON(accessibility: true, screen: true))],
+            "permissions.ensure": [.ok(ensureJSON(accessibility: false, screen: false))],
         ])
         defer { server.stop() }
         let sink = PresenterTaskSink()
@@ -228,6 +230,7 @@ import Testing
 
         #expect(opened == [.accessibility, .accessibility])
         #expect(presenter.isGuideVisible)
+        #expect(!presenter.isOnboardingVisible)
         #expect(presenter.guide.phase == .accessibility)
     }
 
@@ -276,6 +279,32 @@ import Testing
 
         #expect(!presenter.isGuideVisible && !presenter.isOnboardingVisible)
         #expect(presenter.currentRoute == .dashboard)
+    }
+
+    @Test("a guide load failure never shows the legacy guide copy")
+    func guideLoadFailureDoesNotFallBackToLegacyCopy() async throws {
+        let environment = try TestEnvironment()
+        defer { environment.cleanup() }
+        let server = try makeServer(environment, admin: [
+            "permissions.ensure": [.ok(ensureJSON(accessibility: false, screen: false))],
+            "permissions.guide": [.notImplemented("permissions.guide")],
+        ])
+        defer { server.stop() }
+        var opened: [GuidePane] = []
+        let presenter = PanelPresenter(
+            client: environment.client(), defaults: makeDefaults(), openPane: { opened.append($0) },
+            relaunch: {}, guideSleep: { _ in }, guideRunTask: { _ in nil }
+        )
+        presenter.show(.dashboard)
+
+        await presenter.beginPermissionGuide(from: .dashboard)
+
+        #expect(opened == [.accessibility])
+        #expect(!presenter.isGuideVisible)
+        #expect(!presenter.guide.isUserStarted)
+        #expect(presenter.guide.variant == nil)
+        #expect(presenter.onboarding.guideVariant == nil)
+        #expect(presenter.onboarding.guideState == .unavailable(.unavailable(op: "permissions.guide")))
     }
 }
 

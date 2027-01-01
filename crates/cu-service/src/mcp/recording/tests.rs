@@ -13,7 +13,7 @@ use super::{
     consent_denied_value, recording_tool_names, requires_consent, run,
 };
 use crate::mcp::client::{ClientError, MockToolClient};
-use crate::mcp::result::{ERROR_CODE_INVALID_ARGUMENTS, ERROR_MALFORMED_ARGUMENTS};
+use crate::mcp::result::{ERROR_CODE_INVALID_ARGUMENTS, ERROR_MALFORMED_ARGUMENTS, ToolReply};
 use crate::mcp::server::{
     DIAGNOSTIC_PREFIX, EXIT_FAILURE, EXIT_OK, MCP_PROTOCOL_VERSION, SERVER_NAME,
 };
@@ -62,11 +62,12 @@ fn expect_admin(
     arguments: &Map<String, Value>,
     result: Result<Value, ClientError>,
 ) {
+    let reply = result.map(ToolReply::value_only);
     client
         .expect_call_admin()
         .with(eq(op.to_owned()), eq(arguments.clone()))
         .times(1)
-        .returning(move |_, _| result.clone());
+        .returning(move |_, _| reply.clone());
 }
 
 fn start_request(method: &str, arguments: Map<String, Value>) -> Value {
@@ -1288,4 +1289,68 @@ fn test_recording_run_tools_call_transport_error_returns_json_rpc_error()
         format!("{DIAGNOSTIC_PREFIX}error -32000: unsupported method\n")
     );
     Ok(())
+}
+
+#[test]
+fn test_recording_admin_helpers_map_every_tool_and_unknown() {
+    // Arrange
+    let start = "event_stream_start";
+    let status = "event_stream_status";
+    let stop = "event_stream_stop";
+    let start_task = "event_stream_start_task";
+
+    // Act
+    let ops = [
+        super::admin_op(start),
+        super::admin_op(status),
+        super::admin_op(stop),
+        super::admin_op(start_task),
+        super::admin_op("bogus"),
+    ];
+
+    // Assert
+    assert_eq!(
+        ops,
+        [
+            Some("recording.start"),
+            Some("recording.status"),
+            Some("recording.stop"),
+            Some("recording.start"),
+            None,
+        ]
+    );
+}
+
+#[test]
+fn test_recording_admin_arguments_cover_consent_task_only_and_session() {
+    // Arrange
+    let stop = "event_stream_stop";
+    let start = "event_stream_start";
+    let start_task = "event_stream_start_task";
+    let status = "event_stream_status";
+
+    // Act
+    let start_args = super::admin_arguments(start, Some("session-1"));
+    let task_args = super::admin_arguments(start_task, None);
+    let stop_with_session = super::admin_arguments(stop, Some("session-1"));
+    let stop_without_session = super::admin_arguments(stop, None);
+    let status_args = super::admin_arguments(status, Some("ignored"));
+    let unknown = super::admin_arguments("bogus", None);
+
+    // Assert
+    assert_eq!(start_args, Some(arguments(&[("consent", json!(true))])));
+    assert_eq!(
+        task_args,
+        Some(arguments(&[
+            ("consent", json!(true)),
+            ("task_only", json!(true)),
+        ]))
+    );
+    assert_eq!(
+        stop_with_session,
+        Some(arguments(&[("session_id", json!("session-1"))]))
+    );
+    assert_eq!(stop_without_session, Some(Map::new()));
+    assert_eq!(status_args, Some(Map::new()));
+    assert_eq!(unknown, None);
 }

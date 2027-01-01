@@ -29,6 +29,8 @@ serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 # RT93: the user-initiated GitHub Releases download (ureq stays out of cu-core).
 ureq = { workspace = true }
+# Phase 4 task 4.5: the CLI command tree and subcommand flags.
+clap = { workspace = true }
 
 [dev-dependencies]
 # RT14 unit tests mock the app-lister seam through the shipped feature.

@@ -8,11 +8,15 @@ import Testing
 
 @MainActor
 @Suite(.serialized) struct PanelHostControllerTests {
+    private func makeDefaults() -> UserDefaults {
+        let suite = "io.github.mbuckaway.anton-cu.panelhost.\(UUID().uuidString)"
+        return UserDefaults(suiteName: suite) ?? .standard
+    }
+
     private func makePresenter(
         openPane: @escaping (GuidePane) -> Void = { _ in }
     ) -> PanelPresenter {
-        let suite = "io.github.mbuckaway.anton-cu.panelhost.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite) ?? .standard
+        let defaults = makeDefaults()
         let configuration = UDSClientConfiguration(
             socketPath: "/tmp/antoncu-panelhost-missing.sock",
             tokenPath: "/tmp/antoncu-panelhost-missing.token"
@@ -66,9 +70,28 @@ import Testing
     }
 
     @Test("the host controller opens the onboarding card and permission guide")
-    func hostOpensOnboardingAndGuide() async {
+    func hostOpensOnboardingAndGuide() async throws {
         _ = NSApplication.shared
-        let presenter = makePresenter()
+        let environment = try TestEnvironment()
+        defer { environment.cleanup() }
+        var configuration = FakeRuntimeConfiguration()
+        configuration.adminReplies = [
+            "permissions.guide": [.ok("""
+            {"ok":true,"variant":"legacy_accessibility","pane":"accessibility",
+             "permissions":{"accessibility":false,"screen_recording":false}}
+            """)],
+            "permissions.ensure": [.ok("""
+            {"ok":true,"accessibility":false,"screen_recording":false,
+             "input_monitoring":"not_required"}
+            """)],
+        ]
+        let server = try FakeRuntimeServer(environment: environment, configuration: configuration)
+        server.start()
+        defer { server.stop() }
+        let presenter = PanelPresenter(
+            client: environment.client(), defaults: makeDefaults(), openPane: { _ in },
+            relaunch: {}, guideSleep: { _ in }, guideRunTask: { _ in nil }
+        )
         let statusItem = makeStatusItem()
         defer { NSStatusBar.system.removeStatusItem(statusItem) }
         let controller = PanelHostController(presenter: presenter, statusItem: statusItem)
@@ -79,8 +102,45 @@ import Testing
 
         await controller.openPermissionGuide()
         #expect(presenter.isGuideVisible)
+        #expect(!presenter.isOnboardingVisible)
         #expect(presenter.guide.isUserStarted)
         presenter.closePermissionGuide()
+    }
+
+    @Test("opening the onboarding card triggers exactly one panelDidOpen")
+    func onboardingOpensWithSinglePanelDidOpen() async throws {
+        _ = NSApplication.shared
+        let environment = try TestEnvironment()
+        defer { environment.cleanup() }
+        var configuration = FakeRuntimeConfiguration()
+        configuration.adminReplies = [
+            "permissions.guide": [.ok("""
+            {"ok":true,"variant":"legacy_accessibility","pane":"accessibility",
+             "permissions":{"accessibility":false,"screen_recording":false}}
+            """)],
+            "permissions.ensure": [.ok("""
+            {"ok":true,"accessibility":false,"screen_recording":false,
+             "input_monitoring":"not_required"}
+            """)],
+        ]
+        let server = try FakeRuntimeServer(environment: environment, configuration: configuration)
+        server.start()
+        defer { server.stop() }
+        let presenter = PanelPresenter(
+            client: environment.client(), defaults: makeDefaults(), openPane: { _ in },
+            relaunch: {}, guideSleep: { _ in }, guideRunTask: { _ in nil }
+        )
+        let controller = OnboardingWindowController(presenter: presenter)
+
+        await presenter.raiseOnboarding(from: .dashboard)
+        for _ in 0 ..< 200 where server.adminRequestCount(op: "permissions.ensure") == 0 {
+            await Task.yield()
+        }
+
+        #expect(controller.panel.isVisible)
+        #expect(server.adminRequestCount(op: "permissions.ensure") == 1)
+        #expect(server.adminRequestCount(op: "permissions.guide") == 2)
+        _ = presenter.dismissOnboarding()
     }
 
     @Test("the onboarding window controller shows and hides its panel")

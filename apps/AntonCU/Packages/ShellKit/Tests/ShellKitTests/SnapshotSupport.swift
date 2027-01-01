@@ -18,11 +18,21 @@ private func dummyDefaults(_ name: String) -> UserDefaults {
 
 @MainActor
 enum RouteControls {
+    static func makeOnboardingGuide() -> PermissionGuideModel {
+        let guide = PermissionGuideModel(client: dummyClient())
+        guide.begin(
+            variant: .legacyAccessibility,
+            pane: .accessibility,
+            permissions: PermissionSnapshot()
+        )
+        return guide
+    }
+
     private static func onboardingColumns() -> [[ControlSpec]] {
         let onboarding = OnboardingModel(
             client: dummyClient(), defaults: dummyDefaults("onboarding")
         )
-        let guide = PermissionGuideModel(client: dummyClient())
+        let guide = makeOnboardingGuide()
         return [onboarding.controls, guide.controls]
     }
 
@@ -77,9 +87,9 @@ enum RouteHost {
             return AnyView(ComputerAppsView(model: presenter.computerApps, presenter: presenter))
         case .permissionsOnboarding:
             let model = OnboardingModel(client: client, defaults: defaults)
-            let guide = PermissionGuideModel(client: client)
+            let guide = RouteControls.makeOnboardingGuide()
             return AnyView(HStack(alignment: .top, spacing: Space.xl) {
-                OnboardingCard(model: model, showsInlineGuide: false) { await model.handle($0) }
+                OnboardingCard(model: model) { await model.handle($0) }
                 PermissionGuideView(model: guide) { _ in }
             })
         case .browserBridge:

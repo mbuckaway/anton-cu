@@ -42,4 +42,38 @@ struct DesignSystemTests {
         let text = LocalizedCopy.footerVersion(runtime: nil)
         #expect(!text.contains("%@"))
     }
+
+    @Test("loads the Anton mark as a template image")
+    func antonMarkTemplateImage() throws {
+        let image = try #require(AntonMarkAsset.templateImage)
+
+        #expect(image.isTemplate)
+        #expect(image.size == CGSize(width: 20, height: 13))
+    }
+
+    @Test("the Anton mark imageset and app icon carry the pinned PNGs")
+    func antonBrandAssetsExist() throws {
+        let mark = "apps/AntonCU/Packages/ShellKit/Sources/ShellKit/Resources/Assets.xcassets/AntonMark.imageset"
+        let contents = try RepoPaths.text(at: "\(mark)/Contents.json")
+        #expect(contents.contains("template-rendering-intent"))
+        #expect(contents.contains("AntonMark.png"))
+        #expect(contents.contains("AntonMark@2x.png"))
+        #expect(contents.contains("AntonMark@3x.png"))
+        let markFiles = ["AntonMark.png", "AntonMark@2x.png", "AntonMark@3x.png"]
+        for file in markFiles {
+            let data = try RepoPaths.data(at: "\(mark)/\(file)")
+            #expect(data.starts(with: [0x89, 0x50, 0x4E, 0x47]))
+        }
+
+        let icon = "apps/AntonCU/Sources/AntonCU/Resources/Assets.xcassets/AppIcon.appiconset"
+        let iconFiles = [
+            "icon_16x16.png", "icon_16x16@2x.png", "icon_32x32.png", "icon_32x32@2x.png",
+            "icon_128x128.png", "icon_128x128@2x.png", "icon_256x256.png", "icon_256x256@2x.png",
+            "icon_512x512.png", "icon_512x512@2x.png",
+        ]
+        for file in iconFiles {
+            let data = try RepoPaths.data(at: "\(icon)/\(file)")
+            #expect(data.starts(with: [0x89, 0x50, 0x4E, 0x47]))
+        }
+    }
 }

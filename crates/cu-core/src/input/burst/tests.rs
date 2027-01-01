@@ -10,7 +10,7 @@ use crate::platform::WindowBounds;
 use super::{
     BurstContextKey, BurstContextPolicy, BurstContextSnapshot, BurstDecision,
     DEFAULT_TTL_MILLISECONDS, FRAME_EPSILON, FrameProbe, INVALIDATE_MASK, SKIP_MASK, TTL_ENV,
-    TTL_PROVENANCE_ENV, apply_decision, decide, frame_matches, ttl_milliseconds, verify_after,
+    apply_decision, decide, frame_matches, ttl_milliseconds, verify_after,
 };
 
 const PID: i32 = 42;
@@ -191,7 +191,6 @@ mod r#in {
         assert_eq!(DEFAULT_TTL_MILLISECONDS, 2000);
         assert_eq!(FRAME_EPSILON, 2.0);
         assert_eq!(TTL_ENV, "ANTON_CU_BURST_CONTEXT_MS");
-        assert_eq!(TTL_PROVENANCE_ENV, "KIMI_CU_BURST_CONTEXT_MS");
         assert_eq!(policy.ttl_milliseconds(), 2000);
         Ok(())
     }

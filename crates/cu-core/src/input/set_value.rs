@@ -5,10 +5,9 @@
 //! The native-sheet fast path writes `AXValue` and compares the immediate
 //! readback. A CEF text role re-dispatches as encoded `type_text` arguments.
 //! Electron targets use the staged background replacement, or the legacy
-//! focus-click-then-`AXValue` path when `ANTON_CU_SET_VALUE_AXWRITE_FIRST=0`
-//! (`KIMI_CU_*` remains provenance only). Other targets click focus and write
-//! `AXValue`. Readback polls up to 2.0 s at 0.1 s on the injected clock and
-//! reports a mismatch without retrying.
+//! focus-click-then-`AXValue` path when `ANTON_CU_SET_VALUE_AXWRITE_FIRST=0`.
+//! Other targets click focus and write `AXValue`. Readback polls up to 2.0 s at
+//! 0.1 s on the injected clock and reports a mismatch without retrying.
 
 pub mod electron;
 
@@ -63,9 +62,6 @@ pub const AX_SEARCH_FIELD_ROLE: &str = "AXSearchField";
 
 /// The target environment key that selects the legacy `AXValue`-first path.
 pub const AXWRITE_FIRST_ENV: &str = electron::AXWRITE_FIRST_ENV;
-
-/// The 0.7.10 provenance environment key; the target never reads it.
-pub const AXWRITE_FIRST_PROVENANCE_ENV: &str = electron::AXWRITE_FIRST_PROVENANCE_ENV;
 
 /// The exact prefix of the readback mismatch text.
 pub const MISMATCH_PREFIX: &str = "AXValue write did not verify exact value; observed ";

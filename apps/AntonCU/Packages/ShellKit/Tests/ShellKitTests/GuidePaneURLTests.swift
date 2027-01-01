@@ -31,7 +31,7 @@ struct GuidePaneURLTests {
         ),
         (
             .systemAppProtectionOverride,
-            "x-apple.systempreferences:com.apple.preference.security"
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
         ),
         (
             .screenRecording,

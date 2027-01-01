@@ -43,10 +43,10 @@ import Testing
         #expect(model.controls.map(\.a11y) == screen.controls.map(\.a11y))
         #expect(model.controls.map(\.role) == screen.controls.map(\.role))
         #expect(model.controls.map(\.copyKey) == screen.controls.map(\.copyKey))
-        #expect(model.controls.count == 11)
+        #expect(model.controls.count == 10)
         #expect(model.launchAtLogin == true)
-        #expect(model.menuBarIcon == .shield)
         #expect(model.runtimeVersion == "0.7.10")
+        #expect(!model.controls.map(\.testID).contains("choose-menu-bar-icon"))
         #expect(model.showsLanguagePicker == false)
         #expect(model.controls.first { $0.testID == "choose-language" }?.isVisible == false)
         #expect(model.controls.map(\.copyKey).contains("settings.provenance"))
@@ -103,7 +103,7 @@ import Testing
         #expect(label == "Update status")
         #expect(badge.valueKey == "state.update.available")
         #expect(badge.a11y == "anton-cu.settings-updates.update-state")
-        #expect(model.controls.count == 11)
+        #expect(model.controls.count == 10)
     }
 
     @Test("the three-press button label variant follows the staged update")
@@ -133,8 +133,8 @@ import Testing
         #expect(model.staged == true)
     }
 
-    @Test("validates the menu-bar icon against the allow-list and reports an unknown value")
-    func unknownMenuBarIconFallsBack() async throws {
+    @Test("ignores the menu_bar_icon wire field and exposes no chooser control")
+    func ignoresMenuBarIconWireField() async throws {
         let environment = try TestEnvironment()
         defer { environment.cleanup() }
         let server = try makeServer(environment, admin: [
@@ -146,9 +146,13 @@ import Testing
         )
 
         await model.panelDidOpen()
+        await model.handle("choose-menu-bar-icon")
 
-        #expect(model.menuBarIcon == .shield)
-        #expect(model.unknownIconReported == true)
+        #expect(model.controls.count == 10)
+        #expect(!model.controls.map(\.testID).contains("choose-menu-bar-icon"))
+        #expect(!model.texts.map(\.copyKey).contains("settings.menu-bar-icon"))
+        #expect(model.writeError == nil)
+        #expect(server.adminRequestCount(op: "settings.set") == 0)
     }
 
     @Test("shows the language picker only with more than one localization and persists shell-locally")
@@ -183,7 +187,7 @@ import Testing
         defer { environment.cleanup() }
         let server = try makeServer(environment, admin: [
             "settings.get": [.ok(settingsJSON)],
-            "settings.set": [.ok(#"{"ok":true,"launch_at_login":true,"menu_bar_icon":"grid"}"#)],
+            "settings.set": [.ok(#"{"ok":true,"launch_at_login":false,"menu_bar_icon":"grid"}"#)],
             "update.check": [.ok(#"{"ok":true,"state":"available"}"#)],
         ])
         defer { server.stop() }
@@ -193,10 +197,15 @@ import Testing
         await model.panelDidOpen()
 
         await model.handle("choose-menu-bar-icon")
+        #expect(server.adminRequestCount(op: "settings.set") == 0)
+
+        await model.handle("toggle-launch-at-login")
         #expect(server.adminRequestCount(op: "settings.set") == 1)
         let args = try #require(server.adminRequest(op: "settings.set")?["args"] as? [String: Any])
-        #expect(args["menu_bar_icon"] as? String == "grid")
-        #expect(model.menuBarIcon == .grid)
+        #expect(args["launch_at_login"] as? Bool == false)
+        #expect(args["menu_bar_icon"] == nil)
+        #expect(args.count == 1)
+        #expect(model.launchAtLogin == false)
 
         await model.handle("settings-check-updates")
         #expect(server.adminRequestCount(op: "update.check") == 1)

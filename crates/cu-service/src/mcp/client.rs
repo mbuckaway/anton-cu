@@ -17,7 +17,7 @@ use cu_core::paths::InstallPaths;
 use cu_core::uds::conn::Connection;
 use serde_json::{Map, Value, json};
 
-use super::result;
+use super::result::{self, ToolReply};
 
 /// The protocol name of the version-1 wire.
 pub const PROTOCOL: &str = "ANTON-CU-UDS-1";
@@ -92,21 +92,21 @@ pub struct ToolCall {
 /// The tool-call boundary of the stdio loop.
 #[cfg_attr(test, mockall::automock)]
 pub trait ToolClient {
-    /// Run one tool call and return the tool's `value` JSON.
+    /// Run one tool call and return the tool reply with its value and attachments.
     ///
     /// # Errors
     ///
     /// Return [`ClientError`] for a transport refusal or an unreachable
-    /// service. A tool failure is an `Ok` value carrying `ok:false`.
-    fn call_tool(&mut self, call: ToolCall) -> Result<Value, ClientError>;
+    /// service. A tool failure is an `Ok` reply whose value carries `ok:false`.
+    fn call_tool(&mut self, call: ToolCall) -> Result<ToolReply, ClientError>;
 
-    /// Run one admin op and return the op's `value` JSON.
+    /// Run one admin op and return the op reply with its value and attachments.
     ///
     /// # Errors
     ///
     /// Return [`ClientError`] for a transport refusal or an unreachable
-    /// service. An op failure is an `Ok` value carrying `ok:false`.
-    fn call_admin(&mut self, op: &str, args: Map<String, Value>) -> Result<Value, ClientError>;
+    /// service. An op failure is an `Ok` reply whose value carries `ok:false`.
+    fn call_admin(&mut self, op: &str, args: Map<String, Value>) -> Result<ToolReply, ClientError>;
 }
 
 /// One length-prefixed UDS message channel.
@@ -273,7 +273,7 @@ impl<C: FrameChannel> UdsClient<C> {
         method: &str,
         arguments: Map<String, Value>,
         deadline_ms: Option<i64>,
-    ) -> Result<Value, ClientError> {
+    ) -> Result<ToolReply, ClientError> {
         let session_id = self.ensure_session()?;
         self.next_request = self.next_request.saturating_add(1);
         let request_id = format!("mcp-{}", self.next_request);
@@ -300,7 +300,7 @@ impl<C: FrameChannel> UdsClient<C> {
     }
 
     /// Send one `admin` op over the session and map the reply.
-    fn admin_raw(&mut self, op: &str, args: Map<String, Value>) -> Result<Value, ClientError> {
+    fn admin_raw(&mut self, op: &str, args: Map<String, Value>) -> Result<ToolReply, ClientError> {
         let session_id = self.ensure_session()?;
         self.next_request = self.next_request.saturating_add(1);
         let request_id = format!("mcp-{}", self.next_request);
@@ -323,11 +323,11 @@ impl<C: FrameChannel> UdsClient<C> {
 }
 
 impl<C: FrameChannel> ToolClient for UdsClient<C> {
-    fn call_tool(&mut self, call: ToolCall) -> Result<Value, ClientError> {
+    fn call_tool(&mut self, call: ToolCall) -> Result<ToolReply, ClientError> {
         self.invoke_raw(&call.method, call.arguments, call.deadline_ms)
     }
 
-    fn call_admin(&mut self, op: &str, args: Map<String, Value>) -> Result<Value, ClientError> {
+    fn call_admin(&mut self, op: &str, args: Map<String, Value>) -> Result<ToolReply, ClientError> {
         self.admin_raw(op, args)
     }
 }

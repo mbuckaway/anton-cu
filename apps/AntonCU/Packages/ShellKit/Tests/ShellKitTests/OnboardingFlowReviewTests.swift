@@ -201,7 +201,11 @@ import Testing
         await presenter.handleOnboardingAction("settings-accessibility-toggle")
 
         #expect(opened == [expected])
-        #expect(presenter.isOnboardingVisible)
+        #expect(!presenter.isOnboardingVisible)
+        #expect(presenter.isGuideVisible)
+        let expectedVariant: GuideVariant = variant == "legacy_accessibility"
+            ? .legacyAccessibility : .systemAppProtectionOverride
+        #expect(presenter.guide.variant == expectedVariant)
         let forbidden = "By" + "pass"
         let keys = try CatalogFixture.allKeys().filter { $0.hasPrefix("onboarding.") }
         for key in keys {

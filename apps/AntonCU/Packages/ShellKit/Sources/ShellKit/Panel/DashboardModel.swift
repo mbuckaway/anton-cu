@@ -68,6 +68,11 @@ final class DashboardModel {
     /// Variant index of `panel.permissions.summary` for the live `status.get` permissions.
     /// 0 both granted, 1 Screen Recording missing, 2 Accessibility missing, 3 both missing,
     /// 4 checking before the reply, 5 unavailable or unknown values.
+    var showsPermissionsSection: Bool {
+        guard let snapshot else { return true }
+        return !snapshot.permissions.requiredGranted
+    }
+
     var permissionSummaryVariant: Int {
         guard let snapshot else {
             return statusError == nil ? 4 : 5
@@ -376,7 +381,8 @@ final class DashboardModel {
                 vis: restartPending),
             ctl(route, "check-safari-restart", "button", "button", "panel.check-safari-restart", vis: restartPending),
             ctl(route, "open-safari", "button", "button", "panel.open-safari", vis: restartPending),
-            ctl(route, "grant-permissions", "button", "button", "panel.grant-permissions"),
+            ctl(route, "grant-permissions", "button", "button", "panel.grant-permissions",
+                vis: showsPermissionsSection),
             ctl(route, "open-settings", "button", "icon-button", "panel.open-settings"),
             ctl(route, "check-updates", "button", "button", "panel.check-updates",
                 v: updateStateKey),

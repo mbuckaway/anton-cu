@@ -63,8 +63,13 @@ public final class PermissionGuidePanelController {
     let panel: GuidePanel
     private let hosting: NSHostingView<PermissionGuideView>
     private let tracker: SettingsWindowTracker
+    private var screenObserver: NSObjectProtocol?
 
-    public init(presenter: PanelPresenter) {
+    public convenience init(presenter: PanelPresenter) {
+        self.init(presenter: presenter, tracker: SettingsWindowTracker())
+    }
+
+    init(presenter: PanelPresenter, tracker: SettingsWindowTracker) {
         self.presenter = presenter
         let size = CGSize(width: Size.onboardingCardWidth, height: 320)
         panel = GuidePanel(size: size)
@@ -74,9 +79,21 @@ public final class PermissionGuidePanelController {
         hosting.frame = NSRect(origin: .zero, size: size)
         panel.contentView = hosting
         panel.applyRoundedMask()
-        tracker = SettingsWindowTracker()
+        self.tracker = tracker
         presenter.onGuideVisibilityChanged = { [weak self] visible in
             self?.setVisible(visible)
+        }
+        presenter.guide.onPhaseChanged = { [weak self] in
+            self?.relayout()
+        }
+        screenObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.relayout()
+            }
         }
         if presenter.isGuideVisible {
             setVisible(true)
@@ -92,19 +109,34 @@ public final class PermissionGuidePanelController {
         }
     }
 
-    private func show() {
+    private func measuredSize() -> CGSize {
         hosting.layoutSubtreeIfNeeded()
         let fitting = hosting.fittingSize
-        let size = CGSize(
+        return CGSize(
             width: max(fitting.width, Size.onboardingCardWidth),
             height: max(fitting.height, PermissionGuidePanelStyle.minimumHeight)
         )
+    }
+
+    private func show() {
+        let size = measuredSize()
         hosting.frame = NSRect(origin: .zero, size: size)
         panel.setContentSize(size)
+        let frame = tracker.dockFrame(panelSize: size)
+        panel.setFrame(frame, display: false)
         panel.orderFrontRegardless()
         tracker.start(
             panelSize: { [weak panel] in panel?.frame.size ?? size },
             reposition: { [weak panel] frame in panel?.setFrameOrigin(frame.origin) }
         )
+    }
+
+    private func relayout() {
+        guard panel.isVisible else { return }
+        let size = measuredSize()
+        hosting.frame = NSRect(origin: .zero, size: size)
+        panel.setContentSize(size)
+        let frame = tracker.dockFrame(panelSize: size)
+        panel.setFrame(frame, display: true)
     }
 }

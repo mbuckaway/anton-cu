@@ -18,8 +18,8 @@ public enum CopyKeys {
     computer-apps.permission-accessibility computer-apps.open-accessibility
     computer-apps.permission-screen-recording computer-apps.open-screen-recording
     computer-apps.permission-input-monitoring computer-apps.security-line computer-apps.check-updates onboarding.card
-    onboarding.guide onboarding.close onboarding.accessibility onboarding.screen-recording
-    onboarding.settings-toggle onboarding.turned-on onboarding.finish
+    onboarding.guide onboarding.guide.screen-recording onboarding.close onboarding.accessibility
+    onboarding.screen-recording onboarding.settings-toggle onboarding.turned-on onboarding.finish
     browser-bridge.title browser-bridge.state.not-installed browser-bridge.state.verifying
     browser-bridge.state.connected browser-bridge.state.failed browser-bridge.choose-chrome
     browser-bridge.choose-edge browser-bridge.install browser-bridge.safari-support browser-bridge.safari-steps
@@ -33,7 +33,7 @@ public enum CopyKeys {
     recording.hud recording.grip recording.timer recording.stop recording.discard recording.cancel-discard
     recording.confirm-discard preview.window preview.close preview.state.waiting preview.state.live
     preview.state.unavailable preview.retry preview.retry-paused preview.paused settings.title
-    settings.launch-at-login settings.menu-bar-icon settings.language settings.check-updates settings.update-state
+    settings.launch-at-login settings.language settings.check-updates settings.update-state
     settings.privacy-telemetry settings.privacy-cloud settings.privacy-loopback settings.provenance
     settings.open-security security.title security.telemetry security.cloud security.loopback security.remote
     security.recording security.permission-accessibility security.permission-screen-recording
@@ -81,14 +81,13 @@ public enum CopyKeys {
     agents.section.kimi agents.kimi.body agents.kimi.note recording.hud.a11y recording.consent.title
     recording.consent.body recording.consent.limit recording.consent.filters recording.discard-confirm.body
     preview.state.a11y preview.waiting preview.unavailable preview.paused.body preview.card.title preview.card.body
-    preview.card.stack settings.subtitle settings.proposal.tag settings.proposal.note settings.section.general
+    preview.card.stack settings.subtitle settings.section.general
     settings.section.updates settings.section.privacy settings.section.about settings.launch-at-login.subtitle
-    settings.menu-bar-icon.title settings.menu-bar-icon.subtitle settings.menu-bar-icon.value
-    settings.menu-bar-icon.a11y settings.language.title settings.language.subtitle settings.language.value
+    settings.language.title settings.language.subtitle settings.language.value
     settings.language.a11y settings.updates.note settings.updates.row settings.updates.verify-note
     settings.privacy.telemetry.subtitle settings.privacy.cloud.subtitle settings.privacy.loopback.subtitle
     settings.privacy.security.subtitle settings.privacy.security.a11y settings.about.build security.subtitle
-    security.proposal.note security.section.posture security.all-local.title security.all-local.body
+    security.section.posture security.all-local.title security.all-local.body
     security.section.permissions security.section.bridge security.badge.yes
     security.permission.accessibility.subtitle security.permission.screen-recording.subtitle
     security.permission.input-monitoring.subtitle

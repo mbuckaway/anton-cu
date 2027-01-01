@@ -39,7 +39,7 @@ final class SecurityModel {
 
     var texts: [TextSpec] {
         specs("""
-        security.subtitle security.proposal.note security.section.posture security.all-local.title
+        security.subtitle security.section.posture security.all-local.title
         security.all-local.body security.section.permissions security.permission.accessibility.subtitle
         security.permission.screen-recording.subtitle
         security.permission.input-monitoring.subtitle
@@ -85,7 +85,6 @@ struct SecurityView: View {
             footer: { EmptyView() },
             content: {
                 VStack(alignment: .leading, spacing: 0) {
-                    proposalNote
                     postureSection
                     permissionsSection
                     bridgeSection
@@ -98,17 +97,6 @@ struct SecurityView: View {
 
     private var controls: [ControlSpec] {
         model.controls
-    }
-
-    private var proposalNote: some View {
-        HStack(spacing: Space.sm) {
-            ProposalTagView()
-            CopyText(key: "security.proposal.note")
-                .font(.antonTiny)
-                .foregroundStyle(Color.antSecondaryText)
-        }
-        .padding(.horizontal, Space.sm)
-        .padding(.bottom, Space.xs)
     }
 
     private var postureSection: some View {

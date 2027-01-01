@@ -1192,7 +1192,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Guiding — Anton-CU opens the exact System Settings pane and polls until the switch is on."
+            "value": "Permission guide — docked 16 pt beside System Settings (left or right), never below; shown alone while a permission is missing. Preview `?variant=legacy` and `?phase=accessibility|screen-recording-on|done`."
           }
         }
       }
@@ -1252,7 +1252,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "+ → Choose App"
+            "value": "+ → Choose App…"
           }
         }
       }
@@ -1272,7 +1272,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Drag Anton-CU into the Accessibility list above, then turn on its switch. / Use + and Choose App in System & App Protection Override to select Anton-CU, then enable it."
+            "value": "Drag Anton-CU into the Accessibility list above, then turn on its switch. / Use + → Choose App… in System & App Protection Override to select Anton-CU and approve the request."
           }
         }
       }
@@ -1282,7 +1282,17 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "In the Accessibility list, turn on the switch for Anton-CU. If it isn't listed, drag Anton-CU into the list, then turn it on. / In System Settings ▸ Privacy & Security ▸ System & App Protection Override, choose + and Choose App, select Anton-CU, and enable it."
+            "value": "In the Accessibility list, turn on the switch for Anton-CU. If it isn't listed, drag Anton-CU into the list, then turn it on. / In System Settings ▸ Privacy & Security ▸ System & App Protection Override, click +, choose Choose App…, select Anton-CU, and approve the request."
+          }
+        }
+      }
+    },
+    "onboarding.guide.screen-recording": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System Settings · Privacy & Security · Screen Recording / System Settings · Privacy & Security · Screen & System Audio Recording"
           }
         }
       }
@@ -1292,7 +1302,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "In the Screen Recording list, turn on the switch for Anton-CU. If it isn't listed, drag Anton-CU into the list, then turn it on. Then choose Finish & apply to relaunch Anton-CU. / In Settings ▸ Privacy & Security ▸ Screen Recording, choose + and Choose App, select Anton-CU, and turn it on. Then choose Finish & apply to relaunch Anton-CU."
+            "value": "In the Screen Recording list, turn on the switch for Anton-CU. If it isn't listed, drag Anton-CU into the list, then turn it on. Then choose Finish & apply to relaunch Anton-CU. / In System Settings ▸ Privacy & Security ▸ Screen & System Audio Recording, click + (Add), select Anton-CU, and turn it on. Then choose Finish & apply to relaunch Anton-CU."
           }
         }
       }
@@ -1302,7 +1312,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Screen Recording is on. Choose Finish & apply to relaunch Anton-CU."
+            "value": "Screen Recording is on. Choose Finish & apply to relaunch Anton-CU. / Screen & System Audio Recording is on. Choose Finish & apply to relaunch Anton-CU."
           }
         }
       }
@@ -1312,7 +1322,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Waiting for the Screen Recording switch to be turned on. / Waiting for Anton-CU to be enabled in Screen Recording."
+            "value": "Waiting for the Screen Recording switch to be turned on. / Waiting for Anton-CU to be enabled in Screen & System Audio Recording."
           }
         }
       }
@@ -1322,7 +1332,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Accessibility is on. / Anton-CU is enabled in System & App Protection Override."
+            "value": "Accessibility is on. / Anton-CU is allowed in System Settings ▸ Privacy & Security ▸ System & App Protection Override."
           }
         }
       }
@@ -1332,7 +1342,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Waiting for the Accessibility switch to be turned on. / Waiting for Anton-CU to be enabled in System & App Protection Override."
+            "value": "Waiting for the Accessibility switch to be turned on. / Waiting for Anton-CU to be allowed in System Settings ▸ Privacy & Security ▸ System & App Protection Override."
           }
         }
       }
@@ -1342,7 +1352,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Turning on Screen Recording may require relaunching Anton-CU. / Turning on Screen Recording may require relaunching Anton-CU. To allow app control, use System Settings ▸ Privacy & Security ▸ System & App Protection Override: choose +, then Choose App, select Anton-CU, and enable it."
+            "value": "Turning on Screen Recording may require relaunching Anton-CU. / Turning on Screen Recording may require relaunching Anton-CU. To allow app control, use System Settings ▸ Privacy & Security ▸ System & App Protection Override: click +, choose Choose App…, select Anton-CU, and approve the request."
           }
         }
       }
@@ -2437,16 +2447,6 @@
         }
       }
     },
-    "security.proposal.note": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Design proposal — the original UI has no equivalent security view."
-          }
-        }
-      }
-    },
     "security.recording": {
       "localizations": {
         "en": {
@@ -2617,56 +2617,6 @@
         }
       }
     },
-    "settings.menu-bar-icon": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose"
-          }
-        }
-      }
-    },
-    "settings.menu-bar-icon.a11y": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose menu-bar icon"
-          }
-        }
-      }
-    },
-    "settings.menu-bar-icon.subtitle": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Status item shown in the menu bar."
-          }
-        }
-      }
-    },
-    "settings.menu-bar-icon.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Menu-bar icon"
-          }
-        }
-      }
-    },
-    "settings.menu-bar-icon.value": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shield"
-          }
-        }
-      }
-    },
     "settings.open-security": {
       "localizations": {
         "en": {
@@ -2753,26 +2703,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "No analytics, crash reporting, or usage data."
-          }
-        }
-      }
-    },
-    "settings.proposal.note": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Design proposal — settings and update states are consolidated here."
-          }
-        }
-      }
-    },
-    "settings.proposal.tag": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Proposal"
           }
         }
       }

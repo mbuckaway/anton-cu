@@ -14,7 +14,14 @@ import {
   Switch,
 } from "../components/ui";
 
+function readPermissionsMissing(): boolean {
+  const raw = window.location.hash.replace(/^#\/?/, "");
+  const [, query] = raw.split("?");
+  return new URLSearchParams(query ?? "").get("permissions") !== "granted";
+}
+
 export default function PanelDashboard() {
+  const permissionsMissing = readPermissionsMissing();
   const [computerOn, setComputerOn] = useState(true);
   const [safariMcpOn, setSafariMcpOn] = useState(false);
   const [safariSetupDialog, setSafariSetupDialog] = useState(false);
@@ -241,28 +248,30 @@ export default function PanelDashboard() {
         </div>
       </Section>
 
-      <Section title="Permissions">
-        <Card>
-          <div className="card__body stack">
-            <div className="inline" style={{ justifyContent: "space-between" }}>
-              <div>
-                <div className="row__title">
-                  <Icon name="alert" size={14} />
-                  Permissions required
+      {permissionsMissing ? (
+        <Section title="Permissions">
+          <Card>
+            <div className="card__body stack">
+              <div className="inline" style={{ justifyContent: "space-between" }}>
+                <div>
+                  <div className="row__title">
+                    <Icon name="alert" size={14} />
+                    Permissions required
+                  </div>
+                  <div className="row__sub">Screen Recording is missing. Accessibility is granted.</div>
                 </div>
-                <div className="row__sub">Screen Recording is missing. Accessibility is granted.</div>
+                <Button variant="primary" size="sm" data-testid="grant-permissions">
+                  Grant permissions
+                </Button>
               </div>
-              <Button variant="primary" size="sm" data-testid="grant-permissions">
-                Grant permissions
-              </Button>
+              <div className="inline tiny muted">
+                <Icon name="eye" size={12} />
+                Screen capture stays on this Mac.
+              </div>
             </div>
-            <div className="inline tiny muted">
-              <Icon name="eye" size={12} />
-              Screen capture stays on this Mac.
-            </div>
-          </div>
-        </Card>
-      </Section>
+          </Card>
+        </Section>
+      ) : null}
 
       {safariSetupDialog ? (
         <Dialog

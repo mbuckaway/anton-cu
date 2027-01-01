@@ -7,9 +7,9 @@ layout, states, copy, and the local-only security posture before implementation.
 The design they illustrate is [`../docs/ANTON-CU-DESIGN-AND-FLOW.md`](../docs/ANTON-CU-DESIGN-AND-FLOW.md).
 The screen structure is grounded in the reverse-engineering evidence (the original app's panel
 routes, onboarding phases, recording HUD, operation preview, and browser-bridge states). Where
-the evidence is silent, the screen is marked **Proposal** and the gap is listed below. The
-original app was not launched to capture screenshots; the binary's strings, assets, and Swift
-metadata supplied the structure.
+the evidence is silent, the screen is an Anton-CU design addition (`origin: proposal` in the spec)
+and the gap is listed below. The original app was not launched to capture screenshots; the binary's
+strings, assets, and Swift metadata supplied the structure.
 
 ## Run
 
@@ -19,11 +19,12 @@ npm install
 npm run dev          # http://localhost:5173
 ```
 
-Production-style preview and the screenshot gate:
+Production-style preview, tests and the screenshot gate:
 
 ```bash
 npm run typecheck
 npm run build
+npm test             # Vitest + coverage: 90% branch floor
 ../scripts/capture-mockups.sh
 ```
 
@@ -52,23 +53,23 @@ conditional `choose-language` row appears); the default `languages=en` omits the
 
 ## Screens
 
-The nine screens carry **137 registered controls** in total (01=35, 02=9, 03=17, 04=22, 05=16,
-06=7, 07=8, 08=11, 09=12). The ordered source of truth is
+The nine screens carry **136 registered controls** in total (01=35, 02=9, 03=17, 04=22, 05=16,
+06=7, 07=8, 08=10, 09=12), with **312 copy keys** in the copy deck. The ordered source of truth is
 [`src/screens/control-spec.json`](src/screens/control-spec.json); `src/screens/registry.ts`
 binds each spec slug to its component and derives the `testIds` from it. [`../docs/ui/`](../docs/ui/)
 is the generated Mac-app build contract over the same spec.
 
 | # | Route | Screen | States shown | Origin |
 |---|---|---|---|---|
-| 01 | `01-panel-dashboard` | Menu-bar panel | computer apps on/off with route chevrons (`open-computer-apps`, `open-browser-bridge`); browser bridge not set up; **Use Safari MCP** toggle off/on with per-agent status (Claude Code, Codex, Gemini, Kimi Code); Safari automation status with Check status (`check-safari-automation`) and Set up (`open-safari-setup`) opening the Safari setup dialog (`safari-setup-dialog`): three steps (`safari-automation-steps`), Open Safari Settings (`open-safari-settings`), optional copy-only safaridriver command (`safari-driver-optional`, `copy-safaridriver-enable`), Close (`close-safari-setup`) / I've enabled it (`safari-setup-done`); four detected agents; agent-connections link (`open-agent-connections`); Restart-Safari dialog open/closed (Later / Check Again / Open Safari); permissions required; local-only `security-line`; update check (`check-updates`) | evidence-backed structure |
+| 01 | `01-panel-dashboard` | Menu-bar panel | computer apps on/off with route chevrons (`open-computer-apps`, `open-browser-bridge`); browser bridge not set up; **Use Safari MCP** toggle off/on with per-agent status (Claude Code, Codex, Gemini, Kimi Code); Safari automation status with Check status (`check-safari-automation`) and Set up (`open-safari-setup`) opening the Safari setup dialog (`safari-setup-dialog`): three steps (`safari-automation-steps`), Open Safari Settings (`open-safari-settings`), optional copy-only safaridriver command (`safari-driver-optional`, `copy-safaridriver-enable`), Close (`close-safari-setup`) / I've enabled it (`safari-setup-done`); four detected agents; agent-connections link (`open-agent-connections`); Restart-Safari dialog open/closed (Later / Check Again / Open Safari); permissions required only when a required permission is missing (`?permissions=granted` hides the section); local-only `security-line`; update check (`check-updates`) | evidence-backed structure |
 | 02 | `02-computer-apps` | Computer apps | route root (`computer-apps`); desktop access on; warning; Accessibility granted / Screen Recording missing (`permission-screen-recording`) / Input Monitoring not required; Safari-automation note (needs no TCC permission — enable it in Safari Settings from the Dashboard); capability list; local-only `security-line`; update check (`check-updates`) | evidence-backed |
-| 03 | `03-permissions-onboarding` | Permissions onboarding | card state and docked System Settings guide panel side by side; onboarding permission rows for Accessibility / Screen Recording; guide title bar with close (`guide-close`); step indicator Accessibility → Screen Recording → Done (`guide-step-accessibility`, `guide-step-screen-recording`, `guide-step-done`); phase hint (`guide-hint`); draggable app row below macOS 27.3 (`guide-app-drag`) or informational `+ → Choose App` row on macOS 27.3+ (`guide-app-choose`); live status line (`guide-status`); Finish & apply (`permissions-apply`); preview `?variant=modern` and `?phase=accessibility\|screen-recording-on\|done` | evidence-backed |
+| 03 | `03-permissions-onboarding` | Permissions onboarding | **separate states**: first-run card alone, and a single guide panel docked 16 pt beside a System Settings frame (left/right, never below); card owns its permission rows and steps; guide owns the title bar, close (`guide-close`), `settings-accessibility-toggle`, step indicator Accessibility → Screen Recording → Done, phase hint, draggable app row below macOS 27.3 (`guide-app-drag`) or `+ → Choose App…` row on macOS 27.3+ (`guide-app-choose`), live status, and Finish & apply; default modern 27.4 copy (System & App Protection Override / Screen & System Audio Recording); preview `?variant=legacy` and `?phase=accessibility\|screen-recording-on\|done` | evidence-backed |
 | 04 | `04-browser-bridge` | Browser bridge | Not installed / Verifying / Connected / Failed; browser picker; static install/verify/pin copy; display-only Safari setup card (five steps, Open Safari Settings, optional copy-only safaridriver command); advanced loopback copy; local-only `security-line`; update check (`check-updates`) | evidence-backed structure; presentation only (RD-10) |
 | 05 | `05-agent-connections` | Agent connections | Detected / None; per-agent Copy setup buttons; copyable MCP stdio setup; Kimi Code config block; update check (`check-updates`) | evidence-backed structure |
 | 06 | `06-recording-hud` | Recording HUD | floating pill with timer, Stop, Discard; discard confirmation; consent and limits; starting a session is host/MCP-only, so the HUD has no start control | evidence-backed |
 | 07 | `07-operation-preview` | Operation preview | Waiting / Live / Unavailable; paused secondary preview (`preview-paused`); local-only caption | evidence-backed structure |
-| 08 | `08-settings-updates` | Settings & updates | general settings; conditional language picker (`choose-language`, visible when >1 localization; route accepts `?languages=en,fr` preview hook); user-initiated update check; privacy status; provenance row (`provenance-row`); link to Security & privacy (`open-security`) | **Proposal** |
-| 09 | `09-security-local-only` | Security & privacy | local-only posture, permissions, browser-bridge authentication | **Proposal** |
+| 08 | `08-settings-updates` | Settings & updates | general settings (Anton mark fixed as identity; no menu-bar icon chooser); conditional language picker (`choose-language`, visible when >1 localization; route accepts `?languages=en,fr` preview hook); user-initiated update check; privacy status; provenance row (`provenance-row`); link to Security & privacy (`open-security`); no visible Proposal tag/note | Anton-CU design addition (`origin: proposal` metadata) |
+| 09 | `09-security-local-only` | Security & privacy | local-only posture, permissions, browser-bridge authentication; no visible Proposal tag/note | Anton-CU design addition (`origin: proposal` metadata) |
 
 Screens `08` and `09` are additions. The original UI has no established settings route or
 security view; they exist because the design requires a visible local-only posture and a
@@ -95,7 +96,7 @@ the Restart-Safari dialog on route 01 carries the relaunch instruction.
 ## Test ids
 
 Every control carries a `data-testid`. The set is defined in `src/screens/control-spec.json` —
-137 controls across the nine screens — and `src/screens/registry.ts` derives each screen's
+136 controls across the nine screens — and `src/screens/registry.ts` derives each screen's
 `testIds` from it. The ids mirror the frozen `Action` / widget names for the Mac-app port
 (`anton-cu.<screen>.<testid>`), so a mockup assertion maps to a real control later.
 
@@ -147,13 +148,15 @@ Grounded in the reverse-engineering record:
 Design decisions (not reconstructed facts):
 
 - exact window sizes, palette values, type scale, corner radii;
-- the full settings route and the security screen (Proposal);
+- the full settings route and the security screen (Anton-CU design additions);
 - the first-run sequence and whether onboarding opens automatically;
 - the menu-bar dropdown contents — the original evidence indicates there is no separate menu;
   clicking the status item opens the panel;
 - the final update UX wording and release-asset naming.
 
-Screens `08` and `09` record these as proposals rather than presenting them as the original UI.
+Screens `08` and `09` keep `origin: proposal` in the registry as provenance metadata; they render
+no visible Proposal tag or policy line. The Anton mark is the single identity in the menu bar,
+panel header, guide app row, and app-icon slot.
 
 ## Layout
 

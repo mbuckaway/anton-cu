@@ -121,6 +121,33 @@ import Testing
         #expect(accessibility.valueKey == "state.permission.missing")
     }
 
+    @Test("handles the desktop toggle, update check and unknown actions")
+    func handlesActions() async throws {
+        let environment = try TestEnvironment()
+        defer { environment.cleanup() }
+        let server = try makeServer(environment, admin: [
+            "status.get": [
+                .ok(Self.statusJSON(enabled: true, accessibility: true, screen: true)),
+                .ok(Self.statusJSON(enabled: false, accessibility: true, screen: true)),
+            ],
+            "desktop_access.set": [.ok(#"{"ok":true,"enabled":false}"#)],
+            "update.check": [.ok(#"{"ok":true,"state":"up-to-date"}"#)],
+        ])
+        defer { server.stop() }
+        let model = ComputerAppsModel(client: environment.client())
+        await model.panelDidOpen()
+
+        await model.handle("toggle-desktop-access")
+        await model.handle("check-updates")
+        await model.handle("unknown-action")
+
+        #expect(model.desktopAccess == .off)
+        #expect(model.runtimeVersion == "0.7.10")
+        #expect(server.adminRequestCount(op: "desktop_access.set") == 1)
+        #expect(server.adminRequestCount(op: "update.check") == 1)
+        #expect(server.adminRequestCount(op: "status.get") == 3)
+    }
+
     @Test("renders a typed unavailable state when disconnected")
     func disconnectedRendersUnavailable() async throws {
         let environment = try TestEnvironment()

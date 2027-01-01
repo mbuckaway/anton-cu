@@ -542,7 +542,7 @@
           "origin": "structure",
           "default": null,
           "states": [],
-          "visibleWhen": null,
+          "visibleWhen": "required-permission-missing",
           "enabledWhen": null,
           "action": "nav:onboarding",
           "copyKey": "panel.grant-permissions"
@@ -859,24 +859,6 @@
           "copyKey": "onboarding.screen-recording"
         },
         {
-          "id": "permissions-onboarding.settings-accessibility-toggle",
-          "testid": "settings-accessibility-toggle",
-          "a11y": "anton-cu.permissions-onboarding.settings-accessibility-toggle",
-          "role": "button",
-          "kind": "row",
-          "owner": "host",
-          "origin": "structure",
-          "default": "Granted",
-          "states": [
-            "Granted",
-            "Missing"
-          ],
-          "visibleWhen": null,
-          "enabledWhen": null,
-          "action": "host:system-settings",
-          "copyKey": "onboarding.settings-toggle"
-        },
-        {
           "id": "permissions-onboarding.permissions-turned-on",
           "testid": "permissions-turned-on",
           "a11y": "anton-cu.permissions-onboarding.permissions-turned-on",
@@ -926,6 +908,24 @@
           "enabledWhen": null,
           "action": "dismiss",
           "copyKey": "onboarding.close"
+        },
+        {
+          "id": "permissions-onboarding.settings-accessibility-toggle",
+          "testid": "settings-accessibility-toggle",
+          "a11y": "anton-cu.permissions-onboarding.settings-accessibility-toggle",
+          "role": "button",
+          "kind": "row",
+          "owner": "host",
+          "origin": "structure",
+          "default": "Granted",
+          "states": [
+            "Granted",
+            "Missing"
+          ],
+          "visibleWhen": null,
+          "enabledWhen": null,
+          "action": "host:system-settings",
+          "copyKey": "onboarding.settings-toggle"
         },
         {
           "id": "permissions-onboarding.guide-step-accessibility",
@@ -992,7 +992,7 @@
           "kind": "text",
           "owner": "screen",
           "origin": "structure",
-          "default": "In the Accessibility list, turn on the switch for Anton-CU. If it isn't listed, drag Anton-CU into the list, then turn it on.",
+          "default": "In System Settings ▸ Privacy & Security ▸ System & App Protection Override, click +, choose Choose App…, select Anton-CU, and approve the request.",
           "states": [
             "accessibility",
             "screen-recording",
@@ -1041,7 +1041,7 @@
           "kind": "text",
           "owner": "screen",
           "origin": "structure",
-          "default": "Waiting for the Accessibility switch to be turned on.",
+          "default": "Waiting for Anton-CU to be allowed in System Settings ▸ Privacy & Security ▸ System & App Protection Override.",
           "states": [
             "accessibility-waiting",
             "accessibility-on",
@@ -2051,25 +2051,6 @@
           "enabledWhen": null,
           "action": "settings.set",
           "copyKey": "settings.launch-at-login"
-        },
-        {
-          "id": "settings-updates.choose-menu-bar-icon",
-          "testid": "choose-menu-bar-icon",
-          "a11y": "anton-cu.settings-updates.choose-menu-bar-icon",
-          "role": "button",
-          "kind": "button",
-          "owner": "screen",
-          "origin": "proposal",
-          "default": "shield",
-          "states": [
-            "a-mark",
-            "shield",
-            "grid"
-          ],
-          "visibleWhen": null,
-          "enabledWhen": null,
-          "action": "settings.set",
-          "copyKey": "settings.menu-bar-icon"
         },
         {
           "id": "settings-updates.choose-language",

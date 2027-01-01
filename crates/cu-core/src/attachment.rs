@@ -112,8 +112,10 @@ fn make_attachment(
 
 /// Decode strict standard base64, matching `Foundation.Data(base64Encoded:options: 0)`.
 ///
-/// Padding (`=`) is accepted only in the final quartet.
-pub(crate) fn decode_base64(text: &str) -> Option<Vec<u8>> {
+/// Padding (`=`) is accepted only in the final quartet. Return `None` for
+/// invalid base64.
+#[must_use]
+pub fn decode_base64(text: &str) -> Option<Vec<u8>> {
     let bytes = text.as_bytes();
     if bytes.len() % 4 != 0 {
         return None;

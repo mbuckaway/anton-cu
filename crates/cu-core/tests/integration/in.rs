@@ -3098,14 +3098,14 @@ mod drag_paths_spy {
 }
 
 use cu_core::input::drag_paths::{
-    ANCHOR_FRESHNESS, CURSOR_ABORT_ENV, CURSOR_ABORT_PROVENANCE_ENV, CURSOR_RESAMPLE_DELAY,
-    CursorPoint as In17Point, CursorSample, DragPathsControl, DragPathsRequest,
-    ERROR_BUTTON_IN_WINDOW, ERROR_CURSOR_INTRUSION, ERROR_DEADLINE_EXCEEDED, ERROR_HOLD_MS_RANGE,
-    ERROR_PATHS_RANGE, ERROR_PERMISSION_DENIED, ERROR_POINT_FINITE, ERROR_POINTS_RANGE,
-    ERROR_STEP_MS_RANGE, ERROR_STEPS_RANGE, MID_BATCH_PREFIX, MID_BATCH_SUFFIX,
-    PENDING_WRITE_WITHHELD, SUFFIX_NO_PATHS_POSTED, SUFFIX_REFUSING, SUFFIX_REOBSERVE,
-    anchor_is_fresh, cursor_guard_enabled, drag_paths, mid_batch_message, point_in_window,
-    refusal_message, validate_paths,
+    ANCHOR_FRESHNESS, CURSOR_ABORT_ENV, CURSOR_RESAMPLE_DELAY, CursorPoint as In17Point,
+    CursorSample, DragPathsControl, DragPathsRequest, ERROR_BUTTON_IN_WINDOW,
+    ERROR_CURSOR_INTRUSION, ERROR_DEADLINE_EXCEEDED, ERROR_HOLD_MS_RANGE, ERROR_PATHS_RANGE,
+    ERROR_PERMISSION_DENIED, ERROR_POINT_FINITE, ERROR_POINTS_RANGE, ERROR_STEP_MS_RANGE,
+    ERROR_STEPS_RANGE, MID_BATCH_PREFIX, MID_BATCH_SUFFIX, PENDING_WRITE_WITHHELD,
+    SUFFIX_NO_PATHS_POSTED, SUFFIX_REFUSING, SUFFIX_REOBSERVE, anchor_is_fresh,
+    cursor_guard_enabled, drag_paths, mid_batch_message, point_in_window, refusal_message,
+    validate_paths,
 };
 use cu_core::tools::drag_paths::Path as In17Path;
 use drag_paths_spy::{MockBurst, MockHost as MockDragPathsHost};
@@ -3257,11 +3257,6 @@ fn in17_drag_paths_cursor_guard() -> Result<(), Box<dyn std::error::Error>> {
     );
     assert_eq!(ANCHOR_FRESHNESS, Duration::from_secs(2));
     assert_eq!(observed["cursor_guard"]["default"], "on");
-    assert_eq!(
-        observed["cursor_guard"]["env_key"],
-        CURSOR_ABORT_PROVENANCE_ENV
-    );
-    assert_eq!(CURSOR_ABORT_PROVENANCE_ENV.len(), 31);
     assert_eq!(CURSOR_ABORT_ENV, "ANTON_CU_DRAG_PATHS_CURSOR_ABORT");
     assert_eq!(
         observed["cursor_guard"]["button_down_refusal"],
@@ -3365,9 +3360,6 @@ fn in17_drag_paths_cursor_guard() -> Result<(), Box<dyn std::error::Error>> {
     let strokes_posted = string_entry("strokes_posted_suffix")?;
     assert_eq!(strokes_posted["text"], SUFFIX_REOBSERVE);
     assert_eq!(strokes_posted["byte_length"], 43);
-    let cursor_env = string_entry("cursor_abort_env")?;
-    assert_eq!(cursor_env["text"], CURSOR_ABORT_PROVENANCE_ENV);
-    assert_eq!(cursor_env["byte_length"], 31);
     let button_down = string_entry("button_down")?;
     assert_eq!(button_down["text"], ERROR_BUTTON_IN_WINDOW);
     assert_eq!(button_down["byte_length"], 57);
@@ -3389,10 +3381,6 @@ fn in17_drag_paths_cursor_guard() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(ANCHOR_FRESHNESS, Duration::from_secs(2));
     assert_eq!(CURSOR_RESAMPLE_DELAY, Duration::from_millis(100));
     assert_eq!(CURSOR_ABORT_ENV, "ANTON_CU_DRAG_PATHS_CURSOR_ABORT");
-    assert_eq!(
-        CURSOR_ABORT_PROVENANCE_ENV,
-        "KIMI_CU_DRAG_PATHS_CURSOR_ABORT"
-    );
     assert_eq!(
         refusal_message(ERROR_CURSOR_INTRUSION),
         format!("{ERROR_CURSOR_INTRUSION}{SUFFIX_REFUSING}")

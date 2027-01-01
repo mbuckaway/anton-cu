@@ -1,22 +1,14 @@
 //
 // Copyright (c) 2026. All rights reserved.
 //
-import AppKit
 import SwiftUI
 
 struct OnboardingCard: View {
     let model: OnboardingModel
-    var showsInlineGuide = true
     let onAction: (String) async -> Void
 
     var body: some View {
-        HStack(alignment: .top, spacing: Space.xl) {
-            card
-            if showsInlineGuide {
-                guide
-            }
-        }
-        .task { await model.panelDidOpen() }
+        card
     }
 
     private var controls: [ControlSpec] {
@@ -145,84 +137,5 @@ struct OnboardingCard: View {
             .foregroundStyle(Color.positive)
             .padding(.top, Size.onboardingResultTop)
         }
-    }
-
-    private var guide: some View {
-        let guideSpec = controls.spec("onboarding-guide")
-        let toggle = controls.spec("settings-accessibility-toggle")
-        let variant = model.variantIndex
-        let accessGranted = model.permissions.accessibility == .granted
-        return VStack(alignment: .leading, spacing: 0) {
-            SettingsPaneView(
-                titleKey: guideSpec.copyKey,
-                variant: variant
-            ) {
-                HStack(alignment: .center, spacing: Size.settingsPaneRowGap) {
-                    Text(verbatim: "A")
-                        .font(.caption.weight(.heavy))
-                        .foregroundStyle(Color.onAccent)
-                        .frame(width: Size.statusIcon, height: Size.statusIcon)
-                        .background(Color.accent)
-                        .clipShape(RoundedRectangle(cornerRadius: Size.reconnectStatusRadius, style: .continuous))
-                        .accessibilityHidden(true)
-                    CopyText(key: "panel.dashboard")
-                        .font(.antonRowTitle)
-                        .foregroundStyle(Color.antText)
-                    Spacer(minLength: 0)
-                    SpecButton(spec: toggle, small: true) {
-                        Task { await onAction(toggle.testID) }
-                    }
-                }
-                .padding(Inset.settingsPaneRow)
-                .overlay(alignment: .bottom) {
-                    Rectangle().fill(Color.antSeparator).frame(height: Size.hairline)
-                }
-                HStack(alignment: .top, spacing: Size.settingsPaneRowGap) {
-                    IconView(name: .arrowRight, size: Size.inlineIcon)
-                        .foregroundStyle(Color.accent)
-                    VariantCopyText(key: "onboarding.guide.hint", variant: variant)
-                        .font(.antonTiny)
-                        .foregroundStyle(Color.antSecondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(Inset.settingsPaneRow)
-            }
-            HStack(alignment: .top, spacing: Size.settingsPaneRowGap) {
-                if variant == 0 {
-                    AppIconDragView(size: Size.statusIcon)
-                        .frame(width: Size.statusIcon, height: Size.statusIcon)
-                } else {
-                    Image(nsImage: AppDragSourceView.iconImage(size: Size.statusIcon))
-                        .resizable()
-                        .frame(width: Size.statusIcon, height: Size.statusIcon)
-                    BadgeView(tone: .primary) {
-                        CopyText(key: "onboarding.guide.choose-app")
-                    }
-                }
-                VariantCopyText(key: "onboarding.guide.drag", variant: variant)
-                    .font(.antonTiny)
-                    .foregroundStyle(Color.antSecondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(Inset.securityLine)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.fill1)
-            .clipShape(RoundedRectangle(cornerRadius: Radius.sm, style: .continuous))
-            .padding(.top, Size.onboardingResultTop)
-            HStack(spacing: Size.securityLineGap) {
-                IconView(name: .checkCircle, size: Size.securityIcon)
-                CopyText(key: accessGranted ? "onboarding.guide.status.on" : "onboarding.guide.status.waiting")
-                    .font(.antonTiny)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .foregroundStyle(Color.positive)
-            .padding(.top, Size.onboardingResultTop)
-        }
-        .padding(Inset.onboarding)
-        .frame(width: Size.onboardingCardWidth, alignment: .leading)
-        .antonPanelBackground(radius: Radius.xl)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier(guideSpec.a11y)
-        .accessibilityLabel(Text(LocalizedStringKey(guideSpec.copyKey)))
     }
 }

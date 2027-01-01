@@ -28,10 +28,11 @@ final class PermissionGuideModel {
     @ObservationIgnored var onOpenPane: ((GuidePane) -> Void)?
     @ObservationIgnored var onApply: (@MainActor () async -> Void)?
     @ObservationIgnored var onDone: (@MainActor () -> Void)?
+    @ObservationIgnored var onPhaseChanged: (() -> Void)?
 
     private(set) var phase: PermissionGuidePhase = .accessibility
     private(set) var permissions = PermissionSnapshot()
-    private(set) var variant: GuideVariant = .legacyAccessibility
+    private(set) var variant: GuideVariant?
     private(set) var guidePane: GuidePane?
     private(set) var lastError: AdminError?
     private(set) var isVisible = false
@@ -70,8 +71,13 @@ final class PermissionGuideModel {
         variant == .systemAppProtectionOverride ? 1 : 0
     }
 
+    var titleKey: String {
+        phase == .accessibility ? "onboarding.guide" : "onboarding.guide.screen-recording"
+    }
+
     var showsDragAffordance: Bool {
-        AppDragSourceView.showsDragAffordance(variant: variant)
+        guard let variant else { return false }
+        return AppDragSourceView.showsDragAffordance(variant: variant)
     }
 
     var hintKey: String {
@@ -102,7 +108,7 @@ final class PermissionGuideModel {
         self.permissions = permissions
         lastError = nil
         isUserStarted = true
-        phase = Self.phase(for: permissions)
+        setPhase(Self.phase(for: permissions))
     }
 
     func panelDidShow() {
@@ -127,9 +133,9 @@ final class PermissionGuideModel {
     func endSession() {
         panelDidHide()
         isUserStarted = false
-        variant = .legacyAccessibility
+        variant = nil
         guidePane = nil
-        phase = .accessibility
+        setPhase(.accessibility)
         lastError = nil
     }
 
@@ -159,10 +165,16 @@ final class PermissionGuideModel {
         }
     }
 
+    private func setPhase(_ newPhase: PermissionGuidePhase) {
+        guard phase != newPhase else { return }
+        phase = newPhase
+        onPhaseChanged?()
+    }
+
     private func advance() {
         if permissions.requiredGranted {
             if phase != .done {
-                phase = .done
+                setPhase(.done)
             }
             scheduleDoneHold()
             return
@@ -173,7 +185,7 @@ final class PermissionGuideModel {
               isUserStarted,
               isVisible
         else { return }
-        phase = .screenRecording
+        setPhase(.screenRecording)
         onOpenPane?(.screenRecording)
     }
 
@@ -212,12 +224,15 @@ final class PermissionGuideModel {
     var texts: [TextSpec] {
         [
             TextSpec("onboarding.guide", variant: variantIndex),
+            TextSpec("onboarding.guide.screen-recording", variant: variantIndex),
+            TextSpec("onboarding.settings-toggle", variant: variantIndex),
             TextSpec("onboarding.close"),
             TextSpec("onboarding.accessibility"),
             TextSpec("onboarding.screen-recording"),
             TextSpec("onboarding.guide.done"),
             TextSpec(hintKey, variant: variantIndex),
             TextSpec("onboarding.guide.drag", variant: variantIndex),
+            TextSpec("onboarding.guide.choose-app"),
             TextSpec(statusKey, variant: variantIndex),
             TextSpec("onboarding.finish"),
             TextSpec("panel.dashboard"),
@@ -230,6 +245,7 @@ final class PermissionGuideModel {
         let showsApp = phase != .done
         return [
             ctl(route, "guide-close", "button", "icon-button", "onboarding.close"),
+            ctl(route, "settings-accessibility-toggle", "button", "row", "onboarding.settings-toggle", tag: tag),
             ctl(route, "guide-step-accessibility", "status", "step", "onboarding.accessibility", tag: tag),
             ctl(route, "guide-step-screen-recording", "status", "step", "onboarding.screen-recording", tag: tag),
             ctl(route, "guide-step-done", "status", "step", "onboarding.guide.done", tag: tag),

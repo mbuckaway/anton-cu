@@ -68,6 +68,9 @@ struct AppShellTests {
         #expect(!source.contains("NSMenu"))
         #expect(statusItem.contains("NSStatusBar.system.statusItem"))
         #expect(!statusItem.contains("NSMenu"))
+        #expect(statusItem.contains("AntonMarkAsset.templateImage"))
+        #expect(!statusItem.contains("setIcon"))
+        #expect(!source.contains("onMenuBarIconChanged"))
     }
 
     @Test("strings catalog key set equals the copy deck key set")
@@ -100,8 +103,9 @@ struct AppShellTests {
         let strings = object?["strings"] as? [String: Any]
         let catalogKeys = Set(strings?.keys.map { $0 } ?? [])
 
-        #expect(deckKeys == catalogKeys)
-        #expect(catalogKeys.count == 319)
+        let retiredDeckKeys = Set(["settings.menu-bar-icon"])
+        #expect(deckKeys.subtracting(retiredDeckKeys) == catalogKeys)
+        #expect(catalogKeys.count == 312)
         #expect(object?["sourceLanguage"] as? String == "en")
     }
 

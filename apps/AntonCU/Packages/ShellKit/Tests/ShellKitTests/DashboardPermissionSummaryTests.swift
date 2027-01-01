@@ -116,6 +116,47 @@ import Testing
         #expect(viewSource.contains("model.permissionSummaryVariant"))
         #expect(!viewSource.contains("\"panel.permissions.summary\""))
         #expect(viewSource.contains("presenter.beginPermissionGuide(from: .dashboard)"))
+        #expect(viewSource.contains("model.showsPermissionsSection"))
         #expect(!viewSource.contains("raiseOnboarding"))
+    }
+
+    @Test("hides the permissions section only when both required permissions are granted", arguments: [
+        (true, true, false),
+        (true, false, true),
+        (false, true, true),
+        (false, false, true),
+    ])
+    func permissionsSectionVisibility(
+        accessibility: Bool, screen: Bool, visible: Bool
+    ) async throws {
+        let environment = try TestEnvironment()
+        defer { environment.cleanup() }
+        let server = try makeServer(environment, admin: [
+            "status.get": [.ok(statusJSON(accessibility: accessibility, screen: screen))],
+        ])
+        defer { server.stop() }
+        let model = DashboardModel(client: environment.client())
+
+        await model.panelDidOpen()
+
+        let grant = try #require(model.controls.first { $0.testID == "grant-permissions" })
+        #expect(model.showsPermissionsSection == visible)
+        #expect(grant.isVisible == visible)
+        #expect(model.controls.count == 35)
+    }
+
+    @Test("shows the permissions section before status.get returns and when status fails")
+    func permissionsSectionBeforeLoadAndOnError() async throws {
+        let configuration = UDSClientConfiguration(socketPath: "/tmp/absent.sock", tokenPath: "/tmp/absent.token")
+        let model = DashboardModel(client: UDSClient(configuration: configuration))
+        #expect(model.showsPermissionsSection)
+
+        let environment = try TestEnvironment()
+        defer { environment.cleanup() }
+        let offline = DashboardModel(client: environment.client(maxAttempts: 1))
+        await offline.panelDidOpen()
+        #expect(offline.statusError == .disconnected)
+        #expect(offline.showsPermissionsSection)
+        #expect(offline.controls.first { $0.testID == "grant-permissions" }?.isVisible == true)
     }
 }

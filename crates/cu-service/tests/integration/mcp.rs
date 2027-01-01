@@ -208,7 +208,10 @@ fn mcp07_mcp_over_uds() -> Result<(), Box<dyn std::error::Error>> {
     let lines = parse_lines(&out_text)?;
 
     // Assert: the crashed session's call returned the real tool value over UDS.
-    assert_eq!(crashed_value, Ok(expected_list_apps_value()));
+    assert_eq!(
+        crashed_value.map(|reply| reply.value),
+        Ok(expected_list_apps_value())
+    );
     // Assert: the surviving front-end got the default-deadline result and the
     // strict-service refusal for the explicit zero deadline.
     assert_eq!(code, 0);

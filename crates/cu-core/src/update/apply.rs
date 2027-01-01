@@ -16,7 +16,7 @@ use super::UpdateError;
 use super::state::{self, FileIdentity, RecoveryPhase, UpdateRecoveryJournal};
 
 /// The staging directory prefix under the temporary directory.
-pub const STAGING_PREFIX: &str = "kimi-cu-upgrade-";
+pub const STAGING_PREFIX: &str = "anton-cu-upgrade-";
 
 /// The staging directory mode.
 pub const STAGING_DIR_MODE: u32 = 0o700;
@@ -107,7 +107,7 @@ pub trait UpdatePlatform {
     fn cleanup(&self, backup: &Path, journal_path: &Path) -> Result<(), UpdateError>;
 }
 
-/// Create a new private staging directory `kimi-cu-upgrade-<UUID>` under `root`.
+/// Create a new private staging directory `anton-cu-upgrade-<UUID>` under `root`.
 ///
 /// # Errors
 ///

@@ -12,9 +12,6 @@ pub const USED_BACKEND_BACKGROUND_MENU_PASTE: &str = "background_menu_paste";
 /// The target environment key that selects the legacy `AXValue`-first path.
 pub const AXWRITE_FIRST_ENV: &str = "ANTON_CU_SET_VALUE_AXWRITE_FIRST";
 
-/// The 0.7.10 provenance environment key; the target never reads it.
-pub const AXWRITE_FIRST_PROVENANCE_ENV: &str = "KIMI_CU_SET_VALUE_AXWRITE_FIRST";
-
 /// Name one ordered step of the Electron text path.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ElectronStep {

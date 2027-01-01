@@ -21,9 +21,6 @@ pub const DEFAULT_TTL_MILLISECONDS: i64 = 2000;
 /// The target TTL environment key.
 pub const TTL_ENV: &str = "ANTON_CU_BURST_CONTEXT_MS";
 
-/// The 0.7.10 provenance environment key; the target never reads it.
-pub const TTL_PROVENANCE_ENV: &str = "KIMI_CU_BURST_CONTEXT_MS";
-
 /// The frame comparison epsilon in points.
 pub const FRAME_EPSILON: f64 = 2.0;
 

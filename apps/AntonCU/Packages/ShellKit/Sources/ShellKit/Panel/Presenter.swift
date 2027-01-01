@@ -5,6 +5,8 @@ import AppKit
 import Foundation
 import Observation
 
+// swiftlint:disable file_length
+
 public enum HostActions {
     static func safariLaunchDate() -> Date? {
         NSWorkspace.shared.runningApplications.first { $0.bundleIdentifier == "com.apple.Safari" }?.launchDate
@@ -21,13 +23,39 @@ public enum HostActions {
     }
 
     @MainActor
-    public static func terminate() {
-        terminate { NSApplication.shared.terminate(nil) }
+    static func terminate(_ perform: @MainActor () -> Void) {
+        perform()
     }
 
     @MainActor
-    static func terminate(_ perform: @MainActor () -> Void) {
-        perform()
+    static func terminateProcess() {
+        NSApplication.shared.terminate(nil)
+    }
+
+    @MainActor
+    static func openNewInstance(_ url: URL) async -> Bool {
+        await openNewInstance(url) { url, configuration, completion in
+            NSWorkspace.shared.openApplication(at: url, configuration: configuration) { app, error in
+                completion(app, error)
+            }
+        }
+    }
+
+    @MainActor
+    static func openNewInstance(
+        _ url: URL,
+        open: (
+            URL, NSWorkspace.OpenConfiguration,
+            @escaping @Sendable (NSRunningApplication?, (any Error)?) -> Void
+        ) -> Void
+    ) async -> Bool {
+        await withCheckedContinuation { continuation in
+            let configuration = NSWorkspace.OpenConfiguration()
+            configuration.createsNewApplicationInstance = true
+            open(url, configuration) { app, _ in
+                continuation.resume(returning: app != nil)
+            }
+        }
     }
 
     /// Open a fresh instance of this app, then stop the current one.
@@ -35,16 +63,8 @@ public enum HostActions {
     public static func relaunch() async {
         await relaunch(
             bundleURL: Bundle.main.bundleURL,
-            open: { url in
-                await withCheckedContinuation { continuation in
-                    let configuration = NSWorkspace.OpenConfiguration()
-                    configuration.createsNewApplicationInstance = true
-                    NSWorkspace.shared.openApplication(at: url, configuration: configuration) { app, _ in
-                        continuation.resume(returning: app != nil)
-                    }
-                }
-            },
-            terminate: terminate
+            open: { await openNewInstance($0) },
+            terminate: { terminateProcess() }
         )
     }
 
@@ -93,7 +113,7 @@ extension GuidePane {
         case .accessibility:
             URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
         case .systemAppProtectionOverride:
-            URL(string: "x-apple.systempreferences:com.apple.preference.security")!
+            URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
         case .screenRecording:
             URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!
         case .privacyAndSecurityRoot:
@@ -127,7 +147,6 @@ public final class PanelPresenter {
     @ObservationIgnored var onPanelVisibilityChanged: ((Bool) -> Void)?
     @ObservationIgnored var onOnboardingVisibilityChanged: ((Bool) -> Void)?
     @ObservationIgnored var onGuideVisibilityChanged: ((Bool) -> Void)?
-    @ObservationIgnored public var onMenuBarIconChanged: ((MenuBarIcon) -> Void)?
 
     public init(
         client: UDSClient,
@@ -152,9 +171,6 @@ public final class PanelPresenter {
         preview = PreviewModel(client: client)
         hud = RecordingHudModel(client: client)
         guide = PermissionGuideModel(client: client, sleep: guideSleep, runTask: guideRunTask)
-        settings.onMenuBarIconChanged = { [weak self] icon in
-            self?.onMenuBarIconChanged?(icon)
-        }
         guide.onOpenPane = { [weak self] pane in
             self?.openPane(pane)
         }
@@ -268,19 +284,23 @@ public final class PanelPresenter {
     }
 
     func raiseOnboarding(from origin: Route) async {
+        if isGuideVisible {
+            setGuideVisible(false)
+            guide.endSession()
+        }
         setOnboardingVisible(true)
         navigation.remember(origin)
         await onboarding.loadGuide()
     }
 
     public func handleOnboardingAction(_ testID: String) async {
-        await onboarding.handle(testID)
         if testID == "settings-accessibility-toggle" {
-            await openOnboardingGuidePane()
-            startGuideSession()
+            await handleGuideAction(testID)
+            return
         }
+        await onboarding.handle(testID)
         if testID == "close-onboarding" || (testID == "permissions-finish" && onboarding.step == .applied) {
-            if isGuideVisible || guide.isUserStarted {
+            if isGuideVisible {
                 closePermissionGuide()
             } else {
                 _ = dismissOnboarding()
@@ -323,16 +343,22 @@ public final class PanelPresenter {
 extension PanelPresenter {
     /// Show the permission guide for an explicit user action.
     ///
-    /// Loads the guide, hides the main panel, opens the first unmet System Settings pane, and
-    /// shows the floating guide panel. This never runs at launch.
+    /// Probes the permissions first: when both required permissions are already granted it does
+    /// nothing. Otherwise it hides the main panel, loads the guide, opens the first unmet System
+    /// Settings pane, and shows the floating guide panel. This never runs at launch.
     public func beginPermissionGuide(from origin: Route) async {
+        if await onboarding.ensurePermissions(), onboarding.permissions.requiredGranted {
+            return
+        }
         let panelWasVisible = isPanelVisible
         if panelWasVisible {
             collapseMainPanel()
             onPanelVisibilityChanged?(false)
         }
         guideHiddenMainPanel = panelWasVisible
-        await raiseOnboarding(from: origin)
+        navigation.remember(origin)
+        setOnboardingVisible(false)
+        await onboarding.loadGuide()
         openPane(firstUnmetPermissionPane())
         startGuideSession()
     }
@@ -356,22 +382,31 @@ extension PanelPresenter {
             closePermissionGuide()
         case "permissions-apply":
             await guide.apply()
+        case "settings-accessibility-toggle":
+            await openOnboardingGuidePane()
+            startGuideSession()
         default:
             break
         }
     }
 
-    private func startGuideSession() {
+    @discardableResult
+    private func startGuideSession() -> Bool {
+        guard let variant = onboarding.guideVariant else { return false }
         guide.begin(
-            variant: onboarding.guideVariant ?? .legacyAccessibility,
+            variant: variant,
             pane: onboarding.guidePane,
             permissions: onboarding.permissions
         )
         setGuideVisible(true)
+        return true
     }
 
     private func setGuideVisible(_ visible: Bool) {
         guard isGuideVisible != visible else { return }
+        if visible, isOnboardingVisible {
+            setOnboardingVisible(false)
+        }
         isGuideVisible = visible
         if visible {
             guide.panelDidShow()

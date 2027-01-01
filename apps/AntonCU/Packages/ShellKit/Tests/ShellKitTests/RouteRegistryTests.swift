@@ -44,7 +44,7 @@ struct RouteRegistryTests {
         #expect(Route.securityLocalOnly.title == "Security & privacy")
     }
 
-    @Test("maps all 137 registered controls to their frozen accessibility identifiers")
+    @Test("maps all 136 registered controls to their frozen accessibility identifiers")
     func allControlIdentifiersMatchHelper() throws {
         let registry = try RegistryFixture.load()
         var count = 0
@@ -56,18 +56,22 @@ struct RouteRegistryTests {
                 count += 1
             }
         }
-        #expect(count == 137)
+        #expect(count == 136)
         #expect(registry.version == 2)
     }
 
-    @Test("route 03 carries eight onboarding card controls followed by nine guide controls")
+    @Test("route 03 carries seven onboarding controls followed by ten guide controls")
     func permissionsOnboardingControlCount() throws {
         let registry = try RegistryFixture.load()
         let screen = try #require(registry.screens.first { $0.route == "03-permissions-onboarding" })
 
         #expect(screen.controls.count == 17)
-        #expect(Array(screen.controls.map(\.testid).suffix(9)) == [
-            "guide-close", "guide-step-accessibility", "guide-step-screen-recording", "guide-step-done",
+        #expect(screen.controls.map(\.testid) == [
+            "onboarding-card", "onboarding-guide", "close-onboarding",
+            "onboarding-permission-accessibility", "onboarding-permission-screen-recording",
+            "permissions-turned-on", "permissions-finish",
+            "guide-close", "settings-accessibility-toggle",
+            "guide-step-accessibility", "guide-step-screen-recording", "guide-step-done",
             "guide-hint", "guide-app-drag", "guide-app-choose", "guide-status", "permissions-apply",
         ])
     }
@@ -130,7 +134,7 @@ struct RouteRegistryTests {
         let catalogKeys = try CatalogFixture.allKeys()
 
         #expect(Set(CopyKeys.all) == Set(catalogKeys))
-        #expect(CopyKeys.all.count == 319)
+        #expect(CopyKeys.all.count == 312)
     }
 
     @Test("registers the Quit entry point as the last dashboard control with a spoken label")

@@ -138,4 +138,112 @@ import Testing
         #expect(!presenter.isGuideVisible)
         #expect(!controller.panel.isVisible)
     }
+
+    private func makeDockTracker(
+        windows: @escaping () -> [[String: Any]],
+        flipHeight: CGFloat = 900
+    ) -> SettingsWindowTracker {
+        let screen = SettingsScreenGeometry(
+            frame: CGRect(x: 0, y: 0, width: 1440, height: 900),
+            visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 900)
+        )
+        let dependencies = SettingsWindowTracker.Dependencies(
+            windows: windows,
+            bundleIdentifier: { _ in "com.apple.systempreferences" },
+            screens: { [screen] },
+            flipHeight: { flipHeight },
+            runTask: { _ in nil }
+        )
+        return SettingsWindowTracker(dependencies: dependencies)
+    }
+
+    private func settingsWindow(at origin: CGPoint) -> [String: Any] {
+        [
+            kCGWindowOwnerPID as String: NSNumber(value: 42),
+            kCGWindowLayer as String: NSNumber(value: 0),
+            kCGWindowBounds as String: CGRect(
+                x: origin.x, y: origin.y, width: 400, height: 300
+            ).dictionaryRepresentation,
+        ]
+    }
+
+    @Test("positions the guide panel beside System Settings before ordering it front")
+    func panelStartsDockedBesideSettings() async throws {
+        _ = NSApplication.shared
+        let environment = try TestEnvironment()
+        defer { environment.cleanup() }
+        let server = try PermissionGuideTestSupport.makeServer(environment, admin: [
+            "permissions.guide": [.ok(guideJSON(
+                variant: "legacy_accessibility", pane: "accessibility", accessibility: false, screen: false
+            ))],
+            "permissions.ensure": [.ok(ensureJSON(accessibility: false, screen: false))],
+        ])
+        defer { server.stop() }
+        let defaults = UserDefaults(suiteName: "io.github.mbuckaway.anton-cu.dock.\(UUID().uuidString)")
+            ?? .standard
+        let presenter = PanelPresenter(
+            client: environment.client(), defaults: defaults, openPane: { _ in },
+            relaunch: {}, guideSleep: { _ in }, guideRunTask: { _ in nil }
+        )
+        let tracker = makeDockTracker(windows: { [self.settingsWindow(at: CGPoint(x: 400, y: 100))] })
+        let controller = PermissionGuidePanelController(presenter: presenter, tracker: tracker)
+        presenter.show(.dashboard)
+
+        await presenter.beginPermissionGuide(from: .dashboard)
+
+        #expect(controller.panel.isVisible)
+        #expect(controller.panel.frame.minX == 816)
+        #expect(controller.panel.frame.maxY == 800)
+        #expect(controller.panel.frame.width == Size.onboardingCardWidth)
+        let source = try RepoPaths.text(
+            at: "apps/AntonCU/Packages/ShellKit/Sources/ShellKit/Permissions/PermissionGuidePanel.swift"
+        )
+        let setFrame = try #require(source.range(of: "panel.setFrame(frame, display: false)"))
+        let orderFront = try #require(source.range(of: "panel.orderFrontRegardless()"))
+        #expect(setFrame.lowerBound < orderFront.lowerBound)
+    }
+
+    @Test("relayouts the guide panel when the phase or display changes")
+    func panelRelayoutsOnPhaseAndDisplayChange() async throws {
+        _ = NSApplication.shared
+        let environment = try TestEnvironment()
+        defer { environment.cleanup() }
+        let server = try PermissionGuideTestSupport.makeServer(environment, admin: [
+            "permissions.guide": [.ok(guideJSON(
+                variant: "system_app_protection_override", pane: "system_app_protection_override",
+                accessibility: false, screen: false
+            ))],
+            "permissions.ensure": [
+                .ok(ensureJSON(accessibility: false, screen: false)),
+                .ok(ensureJSON(accessibility: true, screen: false)),
+            ],
+        ])
+        defer { server.stop() }
+        let defaults = UserDefaults(suiteName: "io.github.mbuckaway.anton-cu.relayout.\(UUID().uuidString)")
+            ?? .standard
+        let presenter = PanelPresenter(
+            client: environment.client(), defaults: defaults, openPane: { _ in },
+            relaunch: {}, guideSleep: { _ in }, guideRunTask: { _ in nil }
+        )
+        var origin = CGPoint(x: 400, y: 100)
+        let tracker = makeDockTracker(windows: { [self.settingsWindow(at: origin)] })
+        let controller = PermissionGuidePanelController(presenter: presenter, tracker: tracker)
+        presenter.show(.dashboard)
+        await presenter.beginPermissionGuide(from: .dashboard)
+        #expect(controller.panel.frame.maxY == 800)
+
+        origin = CGPoint(x: 400, y: 200)
+        await presenter.guide.refreshOnce()
+        #expect(presenter.guide.phase == .screenRecording)
+        #expect(controller.panel.frame.maxY == 700)
+
+        origin = CGPoint(x: 400, y: 300)
+        NotificationCenter.default.post(
+            name: NSApplication.didChangeScreenParametersNotification, object: nil
+        )
+        for _ in 0 ..< 50 where controller.panel.frame.maxY != 600 {
+            await Task.yield()
+        }
+        #expect(controller.panel.frame.maxY == 600)
+    }
 }

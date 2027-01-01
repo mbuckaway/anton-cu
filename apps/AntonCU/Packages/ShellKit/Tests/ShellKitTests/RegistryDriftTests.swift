@@ -24,7 +24,7 @@ struct RegistryDriftTests {
             #expect(controls.map(\.copyKey) == screen.controls.map(\.copyKey))
             total += controls.count
         }
-        #expect(total == 137)
+        #expect(total == 136)
         let onboarding = try #require(registry.screens.first { $0.route == "03-permissions-onboarding" })
         #expect(onboarding.controls.count == 17)
     }

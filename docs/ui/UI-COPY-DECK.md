@@ -21,12 +21,14 @@ Authority order is the one in [`README.md`](README.md): `ARCHITECTURE.md`, `DESI
 the mockups. Where a mockup and the contract disagree, the contract wins and the row says so. Where
 neither shows a string, the row is marked **design copy** — a decision, not recovered evidence.
 
-This deck does not create controls. There are **137 registered controls** and **132 control copy
+This deck does not create controls. There are **136 registered controls** and **131 control copy
 keys** (120 at the 1.0 lock; RE12 `RT164` adds `panel-dashboard.quit` with `panel.quit`, 2026-12-28;
 the permission guide adds nine controls on screen 03, 2026-12-31, reusing existing keys; the Safari
-setup revision, 2026-12-31, removes four permission controls and adds eleven Safari setup controls);
-every other key below is chrome, section, state, error or accessibility-label copy attached to a
-control that already exists.
+setup revision, 2026-12-31, removes four permission controls and adds eleven Safari setup controls;
+the Anton identity revision removes the `choose-menu-bar-icon` control and five menu-bar-icon keys,
+the two Proposal tags/notes, and adds the Screen Recording guide-title key `onboarding.guide.screen-recording`,
+leaving **312 copy keys** in total); every other key below is chrome, section, state, error or
+accessibility-label copy attached to a control that already exists.
 
 ## 1. How to read a row
 
@@ -68,7 +70,7 @@ that is document prose, not UI copy, and this deck does not retro-fit it.
 
 ## 3. Control copy — one row per `copyKey`
 
-132 rows, in spec order. The value matches the mockup where the mockup renders one; where the
+131 rows, in spec order. The value matches the mockup where the mockup renders one; where the
 control renders nothing on its own, the value is the label or accessibility name the mockup supplies
 (the switch `label`, `aria-label` or `title`). The eight per-agent buttons share one visible label,
 `Copy setup`, and are told apart by the agent row they sit in, so the label is fixed copy here rather
@@ -121,7 +123,8 @@ than a runtime join.
 | `computer-apps.security-line` | Screens and app content stay on this Mac | `security-line` (shared component, scope `computer-apps`) | — |
 | `computer-apps.check-updates` | Check for updates | `check-updates` · footer button | — |
 | `onboarding.card` | Enable Anton-CU Computer Use | `onboarding-card` · card title | — |
-| `onboarding.guide` | System Settings · Privacy & Security · Accessibility / System Settings · Privacy & Security · System & App Protection Override | `onboarding-guide` · guide title bar, below macOS 27.3 / macOS 27.3 and later (the service returns the variant; §5.3). Pane names come from macOS, not from this catalog | — |
+| `onboarding.guide` | System Settings · Privacy & Security · Accessibility / System Settings · Privacy & Security · System & App Protection Override | `onboarding-guide` · guide title bar in the Accessibility phase, below macOS 27.3 / macOS 27.3 and later (the service returns the variant; §5.3). Pane names come from macOS, not from this catalog; the Screen Recording phase uses `onboarding.guide.screen-recording` | — |
+| `onboarding.guide.screen-recording` | System Settings · Privacy & Security · Screen Recording / System Settings · Privacy & Security · Screen & System Audio Recording | `onboarding-guide` · guide title bar in the Screen Recording phase, below macOS 27.3 / macOS 27.3 and later; matches the pane the guide opens on macOS 27.4 | — |
 | `onboarding.close` | Close | `close-onboarding` and `guide-close` · icon button `aria-label` and tooltip | — |
 | `onboarding.accessibility` | Accessibility | `onboarding-permission-accessibility` · row title; `guide-step-accessibility` · guide step indicator label | — |
 | `onboarding.screen-recording` | Screen Recording | `onboarding-permission-screen-recording` · row title; `guide-step-screen-recording` · guide step indicator label | — |
@@ -129,9 +132,9 @@ than a runtime join.
 | `onboarding.turned-on` | I've turned it on | `permissions-turned-on` · step 1 button | — |
 | `onboarding.finish` | Finish & apply | `permissions-finish` · step 2 primary button; `permissions-apply` · guide apply/relaunch primary button | — |
 | `onboarding.guide.done` | Done | `guide-step-done` · guide step indicator label and Done phase | — |
-| `onboarding.guide.hint` | In the Accessibility list, turn on the switch for Anton-CU. If it isn't listed, drag Anton-CU into the list, then turn it on. / In System Settings ▸ Privacy & Security ▸ System & App Protection Override, choose + and Choose App, select Anton-CU, and enable it. | `guide-hint` · guide body row in the Accessibility phase, below macOS 27.3 / macOS 27.3 and later; the Screen Recording phase uses `onboarding.guide.screen-recording.hint` | — |
-| `onboarding.guide.drag` | Drag Anton-CU into the Accessibility list above, then turn on its switch. / Use + and Choose App in System & App Protection Override to select Anton-CU, then enable it. | `guide-app-drag` below macOS 27.3 / `guide-app-choose` on macOS 27.3 and later · hint under the app row and the row's accessibility label; the mockup also renders the `+ → Choose App` badge from `onboarding.guide.choose-app` | — |
-| `onboarding.guide.status.waiting` | Waiting for the Accessibility switch to be turned on. / Waiting for Anton-CU to be enabled in System & App Protection Override. | `guide-status` · guide status line while polling in the Accessibility phase, below macOS 27.3 / macOS 27.3 and later; the Screen Recording phase uses `onboarding.guide.screen-recording.waiting`, and `onboarding.guide.status.on` carries the granted state | — |
+| `onboarding.guide.hint` | In the Accessibility list, turn on the switch for Anton-CU. If it isn't listed, drag Anton-CU into the list, then turn it on. / In System Settings ▸ Privacy & Security ▸ System & App Protection Override, click +, choose Choose App…, select Anton-CU, and approve the request. | `guide-hint` · guide body row in the Accessibility phase, below macOS 27.3 / macOS 27.3 and later; the Screen Recording phase uses `onboarding.guide.screen-recording.hint` | — |
+| `onboarding.guide.drag` | Drag Anton-CU into the Accessibility list above, then turn on its switch. / Use + → Choose App… in System & App Protection Override to select Anton-CU and approve the request. | `guide-app-drag` below macOS 27.3 / `guide-app-choose` on macOS 27.3 and later · hint under the app row and the row's accessibility label; the mockup also renders the `+ → Choose App…` badge from `onboarding.guide.choose-app` | — |
+| `onboarding.guide.status.waiting` | Waiting for the Accessibility switch to be turned on. / Waiting for Anton-CU to be allowed in System Settings ▸ Privacy & Security ▸ System & App Protection Override. | `guide-status` · guide status line while polling in the Accessibility phase, below macOS 27.3 / macOS 27.3 and later; the Screen Recording phase uses `onboarding.guide.screen-recording.waiting`, and `onboarding.guide.status.on` carries the granted state | — |
 | `browser-bridge.title` | Browser bridge | `browser-bridge` · panel heading and accessibility label | — |
 | `browser-bridge.state.not-installed` | Not installed | `bridge-state-not-installed` · segment label and observed state | — |
 | `browser-bridge.state.verifying` | Verifying | `bridge-state-verifying` · segment label and observed state | — |
@@ -394,18 +397,18 @@ for it, and the separator between version and state is the middle dot from §2.
 | `onboarding.subtitle` | Your AI assistant operates your Mac in the background — only when you start a task. | Card subtitle |
 | `onboarding.accessibility.subtitle` | Access app interfaces to click, type, and scroll | Row subtitle (no full stop in the mockup) |
 | `onboarding.screen-recording.subtitle` | Read the screen to identify where to act | Row subtitle |
-| `onboarding.note.permissions` | Turning on Screen Recording may require relaunching Anton-CU. / Turning on Screen Recording may require relaunching Anton-CU. To allow app control, use System Settings ▸ Privacy & Security ▸ System & App Protection Override: choose +, then Choose App, select Anton-CU, and enable it. | Note under the permission card, below macOS 27.3 / macOS 27.3 and later |
+| `onboarding.note.permissions` | Turning on Screen Recording may require relaunching Anton-CU. / Turning on Screen Recording may require relaunching Anton-CU. To allow app control, use System Settings ▸ Privacy & Security ▸ System & App Protection Override: click +, choose Choose App…, select Anton-CU, and approve the request. | Note under the permission card, below macOS 27.3 / macOS 27.3 and later |
 | `onboarding.step-1` | Step 1 | Label above the first button |
 | `onboarding.step-2` | Step 2 | Label above the second button |
 | `onboarding.result.checked` | Accessibility granted. If Screen Recording still needs action, enable it, then finish. | Success line after step 1 |
 | `onboarding.result.applied` | Permissions applied. Anton-CU can now operate apps on this Mac. | Success line after step 2; names what is now possible |
-| `onboarding.guide.status.on` | Accessibility is on. / Anton-CU is enabled in System & App Protection Override. | `guide-status` · guide status line granted state, below macOS 27.3 / macOS 27.3 and later |
+| `onboarding.guide.status.on` | Accessibility is on. / Anton-CU is allowed in System Settings ▸ Privacy & Security ▸ System & App Protection Override. | `guide-status` · guide status line granted state, below macOS 27.3 / macOS 27.3 and later |
 | `onboarding.caption.card` | Card — the onboarding prompt explains the benefit and advances through two steps. | (annotation) gallery caption, not shipped |
-| `onboarding.guide.choose-app` | + → Choose App | `guide-app-choose` badge on macOS 27.3 and later naming the Settings add-app control |
-| `onboarding.guide.screen-recording.hint` | In the Screen Recording list, turn on the switch for Anton-CU. If it isn't listed, drag Anton-CU into the list, then turn it on. Then choose Finish & apply to relaunch Anton-CU. / In Settings ▸ Privacy & Security ▸ Screen Recording, choose + and Choose App, select Anton-CU, and turn it on. Then choose Finish & apply to relaunch Anton-CU. | `guide-hint` · guide body row in the Screen Recording phase, below macOS 27.3 / macOS 27.3 and later |
-| `onboarding.guide.screen-recording.on` | Screen Recording is on. Choose Finish & apply to relaunch Anton-CU. | `guide-status` · guide status line in the Screen Recording phase once granted |
-| `onboarding.guide.screen-recording.waiting` | Waiting for the Screen Recording switch to be turned on. / Waiting for Anton-CU to be enabled in Screen Recording. | `guide-status` · guide status line while polling in the Screen Recording phase, below macOS 27.3 / macOS 27.3 and later |
-| `onboarding.caption.guide` | Guiding — Anton-CU docks the guide below System Settings and polls until the switch is on. Preview variants with `?variant=modern` and `?phase=accessibility\|screen-recording-on\|done`. | (annotation) gallery caption, not shipped |
+| `onboarding.guide.choose-app` | + → Choose App… | `guide-app-choose` badge on macOS 27.3 and later naming the Settings add-app control |
+| `onboarding.guide.screen-recording.hint` | In the Screen Recording list, turn on the switch for Anton-CU. If it isn't listed, drag Anton-CU into the list, then turn it on. Then choose Finish & apply to relaunch Anton-CU. / In System Settings ▸ Privacy & Security ▸ Screen & System Audio Recording, click + (Add), select Anton-CU, and turn it on. Then choose Finish & apply to relaunch Anton-CU. | `guide-hint` · guide body row in the Screen Recording phase, below macOS 27.3 / macOS 27.3 and later |
+| `onboarding.guide.screen-recording.on` | Screen Recording is on. Choose Finish & apply to relaunch Anton-CU. / Screen & System Audio Recording is on. Choose Finish & apply to relaunch Anton-CU. | `guide-status` · guide status line in the Screen Recording phase once granted, below macOS 27.3 / macOS 27.3 and later |
+| `onboarding.guide.screen-recording.waiting` | Waiting for the Screen Recording switch to be turned on. / Waiting for Anton-CU to be enabled in Screen & System Audio Recording. | `guide-status` · guide status line while polling in the Screen Recording phase, below macOS 27.3 / macOS 27.3 and later |
+| `onboarding.caption.guide` | Permission guide — docked 16 pt beside System Settings (left or right), never below; shown alone while a permission is missing. Preview `?variant=legacy` and `?phase=accessibility\|screen-recording-on\|done`. | (annotation) gallery caption, not shipped |
 
 **macOS 27.3+ guide variants.** The ` / ` order in the onboarding rows in §3 and above is **below
 macOS 27.3 / macOS 27.3 and later**. The service selects the guide variant and pane with the additive
@@ -504,17 +507,11 @@ consented MCP request; the HUD is a consequence (contract §5.3).
 | Key | English value | Where |
 |---|---|---|
 | `settings.subtitle` | Anton-CU %@ | Under the panel heading; `%@` is the version string |
-| `settings.proposal.tag` | Proposal | Provenance tag; tooltip in §8 |
-| `settings.proposal.note` | Design proposal — settings and update states are consolidated here. | Policy line under the heading |
 | `settings.section.general` | General | Section title |
 | `settings.section.updates` | Updates | Section title |
 | `settings.section.privacy` | Privacy | Section title |
 | `settings.section.about` | About | Section title |
 | `settings.launch-at-login.subtitle` | Start the menu-bar app when you sign in. | Row subtitle |
-| `settings.menu-bar-icon.title` | Menu-bar icon | Row title |
-| `settings.menu-bar-icon.subtitle` | Status item shown in the menu bar. | Row subtitle |
-| `settings.menu-bar-icon.value` | Shield | Current icon name beside the button |
-| `settings.menu-bar-icon.a11y` | Choose menu-bar icon | Button accessibility label |
 | `settings.language.title` | Language | Row title |
 | `settings.language.subtitle` | Language used by Anton-CU. Appears when more than one language is available. | Row subtitle |
 | `settings.language.value` | English | Current language beside button |
@@ -534,7 +531,6 @@ consented MCP request; the HUD is a consequence (contract §5.3).
 | Key | English value | Where |
 |---|---|---|
 | `security.subtitle` | Local only by design. | Under the panel heading |
-| `security.proposal.note` | Design proposal — the original UI has no equivalent security view. | Policy line under the heading |
 | `security.section.posture` | Local-only posture | Section title |
 | `security.all-local.title` | All local | Card heading |
 | `security.all-local.body` | Nothing about you, this Mac, your apps, or your actions leaves this machine. | Card body |
@@ -546,10 +542,11 @@ consented MCP request; the HUD is a consequence (contract §5.3).
 | `security.permission.input-monitoring.subtitle` | Not needed by the core tool path. | Row subtitle |
 | `security.bridge.not-built` | No browser bridge, extension or loopback service is built in this release. | Section note under the Browser bridge rows. The three row titles (`security.bridge-loopback`, `security.bridge-token`, `security.bridge-cloud`) state the intended posture and nothing more; none carries a subtitle that claims a listener, an extension or a token |
 
-**Proposal policy copy.** Screens 08 and 09 carry the `Proposal` tag and one policy line each, and
-they are read-only. Do not state or imply that either screen was recovered from the original app, and
-do not add a control that mutates permissions, starts a listener or opens a network path. The
-security route's rows read only; grant actions stay on 02 and 03.
+**Design-addition policy copy.** Screens 08 and 09 are Anton-CU design additions and are read-only
+(their `origin: proposal` metadata stays in the registry; they render no visible Proposal tag or
+policy line). Do not state or imply that either screen was recovered from the original app, and do
+not add a control that mutates permissions, starts a listener or opens a network path. The security
+route's rows read only; grant actions stay on 02 and 03.
 
 ## 6. Error codes → user-facing sentences
 

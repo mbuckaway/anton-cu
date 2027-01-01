@@ -11,6 +11,7 @@ public final class PanelHostController: NSObject, NSWindowDelegate {
     let window: PanelWindow
     private let hosting: NSHostingView<PanelContentView>
     private var screenObserver: NSObjectProtocol?
+    private var suppressResignKey = false
 
     public init(presenter: PanelPresenter, statusItem: NSStatusItem) {
         self.presenter = presenter
@@ -47,7 +48,9 @@ public final class PanelHostController: NSObject, NSWindowDelegate {
     }
 
     public func toggle() {
+        suppressResignKey = true
         presenter.toggle()
+        suppressResignKey = false
     }
 
     public func openDashboard() {
@@ -106,6 +109,7 @@ public final class PanelHostController: NSObject, NSWindowDelegate {
     }
 
     public func windowDidResignKey(_: Notification) {
+        guard !suppressResignKey else { return }
         if presenter.isPanelVisible, window.isVisible {
             presenter.hide()
         }
@@ -150,7 +154,7 @@ public final class OnboardingWindowController {
 
     public init(presenter: PanelPresenter) {
         self.presenter = presenter
-        let size = CGSize(width: Size.onboardingCardWidth * 2 + Space.xl, height: 430)
+        let size = CGSize(width: Size.onboardingCardWidth, height: 367)
         panel = FloatingPanel(size: size)
         hosting = NSHostingView(
             rootView: OnboardingCard(model: presenter.onboarding) { [weak presenter] testID in
@@ -175,8 +179,8 @@ public final class OnboardingWindowController {
             hosting.layoutSubtreeIfNeeded()
             let fitting = hosting.fittingSize
             let size = CGSize(
-                width: max(fitting.width, Size.onboardingCardWidth * 2 + Space.xl),
-                height: max(fitting.height, 360)
+                width: max(fitting.width, Size.onboardingCardWidth),
+                height: max(fitting.height, 367)
             )
             hosting.frame = NSRect(origin: .zero, size: size)
             panel.setContentSize(size)

@@ -6,6 +6,7 @@ import Foundation
 import Testing
 
 @MainActor
+// swiftlint:disable:next type_body_length
 @Suite(.serialized) struct PermissionGuideModelTests {
     private typealias Support = PermissionGuideTestSupport
     private typealias Actions = PermissionGuideActionRecorder
@@ -269,5 +270,51 @@ import Testing
         await model.refreshOnce()
 
         #expect(model.lastError == .unexpected(code: "malformed_reply"))
+    }
+
+    @Test("has no variant or drag affordance before a session starts")
+    func noVariantBeforeSession() throws {
+        let environment = try TestEnvironment()
+        defer { environment.cleanup() }
+        let model = Support.makeModel(environment)
+
+        #expect(model.variant == nil)
+        #expect(model.variantIndex == 0)
+        #expect(!model.showsDragAffordance)
+        #expect(model.titleKey == "onboarding.guide")
+        #expect(!model.isUserStarted)
+    }
+
+    @Test("notifies the panel when the phase changes")
+    func phaseChangeCallback() async throws {
+        let environment = try TestEnvironment()
+        defer { environment.cleanup() }
+        let server = try Support.makeServer(environment, admin: [
+            "permissions.ensure": [
+                .ok(Support.ensureJSON(accessibility: true, screen: false)),
+                .ok(Support.ensureJSON(accessibility: true, screen: true)),
+            ],
+        ])
+        defer { server.stop() }
+        let model = Support.makeModel(environment)
+        var changes = 0
+        model.onPhaseChanged = { changes += 1 }
+        model.begin(
+            variant: .legacyAccessibility,
+            pane: .accessibility,
+            permissions: Support.snapshot(accessibility: false, screen: false)
+        )
+        model.panelDidShow()
+
+        await model.refreshOnce()
+        #expect(model.phase == .screenRecording)
+        #expect(changes == 1)
+        await model.refreshOnce()
+        #expect(model.phase == .done)
+        #expect(changes == 2)
+        model.endSession()
+        #expect(model.phase == .accessibility)
+        #expect(changes == 3)
+        #expect(model.variant == nil)
     }
 }

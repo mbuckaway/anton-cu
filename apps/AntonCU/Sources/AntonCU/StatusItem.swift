@@ -20,21 +20,11 @@ final class StatusItemController: NSObject {
             button.imagePosition = .imageOnly
             button.target = self
             button.action = #selector(clicked)
+            button.sendAction(on: [.leftMouseDown])
             button.setAccessibilityIdentifier(StatusItemChrome.identifier)
             button.setAccessibilityLabel("Anton-CU")
+            button.image = AntonMarkAsset.templateImage
         }
-        setIcon(.shield)
-    }
-
-    func setIcon(_ icon: MenuBarIcon) {
-        let symbol = switch icon {
-        case .shield: "shield"
-        case .grid: "square.grid.2x2"
-        case .aMark: "a.square"
-        }
-        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Anton-CU")
-        image?.isTemplate = true
-        statusItem.button?.image = image
     }
 
     @objc private func clicked() {

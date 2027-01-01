@@ -3,10 +3,10 @@ anton-cu.permissions-onboarding.onboarding-guide|group
 anton-cu.permissions-onboarding.close-onboarding|button
 anton-cu.permissions-onboarding.onboarding-permission-accessibility|status
 anton-cu.permissions-onboarding.onboarding-permission-screen-recording|status
-anton-cu.permissions-onboarding.settings-accessibility-toggle|button
 anton-cu.permissions-onboarding.permissions-turned-on|button
 anton-cu.permissions-onboarding.permissions-finish|button
 anton-cu.permissions-onboarding.guide-close|button
+anton-cu.permissions-onboarding.settings-accessibility-toggle|button
 anton-cu.permissions-onboarding.guide-step-accessibility|status
 anton-cu.permissions-onboarding.guide-step-screen-recording|status
 anton-cu.permissions-onboarding.guide-step-done|status

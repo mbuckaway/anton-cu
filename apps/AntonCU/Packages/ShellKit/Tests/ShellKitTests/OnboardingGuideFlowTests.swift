@@ -110,7 +110,6 @@ import Testing
         ),
         ("legacy_accessibility", "accessibility", true, false, GuidePane.screenRecording),
         ("system_app_protection_override", "system_app_protection_override", true, false, .screenRecording),
-        ("legacy_accessibility", "accessibility", true, true, GuidePane.accessibility),
     ])
     func beginPermissionGuideOpensFirstUnmetPane(
         variant: String, pane: String, accessibility: Bool, screen: Bool, expected: GuidePane
@@ -133,9 +132,11 @@ import Testing
         await presenter.beginPermissionGuide(from: .computerApps)
 
         #expect(opened == [expected])
-        #expect(presenter.isOnboardingVisible)
+        #expect(!presenter.isOnboardingVisible)
+        #expect(presenter.isGuideVisible)
         #expect(presenter.rememberedDestination == .computerApps)
         #expect(server.adminRequestCount(op: "permissions.guide") == 1)
+        #expect(server.adminRequestCount(op: "permissions.ensure") == 1)
         let request = try #require(server.adminRequest(op: "permissions.guide"))
         let args = try #require(request["args"] as? [String: Any])
         #expect(args["kind"] as? String == "accessibility")
@@ -157,7 +158,10 @@ import Testing
         await presenter.beginPermissionGuide(from: .dashboard)
 
         #expect(opened == [.accessibility])
-        #expect(presenter.isOnboardingVisible)
+        #expect(!presenter.isOnboardingVisible)
+        #expect(!presenter.isGuideVisible)
+        #expect(!presenter.guide.isUserStarted)
+        #expect(presenter.guide.variant == nil)
         #expect(presenter.onboarding.guideState == .unavailable(.unavailable(op: "permissions.guide")))
         #expect(server.adminRequestCount(op: "permissions.guide") == 1)
     }
@@ -190,6 +194,9 @@ import Testing
         await presenter.handleOnboardingAction("settings-accessibility-toggle")
 
         #expect(opened == [.accessibility])
+        #expect(presenter.isOnboardingVisible)
+        #expect(!presenter.isGuideVisible)
+        #expect(!presenter.guide.isUserStarted)
         #expect(presenter.onboarding.guideState == .unavailable(expectedError))
         #expect(presenter.onboarding.lastError == expectedError)
         #expect(presenter.onboarding.errorKeys == [expectedError.copyKey])
@@ -222,6 +229,9 @@ import Testing
 
         #expect(opened == [.systemAppProtectionOverride])
         #expect(presenter.onboarding.guidePane == .systemAppProtectionOverride)
+        #expect(!presenter.isOnboardingVisible)
+        #expect(presenter.isGuideVisible)
+        #expect(presenter.guide.variant == .systemAppProtectionOverride)
         #expect(server.adminRequestCount(op: "permissions.guide") == 2)
     }
 }

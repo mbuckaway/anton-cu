@@ -7,8 +7,9 @@ import Testing
 
 private enum OnboardingRouteFixtures {
     static let guideControlIDs = [
-        "guide-close", "guide-step-accessibility", "guide-step-screen-recording", "guide-step-done",
-        "guide-hint", "guide-app-drag", "guide-app-choose", "guide-status", "permissions-apply",
+        "guide-close", "settings-accessibility-toggle", "guide-step-accessibility",
+        "guide-step-screen-recording", "guide-step-done", "guide-hint", "guide-app-drag",
+        "guide-app-choose", "guide-status", "permissions-apply",
     ]
 }
 
@@ -75,7 +76,7 @@ private enum OnboardingRouteFixtures {
         #expect(controls.map(\.role) == screen.controls.map(\.role))
         #expect(controls.map(\.copyKey) == screen.controls.map(\.copyKey))
         #expect(controls.count == 17)
-        #expect(Array(controls.map(\.testID).suffix(9)) == OnboardingRouteFixtures.guideControlIDs)
+        #expect(Array(controls.map(\.testID).suffix(10)) == OnboardingRouteFixtures.guideControlIDs)
         #expect(server.adminRequestCount(op: "permissions.guide") == 1)
         #expect(server.adminRequestCount(op: "permissions.ensure") == 1)
         let guideArgs = try #require(server.adminRequest(op: "permissions.guide")?["args"] as? [String: Any])
@@ -118,10 +119,6 @@ private enum OnboardingRouteFixtures {
         #expect(model.variantIndex == index)
         #expect(model.guidePaneToken == pane)
         #expect(model.controls.first { $0.testID == "onboarding-guide" }?.valueText == pane)
-        #expect(model.guideCopyKey == "onboarding.guide")
-        #expect(model.guideHintKey == "onboarding.guide.hint")
-        #expect(model.guideDragKey == "onboarding.guide.drag")
-        #expect(model.settingsToggleKey == "onboarding.settings-toggle")
     }
 
     @Test("finish with a missing permission names it, stays open and does not complete")
@@ -287,6 +284,7 @@ private enum OnboardingRouteFixtures {
         await presenter.handleOnboardingAction("settings-accessibility-toggle")
         #expect(opened == [.accessibility])
         #expect(presenter.isGuideVisible)
+        #expect(!presenter.isOnboardingVisible)
         #expect(presenter.guide.phase == .accessibility)
 
         await presenter.handleGuideAction("guide-close")

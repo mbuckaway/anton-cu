@@ -1,4 +1,5 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { AntonMark } from "./AntonMark";
 import { Icon, type IconName } from "./icons";
 
 export type Tone = "neutral" | "ok" | "warn" | "danger" | "primary";
@@ -8,7 +9,9 @@ export function MenuBar({ theme }: { theme: "light" | "dark" }) {
     <div className="menubar" data-testid="menu-bar">
       <div className="menubar__left">
         <span className="menubar__brand">
-          <span className="menubar__mark">A</span>
+          <span className="menubar__mark">
+            <AntonMark height={13} monochrome />
+          </span>
           Anton-CU
         </span>
         <span className="menubar__item">File</span>
@@ -18,6 +21,9 @@ export function MenuBar({ theme }: { theme: "light" | "dark" }) {
       <div className="menubar__right">
         <span className="menubar__local">
           <Icon name="shield-check" size={13} /> Local only
+        </span>
+        <span className="menubar__status-item" data-testid="menu-bar-status-item">
+          <AntonMark height={12} monochrome />
         </span>
         <span className="menubar__glyphs" aria-hidden="true">
           <svg width="16" height="12" viewBox="0 0 16 12" fill="none" stroke="currentColor" strokeWidth="1.3">
@@ -35,7 +41,7 @@ export function MenuBar({ theme }: { theme: "light" | "dark" }) {
 type PanelProps = {
   title: string;
   subtitle?: string;
-  logo?: string;
+  logo?: ReactNode;
   back?: { label: string; href: string };
   actions?: ReactNode;
   footer?: ReactNode;
@@ -48,7 +54,7 @@ type PanelProps = {
 export function Panel({
   title,
   subtitle,
-  logo = "A",
+  logo = <AntonMark height={20} />,
   back,
   actions,
   footer,
@@ -293,14 +299,6 @@ export function CodeBlock({ children }: { children: ReactNode }) {
 
 export function Divider() {
   return <div className="divider" role="presentation" />;
-}
-
-export function ProposalTag() {
-  return (
-    <span className="proposal-tag" title="Not established by the original UI; design proposal">
-      Proposal
-    </span>
-  );
 }
 
 export function Dialog({

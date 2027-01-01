@@ -62,7 +62,9 @@ struct DashboardView: View {
                     safariAutomationLine
                     safariNote
                     automaticConnectionSection
-                    permissionsSection
+                    if model.showsPermissionsSection {
+                        permissionsSection
+                    }
                 }
             }
         )

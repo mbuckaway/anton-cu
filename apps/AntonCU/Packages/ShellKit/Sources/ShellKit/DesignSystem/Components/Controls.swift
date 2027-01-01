@@ -64,7 +64,7 @@ struct SpecButton: View {
         .buttonStyle(DesignButtonStyle(variant: variant, small: small, block: block))
         .disabled(!spec.isEnabled)
         .accessibilityIdentifier(spec.a11y)
-        .accessibilityLabel(Text(LocalizedStringKey(spec.a11yLabelKey ?? spec.copyKey)))
+        .accessibilityLabel(Text(verbatim: resolvedLabel(spec.a11yLabelKey ?? spec.copyKey, spec)))
     }
 }
 
@@ -81,7 +81,7 @@ struct SpecLink: View {
         .foregroundStyle(Color.accent)
         .disabled(!spec.isEnabled)
         .accessibilityIdentifier(spec.a11y)
-        .accessibilityLabel(Text(LocalizedStringKey(spec.a11yLabelKey ?? spec.copyKey)))
+        .accessibilityLabel(Text(verbatim: resolvedLabel(spec.a11yLabelKey ?? spec.copyKey, spec)))
     }
 }
 
@@ -104,7 +104,7 @@ struct SpecIconButton: View {
         .onHover { hovering = $0 }
         .foregroundStyle(Color.antSecondaryText)
         .accessibilityIdentifier(spec.a11y)
-        .accessibilityLabel(Text(LocalizedStringKey(spec.copyKey)))
+        .accessibilityLabel(Text(verbatim: resolvedLabel(spec.copyKey, spec)))
     }
 }
 
@@ -123,7 +123,7 @@ struct SpecSwitch: View {
         .tint(Color.accent)
         .disabled(!spec.isEnabled)
         .accessibilityIdentifier(spec.a11y)
-        .accessibilityLabel(Text(LocalizedStringKey(spec.copyKey)))
+        .accessibilityLabel(Text(verbatim: resolvedLabel(spec.copyKey, spec)))
         .accessibilityValue(Text(LocalizedStringKey(isOn ? "state.switch.on" : "state.switch.off")))
     }
 }
@@ -191,7 +191,7 @@ struct SegmentItem: View {
             .clipShape(RoundedRectangle(cornerRadius: Radius.xs, style: .continuous))
             .accessibilityElement(children: .ignore)
             .accessibilityIdentifier(spec.a11y)
-            .accessibilityLabel(Text(LocalizedStringKey(spec.copyKey)))
+            .accessibilityLabel(Text(verbatim: resolvedLabel(spec.copyKey, spec)))
     }
 }
 
@@ -207,4 +207,8 @@ struct SegmentGroup<Content: View>: View {
         .clipShape(RoundedRectangle(cornerRadius: Radius.sm, style: .continuous))
         .accessibilityElement(children: .contain)
     }
+}
+
+private func resolvedLabel(_ key: String, _ spec: ControlSpec) -> String {
+    LocalizedCopy.variantValue(for: key, variant: spec.valueVariant)
 }

@@ -9,7 +9,7 @@ This is the complete, ordered control inventory for the SwiftUI shell. It is gen
 [`UI-CONTRACT.md`](../UI-CONTRACT.md); behaviour, copy, geometry and data binding live in the
 sibling documents linked from [`README.md`](README.md).
 
-9 screens, **137 controls**. Roles are VoiceOver roles; owners are
+9 screens, **136 controls**. Roles are VoiceOver roles; owners are
 `screen` (the route renders it) or `host` (the shell or a floating surface owns it).
 
 | Screen | Route | Surface | Controls |
@@ -21,7 +21,7 @@ sibling documents linked from [`README.md`](README.md).
 | Agent connections | `05-agent-connections` | route | 16 |
 | Recording HUD | `06-recording-hud` | hud | 7 |
 | Operation preview | `07-operation-preview` | preview | 8 |
-| Settings & updates | `08-settings-updates` | route | 11 |
+| Settings & updates | `08-settings-updates` | route | 10 |
 | Security & privacy | `09-security-local-only` | route | 12 |
 
 ## 01 — Menu-bar panel
@@ -61,7 +61,7 @@ Route `#/01-panel-dashboard` · surface `panel` · origin **structure** · 35 co
 | 29 | panel-dashboard.dismiss-restart-safari | `dismiss-restart-safari` | `anton-cu.panel-dashboard.dismiss-restart-safari` | button | button | screen | structure | — | — | dialog-open | — | `dismiss` | `panel.dismiss-restart-safari` |
 | 30 | panel-dashboard.check-safari-restart | `check-safari-restart` | `anton-cu.panel-dashboard.check-safari-restart` | button | button | screen | structure | — | — | dialog-open | — | `host:relaunch-check` | `panel.check-safari-restart` |
 | 31 | panel-dashboard.open-safari | `open-safari` | `anton-cu.panel-dashboard.open-safari` | button | button | screen | structure | — | — | dialog-open | — | `host:open-safari` | `panel.open-safari` |
-| 32 | panel-dashboard.grant-permissions | `grant-permissions` | `anton-cu.panel-dashboard.grant-permissions` | button | button | screen | structure | — | — | — | — | `nav:onboarding` | `panel.grant-permissions` |
+| 32 | panel-dashboard.grant-permissions | `grant-permissions` | `anton-cu.panel-dashboard.grant-permissions` | button | button | screen | structure | — | — | required-permission-missing | — | `nav:onboarding` | `panel.grant-permissions` |
 | 33 | panel-dashboard.open-settings | `open-settings` | `anton-cu.panel-dashboard.open-settings` | button | icon-button | screen | structure | — | — | — | — | `nav:settings` | `panel.open-settings` |
 | 34 | panel-dashboard.check-updates | `check-updates` | `anton-cu.panel-dashboard.check-updates` | button | button | screen | structure | — | idle, checking, available, up-to-date, failed | — | update-not-applying | `update.check` | `panel.check-updates` |
 | 35 | panel-dashboard.quit | `quit` | `anton-cu.panel-dashboard.quit` | button | button | screen | proposal | — | — | — | — | `host:quit` | `panel.quit` |
@@ -93,17 +93,17 @@ Route `#/03-permissions-onboarding` · surface `floating` · origin **structure*
 | 3 | permissions-onboarding.close-onboarding | `close-onboarding` | `anton-cu.permissions-onboarding.close-onboarding` | button | icon-button | screen | structure | — | — | — | — | `dismiss` | `onboarding.close` |
 | 4 | permissions-onboarding.onboarding-permission-accessibility | `onboarding-permission-accessibility` | `anton-cu.permissions-onboarding.onboarding-permission-accessibility` | status | status-row | screen | structure | Granted | Granted, Missing | — | — | `none` | `onboarding.accessibility` |
 | 5 | permissions-onboarding.onboarding-permission-screen-recording | `onboarding-permission-screen-recording` | `anton-cu.permissions-onboarding.onboarding-permission-screen-recording` | status | status-row | screen | structure | Needs action | Granted, Missing, Needs action | — | — | `none` | `onboarding.screen-recording` |
-| 6 | permissions-onboarding.settings-accessibility-toggle | `settings-accessibility-toggle` | `anton-cu.permissions-onboarding.settings-accessibility-toggle` | button | row | host | structure | Granted | Granted, Missing | — | — | `host:system-settings` | `onboarding.settings-toggle` |
-| 7 | permissions-onboarding.permissions-turned-on | `permissions-turned-on` | `anton-cu.permissions-onboarding.permissions-turned-on` | button | button | screen | structure | — | idle, checked | — | step-idle | `permissions.ensure` | `onboarding.turned-on` |
-| 8 | permissions-onboarding.permissions-finish | `permissions-finish` | `anton-cu.permissions-onboarding.permissions-finish` | button | button | screen | structure | — | checked, applied | — | step-checked | `permissions.finish` | `onboarding.finish` |
-| 9 | permissions-onboarding.guide-close | `guide-close` | `anton-cu.permissions-onboarding.guide-close` | button | icon-button | screen | structure | — | — | — | — | `dismiss` | `onboarding.close` |
+| 6 | permissions-onboarding.permissions-turned-on | `permissions-turned-on` | `anton-cu.permissions-onboarding.permissions-turned-on` | button | button | screen | structure | — | idle, checked | — | step-idle | `permissions.ensure` | `onboarding.turned-on` |
+| 7 | permissions-onboarding.permissions-finish | `permissions-finish` | `anton-cu.permissions-onboarding.permissions-finish` | button | button | screen | structure | — | checked, applied | — | step-checked | `permissions.finish` | `onboarding.finish` |
+| 8 | permissions-onboarding.guide-close | `guide-close` | `anton-cu.permissions-onboarding.guide-close` | button | icon-button | screen | structure | — | — | — | — | `dismiss` | `onboarding.close` |
+| 9 | permissions-onboarding.settings-accessibility-toggle | `settings-accessibility-toggle` | `anton-cu.permissions-onboarding.settings-accessibility-toggle` | button | row | host | structure | Granted | Granted, Missing | — | — | `host:system-settings` | `onboarding.settings-toggle` |
 | 10 | permissions-onboarding.guide-step-accessibility | `guide-step-accessibility` | `anton-cu.permissions-onboarding.guide-step-accessibility` | status | step | screen | structure | current | pending, current, complete | — | — | `none` | `onboarding.accessibility` |
 | 11 | permissions-onboarding.guide-step-screen-recording | `guide-step-screen-recording` | `anton-cu.permissions-onboarding.guide-step-screen-recording` | status | step | screen | structure | pending | pending, current, complete | — | — | `none` | `onboarding.screen-recording` |
 | 12 | permissions-onboarding.guide-step-done | `guide-step-done` | `anton-cu.permissions-onboarding.guide-step-done` | status | step | screen | structure | pending | pending, current, complete | — | — | `none` | `onboarding.guide.done` |
-| 13 | permissions-onboarding.guide-hint | `guide-hint` | `anton-cu.permissions-onboarding.guide-hint` | status | text | screen | structure | In the Accessibility list, turn on the switch for Anton-CU. If it isn't listed, drag Anton-CU into the list, then turn it on. | accessibility, screen-recording, done | — | — | `none` | `onboarding.guide.hint` |
+| 13 | permissions-onboarding.guide-hint | `guide-hint` | `anton-cu.permissions-onboarding.guide-hint` | status | text | screen | structure | In System Settings ▸ Privacy & Security ▸ System & App Protection Override, click +, choose Choose App…, select Anton-CU, and approve the request. | accessibility, screen-recording, done | — | — | `none` | `onboarding.guide.hint` |
 | 14 | permissions-onboarding.guide-app-drag | `guide-app-drag` | `anton-cu.permissions-onboarding.guide-app-drag` | button | drag-row | screen | structure | — | — | legacy-phase-not-done | — | `drag` | `onboarding.guide.drag` |
 | 15 | permissions-onboarding.guide-app-choose | `guide-app-choose` | `anton-cu.permissions-onboarding.guide-app-choose` | status | row | screen | structure | — | — | modern-phase-not-done | — | `none` | `onboarding.guide.drag` |
-| 16 | permissions-onboarding.guide-status | `guide-status` | `anton-cu.permissions-onboarding.guide-status` | status | text | screen | structure | Waiting for the Accessibility switch to be turned on. | accessibility-waiting, accessibility-on, screen-recording-waiting, screen-recording-on, done | — | — | `none` | `onboarding.guide.status.waiting` |
+| 16 | permissions-onboarding.guide-status | `guide-status` | `anton-cu.permissions-onboarding.guide-status` | status | text | screen | structure | Waiting for Anton-CU to be allowed in System Settings ▸ Privacy & Security ▸ System & App Protection Override. | accessibility-waiting, accessibility-on, screen-recording-waiting, screen-recording-on, done | — | — | `none` | `onboarding.guide.status.waiting` |
 | 17 | permissions-onboarding.permissions-apply | `permissions-apply` | `anton-cu.permissions-onboarding.permissions-apply` | button | button | screen | structure | — | — | phase-screen-recording | phase-screen-recording | `host:relaunch` | `onboarding.finish` |
 
 ## 04 — Browser bridge
@@ -189,21 +189,20 @@ Route `#/07-operation-preview` · surface `preview` · origin **structure** · 8
 
 ## 08 — Settings & updates
 
-Route `#/08-settings-updates` · surface `route` · origin **proposal** · 11 controls.
+Route `#/08-settings-updates` · surface `route` · origin **proposal** · 10 controls.
 
 | # | Control | testid | a11y | Role | Kind | Owner | Origin | Default | States | Visible when | Enabled when | Action | Copy key |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | settings-updates.settings-updates | `settings-updates` | `anton-cu.settings-updates.settings-updates` | group | panel | screen | proposal | — | — | — | — | `none` | `settings.title` |
 | 2 | settings-updates.toggle-launch-at-login | `toggle-launch-at-login` | `anton-cu.settings-updates.toggle-launch-at-login` | switch | switch | screen | proposal | true | on, off | — | — | `settings.set` | `settings.launch-at-login` |
-| 3 | settings-updates.choose-menu-bar-icon | `choose-menu-bar-icon` | `anton-cu.settings-updates.choose-menu-bar-icon` | button | button | screen | proposal | shield | a-mark, shield, grid | — | — | `settings.set` | `settings.menu-bar-icon` |
-| 4 | settings-updates.choose-language | `choose-language` | `anton-cu.settings-updates.choose-language` | button | button | screen | proposal | en | — | multiple-localizations | — | `host:set-language` | `settings.language` |
-| 5 | settings-updates.settings-check-updates | `settings-check-updates` | `anton-cu.settings-updates.settings-check-updates` | button | button | screen | proposal | — | idle, checking, available, verifying, applying, failed, up-to-date | — | activity-idle | `update.check` | `settings.check-updates` |
-| 6 | settings-updates.update-state | `update-state` | `anton-cu.settings-updates.update-state` | status | badge | screen | proposal | Up to date | checking, available, verifying, applying, failed, up-to-date | — | — | `none` | `settings.update-state` |
-| 7 | settings-updates.privacy-telemetry | `privacy-telemetry` | `anton-cu.settings-updates.privacy-telemetry` | status | status-row | screen | proposal | None, by design | — | — | — | `none` | `settings.privacy-telemetry` |
-| 8 | settings-updates.privacy-cloud | `privacy-cloud` | `anton-cu.settings-updates.privacy-cloud` | status | status-row | screen | proposal | None | — | — | — | `none` | `settings.privacy-cloud` |
-| 9 | settings-updates.privacy-loopback | `privacy-loopback` | `anton-cu.settings-updates.privacy-loopback` | status | status-row | screen | proposal | Loopback only | — | — | — | `none` | `settings.privacy-loopback` |
-| 10 | settings-updates.provenance-row | `provenance-row` | `anton-cu.settings-updates.provenance-row` | status | status-row | screen | proposal | Provenance: original 0.7.6 study | — | — | — | `none` | `settings.provenance` |
-| 11 | settings-updates.open-security | `open-security` | `anton-cu.settings-updates.open-security` | link | link | screen | proposal | — | — | — | — | `nav:security` | `settings.open-security` |
+| 3 | settings-updates.choose-language | `choose-language` | `anton-cu.settings-updates.choose-language` | button | button | screen | proposal | en | — | multiple-localizations | — | `host:set-language` | `settings.language` |
+| 4 | settings-updates.settings-check-updates | `settings-check-updates` | `anton-cu.settings-updates.settings-check-updates` | button | button | screen | proposal | — | idle, checking, available, verifying, applying, failed, up-to-date | — | activity-idle | `update.check` | `settings.check-updates` |
+| 5 | settings-updates.update-state | `update-state` | `anton-cu.settings-updates.update-state` | status | badge | screen | proposal | Up to date | checking, available, verifying, applying, failed, up-to-date | — | — | `none` | `settings.update-state` |
+| 6 | settings-updates.privacy-telemetry | `privacy-telemetry` | `anton-cu.settings-updates.privacy-telemetry` | status | status-row | screen | proposal | None, by design | — | — | — | `none` | `settings.privacy-telemetry` |
+| 7 | settings-updates.privacy-cloud | `privacy-cloud` | `anton-cu.settings-updates.privacy-cloud` | status | status-row | screen | proposal | None | — | — | — | `none` | `settings.privacy-cloud` |
+| 8 | settings-updates.privacy-loopback | `privacy-loopback` | `anton-cu.settings-updates.privacy-loopback` | status | status-row | screen | proposal | Loopback only | — | — | — | `none` | `settings.privacy-loopback` |
+| 9 | settings-updates.provenance-row | `provenance-row` | `anton-cu.settings-updates.provenance-row` | status | status-row | screen | proposal | Provenance: original 0.7.6 study | — | — | — | `none` | `settings.provenance` |
+| 10 | settings-updates.open-security | `open-security` | `anton-cu.settings-updates.open-security` | link | link | screen | proposal | — | — | — | — | `nav:security` | `settings.open-security` |
 
 ## 09 — Security & privacy
 

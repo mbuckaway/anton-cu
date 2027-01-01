@@ -69,11 +69,6 @@ final class OnboardingModel {
         guideVariant == .systemAppProtectionOverride ? 1 : 0
     }
 
-    let guideCopyKey = "onboarding.guide"
-    let guideHintKey = "onboarding.guide.hint"
-    let guideDragKey = "onboarding.guide.drag"
-    let settingsToggleKey = "onboarding.settings-toggle"
-
     var hasMissingRequiredPermission: Bool {
         permissions.accessibility != .granted || permissions.screenRecording != .granted
     }
@@ -193,9 +188,8 @@ final class OnboardingModel {
         onboarding.step-1 onboarding.step-2 onboarding.result.checked
         onboarding.result.applied
         """)
-        let keys = ["onboarding.note.permissions", "onboarding.guide.hint", "onboarding.guide.drag",
-                    "onboarding.guide", "onboarding.settings-toggle"]
-        return base + keys.map { TextSpec($0, variant: variant) } + errorKeys.map { TextSpec($0) }
+        let guideKeys = ["onboarding.note.permissions"]
+        return base + guideKeys.map { TextSpec($0, variant: variant) } + errorKeys.map { TextSpec($0) }
     }
 
     var controls: [ControlSpec] {
@@ -209,8 +203,6 @@ final class OnboardingModel {
                 "onboarding.accessibility", v: permissions.accessibility.copyKey),
             ctl(route, "onboarding-permission-screen-recording", "status", "status-row",
                 "onboarding.screen-recording", v: permissions.screenRecording.copyKey),
-            ctl(route, "settings-accessibility-toggle", "button", "row", "onboarding.settings-toggle",
-                tag: variantIndex),
             ctl(route, "permissions-turned-on", "button", "button", "onboarding.turned-on", en: step == .idle),
             ctl(route, "permissions-finish", "button", "button", "onboarding.finish", en: step == .checked),
         ]

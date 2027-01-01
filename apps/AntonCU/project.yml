@@ -65,6 +65,9 @@ targets:
     type: bundle.unit-test
     platform: macOS
     sources: [Tests/AntonCUTests]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
     dependencies:
       - target: AntonCU
       - package: ShellKit
