@@ -1,6 +1,15 @@
 # TODO — Anton-CU
 
 ## Delivery
+- Release prep (2027-01-02): **`v1.0.4`** — fixes the MCP `tools/call` result envelope. Kimi Code
+  loaded the 24 tools after the MCP config change but rendered `Tool output is empty.` because
+  `anton-cu mcp` returned the bare tool payload; PR #70 (`fix(mcp): return the MCP CallToolResult
+  envelope from tools/call`, squash `c329e4e`) wraps every `tools/call` payload as
+  `{"content":[{"type":"text","text":<payload JSON>}],"isError":<ok == false>}`, updates the
+  result/server/recording/client/functional/integration tests, the MCP docs, and restores the
+  v1.0.1–v1.0.3 release records closed with PR #69. Version bump `1.0.3` → `1.0.4` on
+  `topic/re13-version-1-0-4`; next tag `v1.0.4`, cask merge, local install verification, the live
+  Kimi Code MCP call, and the v1.0.4 release record.
 - Released (2027-01-02): **`v1.0.3`** — the current release. PR #66 (`fix(pkg): stop running
   Anton-CU and legacy KimiCU processes on install`, squash `e4edd14`); bump PR #67 (squash
   `500cc76`); tag `v1.0.3` → Release run `53225394621` fully green (four assets); cask PR #68 squash

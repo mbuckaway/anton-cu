@@ -8,6 +8,15 @@
 Updated: 2027-01-01
 
 ## Phase
+**2027-01-02 — `v1.0.4` release preparation:** PR #70 (`fix(mcp): return the MCP CallToolResult
+envelope from tools/call`, squash `c329e4e`) made `anton-cu mcp` return the MCP `CallToolResult`
+(`content` one `text` block holding the payload JSON, `isError` for `ok:false`) so Kimi Code and
+other MCP hosts render tool results, restored the v1.0.1–v1.0.3 release records closed with PR #69,
+and updated the MCP docs (`protocol-compatibility.md` §1.6/§1.7/§1.9, `ARCHITECTURE.md` Flow 2,
+`DESIGN.md`, `PARITY.md`, README). The `1.0.3` → `1.0.4` version bump is its own PR
+(`topic/re13-version-1-0-4`). **Next: the `v1.0.4` tag and Release run, cask PR, local install
+verification, the live Kimi Code MCP call, and the v1.0.4 release record.**
+
 **2027-01-02 — MCP `tools/call` `CallToolResult` envelope (`topic/mcp-call-tool-result-envelope`):**
 Kimi Code loaded the 24 `anton-cu` MCP tools after the restart but every call rendered `Tool output is
 empty.` because the `mcp` stdio front-end returned the raw tool payload as the JSON-RPC `result` (no
