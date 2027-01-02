@@ -187,6 +187,25 @@ PR #51 merged the mockup UI rebuild (squash `21f9e75`), PR #52 bumped `0.9.2` �
 (`anton-cu-0.9.3-arm64.dmg`, `anton-cu-0.9.3-arm64.pkg`, `SHA256SUMS`, `SHA256SUMS.minisig`), and
 cask PR #53 squash-merged as `eb365a6` ([`Casks/anton-cu.rb`](Casks/anton-cu.rb) at `0.9.3`).
 
+**2027-01-02 — `v1.0.4` is the current release** (supersedes `v1.0.3` below): PR #70 (`fix(mcp):
+return the MCP CallToolResult envelope from tools/call`, squash `c329e4e`) makes `anton-cu mcp`
+return the MCP `CallToolResult` for every `tools/call` — `content` is one `text` block holding the
+compact payload JSON and `isError` is true for an `ok:false` payload — so MCP hosts such as Kimi Code
+render the tool result instead of `Tool output is empty.` (the oracle KimiCU 0.7.10 envelopes
+`content` + `isError` the same way). The same PR restored the v1.0.1–v1.0.3 release records. Bump PR
+#71 (`da9f693`); tag `v1.0.4` → Release run `53240960169` fully green; four assets —
+`anton-cu-1.0.4-arm64.dmg` (3,371,668 B, sha256
+`fca436cb05d73102297e7d5cfc1818682c69341eaed2ed2befe13c7338691d36`),
+`anton-cu-1.0.4-arm64.pkg` (2,978,234 B, sha256
+`f27091074905cd64063c56146e63f025995bf280e69cb9c7e7a96fe4e7adcdc7`), `SHA256SUMS` (182 B) and
+`SHA256SUMS.minisig` (305 B); cask PR #72 (`2487d4f`) sets [`Casks/anton-cu.rb`](Casks/anton-cu.rb)
+to `1.0.4` with that `.pkg` sha256. Local install of the published PKG stopped the 1.0.3 service, the
+Kimi-spawned `anton-cu mcp` processes and a legacy `KimiCU` process, installed 1.0.4, linked
+`/usr/local/bin/anton-cu` and restarted the service; Kimi Code reconnected and
+`mcp__anton-cu__list_apps` / `mcp__anton-cu__list_windows` returned real output. Residuals: the
+clean-host Homebrew install smoke (owner-run) and `RT162`. Records: `docs/CI-AND-RELEASE.md` §8 and
+§5.11.
+
 **2027-01-02 — `v1.0.3` is the current release** (supersedes the `v1.0.0` current-release state
 below): `v1.0.1` (PR #55 + PR #60, bump PR #61 `696acbc`, Release run `53199333640`, cask PR #62
 `4b0b76f`) shipped with its PKG postinstall at the product-level `Scripts/` directory, which

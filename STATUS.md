@@ -8,6 +8,23 @@
 Updated: 2027-01-01
 
 ## Phase
+**2027-01-02 — `v1.0.4` is released and installed locally; Kimi Code MCP tools return real output:**
+PR #70 (squash `c329e4e`) merged the MCP `tools/call` `CallToolResult` envelope fix and restored the
+v1.0.1–v1.0.3 release records closed with PR #69; bump PR #71 (squash `da9f693`); post-merge `main`
+CI run `53239015688` fully green including `TCC integration`; tag `v1.0.4` on `da9f693` → Release run
+`53240960169` fully green with exactly four assets; cask PR #72 squash `2487d4f`
+(`Casks/anton-cu.rb` at 1.0.4). Local install of the published PKG (2027-01-01 EST) stopped the 1.0.3
+service (pid 28266), three Kimi-spawned `anton-cu mcp` processes and a legacy `KimiCU` `kimi-cu mcp`
+process, installed 1.0.4 to `/Applications`, linked `/usr/local/bin/anton-cu`, restarted the launchd
+service (pid 79788). Live raw-stdio check: `initialize` → `anton-cu` 1.0.4, 24 tools, `tools/call
+list_apps` → `content` + `isError:false`, `get_system_state` bad args → `isError:true`, unknown tool →
+`-32602`. Kimi Code reconnected (new `/usr/local/bin/anton-cu mcp` pid 79820) and
+`mcp__anton-cu__list_apps` / `mcp__anton-cu__list_windows` returned real output. Homebrew reconciled
+to 1.0.4 (`brew list --cask --versions anton-cu` → `anton-cu 1.0.4`; not outdated). **Residuals: the
+clean-host Homebrew install smoke (owner-run) and `RT162` (Safari Settings checkbox verification on
+27.4); the epic register is exhausted.** Records: `docs/CI-AND-RELEASE.md` §5.11 and §8 (v1.0.4
+release record).
+
 **2027-01-02 — `v1.0.4` release preparation:** PR #70 (`fix(mcp): return the MCP CallToolResult
 envelope from tools/call`, squash `c329e4e`) made `anton-cu mcp` return the MCP `CallToolResult`
 (`content` one `text` block holding the payload JSON, `isError` for `ok:false`) so Kimi Code and
