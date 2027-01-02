@@ -4,7 +4,7 @@
 |---|---|
 | Repo | `mbuckaway/anton-cu` (public), default branch `main` |
 | Product | Anton-CU: macOS 14+, arm64 only — Rust workspace + SwiftUI shell (`AntonCU.app`, `LSUIElement`) |
-| Status | **Implemented and merged on `main` via PR #31 (squash `68391f9`; branch `topic/re9-distribution-update` deleted); distribution is GitHub-only.** `.github/workflows/ci.yml` is the merge gate (RE1 merged via PR #14). `.github/workflows/release.yml`, `scripts/release-macos.sh`, `scripts/release-negative.sh`, `packaging/check-signing.sh`, `packaging/minisign.pub`, `Casks/anton-cu.rb` and the empty entitlements plist are live on `main`; **RE9 RT87–RT96 and RT122–RT133 are implemented on `main`**; RT124 rehearsal recorded: run [51185494085](https://github.com/mbuckaway/anton-cu/actions/runs/51185494085) (`workflow_dispatch`, `publish:false` on `topic/re9-distribution-update`) — guard/build-sign green, publish/round-trip skipped, `Release success` green; the tag-driven CI path has not been exercised (no tag cut). **Superseded 2026-12-28 (RT173):** the tag-driven path is exercised end to end on the pre-1.0 release `v0.9.2` (Release run 52420555404 on `151e749`: `guard`, `build-sign`, `publish`, `round-trip`, `Release success` green; exactly four assets; cask PR #49 merged `e683af1`); the rehearsal pre-releases `v0.9.0` (run 52403917163) and `v0.9.1` (run 52412061483) were fixed forward via PR #44/#47 (§5.11, §10, §11 `O-18`); owner clean-host Homebrew install smoke of 0.9.2 pending. **RE10 parity hardening merged to `main` via PR #33 (squash `e6e56aa`; branch `topic/re10-parity-hardening` deleted; PR-head CI run 51523835574 `Gate success` green; post-merge `main` CI run [51648846780](https://github.com/mbuckaway/anton-cu/actions/runs/51648846780) — `Lint and static checks`, `Swift shell`, `UI registry` green, `Tests and coverage` still running, `Core on Linux arm64` failing by design as an optional/informational job, never a merge gate; that optional `core-linux` job was removed 2026-12-27, RD-41, and the `lint` job's step 3 `cargo doc` was removed the same day)** closes the parity gate (`docs/PARITY.md` §Gate summary: 177 rows — 144 `match` · 33 `fixed` · 0 `mismatch` · 0 `unverified`, 57 fixtures) and adds `RT139`/`RT147` release-pipeline hardening; the required context remains exactly `Gate success` — no new required CI job and no docs gate (`O-16`; the non-gate `tcc-integration` lane landed 2026-12-27, RT155/RD-34, and is not a required context). The 1.0 version bump remains its own PR per §4.4. The tag-driven publish/round-trip/four-asset path stays unexercised until the 1.0 tag; the golden-host updater end-to-end/rollback rehearsal is `RT105` (`docs/spikes/24-rollback-rehearsal.md`, PASS 2026-12-24 — supersedes the 2026-12-23 pending note); `OPEN-7` (`anton-tcc-arm64` `tcc-integration`) was recorded as planned/absent; superseded 2026-12-27 (RT155/RD-34): the `tcc-integration` job is landed in `.github/workflows/ci.yml` and the `anton-tcc-arm64` runner is registered on `markmacmini-2` (2026-12-27), while the first green lane run on `main` and `O-13`/`OPEN-7` closure remain pending `RT163` (run id not yet known); the lane is release-blocking per §8, not a merge gate (§11 `O-18`). **Closed 2026-12-28 (RT163):** `markmacmini-2` is online (registered 2026-12-27; labels `self-hosted, macOS, ARM64, anton-tcc-arm64`; runner v2.339.1 at `~/actions-runner`; user LaunchAgent `actions.runner.mbuckaway.anton-cu.markmacmini-2`) and the first green lane run on `main` is CI run 52227710399 (push event, head `edfed53`; `lint`, `test`, `swift`, `ui-registry`, `Gate success` and `TCC integration` all success; pre-merge `workflow_dispatch` run 52222684623 on branch head `c9bb2b9` was green including `TCC integration`), so `O-13` and `OPEN-7` are RESOLVED/CLOSED; merged PR #38 (RT156–RT159) squash `9c2bc79`, PR #39 (RT155 lane) squash `edfed53`, PR #40 (DashboardRestartTests deflake) squash `142493e`. Distribution uses GitHub only: GitHub Actions, the `gh` CLI, GitHub Releases, and the Homebrew cask in `Casks/anton-cu.rb` (tap `mbuckaway/anton-cu`). The six signing secrets and the two identity variables (`DEVELOPER_ID_APPLICATION_IDENTITY`, `DEVELOPER_ID_INSTALLER_IDENTITY`; the combined `.p12` secret carries both Developer ID Application and Developer ID Installer certificate+key) are provisioned in the GitHub repo (names only; no value recorded), and a local signed/notarized/stapled rehearsal passed 2026-12-17. **PKG is a required release asset per owner direction 2026-12-17**: the four assets are `anton-cu-<version>-arm64.dmg`, `anton-cu-<version>-arm64.pkg`, `SHA256SUMS` (two lines: DMG + PKG) and `SHA256SUMS.minisig`; no distribution `.zip` is shipped. `apps/AntonCU` ships through the pinned XcodeGen 2.49.1 archive path (§5.2.1) and the `crates/` workspace exists. Every job below is a contract (every merge-gate job is required and read by `gate`; the non-gate `tcc-integration` lane is release-blocking only; there is no `continue-on-error` anywhere in `ci.yml`); the workflow files win execution (§Precedence). **Shipped 2027-01-01 (RT176):** `v1.0.0` is released — PR #56 (permission guide, Anton identity, own-code UI capture, CLI/MCP parity, zero-FDA Safari automation; squash `d04a299`) and the `0.9.3` → `1.0.0` bump PR #57 (squash `e107aa3`) are on `main`, tag `v1.0.0` on `e107aa3` ran Release run `53168611630` fully green (`Release guard`, `Build and sign`, `Publish release`, `Round-trip verify`, `Release success`) with exactly four assets, cask PR #58 merged as `d15837d` (`Casks/anton-cu.rb` at `1.0.0` matching `SHA256SUMS`), and the local post-release smoke passed; this supersedes the earlier current-state wording in this row that the 1.0 version bump and the tag-driven publish/round-trip/four-asset path were pending the 1.0 tag; the clean-host Homebrew install smoke of 1.0.0 remains owner-pending (§5.11, §8). **Shipped 2027-01-02:** `v1.0.3` is the current release — PR #66 (installer `preinstall` stops running Anton-CU/legacy KimiCU processes; `postinstall` repeats the stop and kickstarts the service; ShellKit socket-timeout de-flake; squash `e4edd14`), bump PR #67 (squash `500cc76`), tag `v1.0.3` → Release run `53225394621` fully green with exactly four assets, cask PR #68 squash `dbde88e`; `v1.0.1`/`v1.0.2` (same day, fix-forward) and the `v1.0.3` release record are in §5.11 and §8; the local install of the published 1.0.3 PKG proved the preinstall stops the old service and legacy KimiCU processes. |
+| Status | **Implemented and merged on `main` via PR #31 (squash `68391f9`; branch `topic/re9-distribution-update` deleted); distribution is GitHub-only.** `.github/workflows/ci.yml` is the merge gate (RE1 merged via PR #14). `.github/workflows/release.yml`, `scripts/release-macos.sh`, `scripts/release-negative.sh`, `packaging/check-signing.sh`, `packaging/minisign.pub`, `Casks/anton-cu.rb` and the empty entitlements plist are live on `main`; **RE9 RT87–RT96 and RT122–RT133 are implemented on `main`**; RT124 rehearsal recorded: run [51185494085](https://github.com/mbuckaway/anton-cu/actions/runs/51185494085) (`workflow_dispatch`, `publish:false` on `topic/re9-distribution-update`) — guard/build-sign green, publish/round-trip skipped, `Release success` green; the tag-driven CI path has not been exercised (no tag cut). **Superseded 2026-12-28 (RT173):** the tag-driven path is exercised end to end on the pre-1.0 release `v0.9.2` (Release run 52420555404 on `151e749`: `guard`, `build-sign`, `publish`, `round-trip`, `Release success` green; exactly four assets; cask PR #49 merged `e683af1`); the rehearsal pre-releases `v0.9.0` (run 52403917163) and `v0.9.1` (run 52412061483) were fixed forward via PR #44/#47 (§5.11, §10, §11 `O-18`); owner clean-host Homebrew install smoke of 0.9.2 pending. **RE10 parity hardening merged to `main` via PR #33 (squash `e6e56aa`; branch `topic/re10-parity-hardening` deleted; PR-head CI run 51523835574 `Gate success` green; post-merge `main` CI run [51648846780](https://github.com/mbuckaway/anton-cu/actions/runs/51648846780) — `Lint and static checks`, `Swift shell`, `UI registry` green, `Tests and coverage` still running, `Core on Linux arm64` failing by design as an optional/informational job, never a merge gate; that optional `core-linux` job was removed 2026-12-27, RD-41, and the `lint` job's step 3 `cargo doc` was removed the same day)** closes the parity gate (`docs/PARITY.md` §Gate summary: 177 rows — 144 `match` · 33 `fixed` · 0 `mismatch` · 0 `unverified`, 57 fixtures) and adds `RT139`/`RT147` release-pipeline hardening; the required context remains exactly `Gate success` — no new required CI job and no docs gate (`O-16`; the non-gate `tcc-integration` lane landed 2026-12-27, RT155/RD-34, and is not a required context). The 1.0 version bump remains its own PR per §4.4. The tag-driven publish/round-trip/four-asset path stays unexercised until the 1.0 tag; the golden-host updater end-to-end/rollback rehearsal is `RT105` (`docs/spikes/24-rollback-rehearsal.md`, PASS 2026-12-24 — supersedes the 2026-12-23 pending note); `OPEN-7` (`anton-tcc-arm64` `tcc-integration`) was recorded as planned/absent; superseded 2026-12-27 (RT155/RD-34): the `tcc-integration` job is landed in `.github/workflows/ci.yml` and the `anton-tcc-arm64` runner is registered on `markmacmini-2` (2026-12-27), while the first green lane run on `main` and `O-13`/`OPEN-7` closure remain pending `RT163` (run id not yet known); the lane is release-blocking per §8, not a merge gate (§11 `O-18`). **Closed 2026-12-28 (RT163):** `markmacmini-2` is online (registered 2026-12-27; labels `self-hosted, macOS, ARM64, anton-tcc-arm64`; runner v2.339.1 at `~/actions-runner`; user LaunchAgent `actions.runner.mbuckaway.anton-cu.markmacmini-2`) and the first green lane run on `main` is CI run 52227710399 (push event, head `edfed53`; `lint`, `test`, `swift`, `ui-registry`, `Gate success` and `TCC integration` all success; pre-merge `workflow_dispatch` run 52222684623 on branch head `c9bb2b9` was green including `TCC integration`), so `O-13` and `OPEN-7` are RESOLVED/CLOSED; merged PR #38 (RT156–RT159) squash `9c2bc79`, PR #39 (RT155 lane) squash `edfed53`, PR #40 (DashboardRestartTests deflake) squash `142493e`. Distribution uses GitHub only: GitHub Actions, the `gh` CLI, GitHub Releases, and the Homebrew cask in `Casks/anton-cu.rb` (tap `mbuckaway/anton-cu`). The six signing secrets and the two identity variables (`DEVELOPER_ID_APPLICATION_IDENTITY`, `DEVELOPER_ID_INSTALLER_IDENTITY`; the combined `.p12` secret carries both Developer ID Application and Developer ID Installer certificate+key) are provisioned in the GitHub repo (names only; no value recorded), and a local signed/notarized/stapled rehearsal passed 2026-12-17. **PKG is a required release asset per owner direction 2026-12-17**: the four assets are `anton-cu-<version>-arm64.dmg`, `anton-cu-<version>-arm64.pkg`, `SHA256SUMS` (two lines: DMG + PKG) and `SHA256SUMS.minisig`; no distribution `.zip` is shipped. `apps/AntonCU` ships through the pinned XcodeGen 2.49.1 archive path (§5.2.1) and the `crates/` workspace exists. Every job below is a contract (every merge-gate job is required and read by `gate`; the non-gate `tcc-integration` lane is release-blocking only; there is no `continue-on-error` anywhere in `ci.yml`); the workflow files win execution (§Precedence). **Shipped 2027-01-01 (RT176):** `v1.0.0` is released — PR #56 (permission guide, Anton identity, own-code UI capture, CLI/MCP parity, zero-FDA Safari automation; squash `d04a299`) and the `0.9.3` → `1.0.0` bump PR #57 (squash `e107aa3`) are on `main`, tag `v1.0.0` on `e107aa3` ran Release run `53168611630` fully green (`Release guard`, `Build and sign`, `Publish release`, `Round-trip verify`, `Release success`) with exactly four assets, cask PR #58 merged as `d15837d` (`Casks/anton-cu.rb` at `1.0.0` matching `SHA256SUMS`), and the local post-release smoke passed; this supersedes the earlier current-state wording in this row that the 1.0 version bump and the tag-driven publish/round-trip/four-asset path were pending the 1.0 tag; the clean-host Homebrew install smoke of 1.0.0 remains owner-pending (§5.11, §8). **Shipped 2027-01-02:** `v1.0.3` is the current release — PR #66 (installer `preinstall` stops running Anton-CU/legacy KimiCU processes; `postinstall` repeats the stop and kickstarts the service; ShellKit socket-timeout de-flake; squash `e4edd14`), bump PR #67 (squash `500cc76`), tag `v1.0.3` → Release run `53225394621` fully green with exactly four assets, cask PR #68 squash `dbde88e`; `v1.0.1`/`v1.0.2` (same day, fix-forward) and the `v1.0.3` release record are in §5.11 and §8; the local install of the published 1.0.3 PKG proved the preinstall stops the old service and legacy KimiCU processes. **Shipped 2027-01-02:** `v1.0.4` is the current release — PR #70 (MCP `tools/call` returns the `CallToolResult` envelope `content`+`isError`; squash `c329e4e`), bump PR #71 (squash `da9f693`), tag `v1.0.4` → Release run `53240960169` fully green with exactly four assets, cask PR #72 squash `2487d4f`; the v1.0.4 record is in §5.11 and §8 and the local install plus Kimi Code `mcp__anton-cu__list_apps` verified the envelope end to end. |
 | Authority | This file owns gate policy, workflow inventory, release pipeline, and rollback. The workflow files are authoritative where this inventory differs; reconciliation happens in the same PR. |
 | Companions | `ARCHITECTURE.md` (crate graph, RD ids), `DESIGN.md` (test design, data contract), `REQUIREMENTS.md`, `PARITY.md`, `docs/runbooks/release-signing.md`, `docs/runbooks/local-development.md`, `docs/runbooks/permissions-and-tcc.md`, `docs/runbooks/protocol-compatibility.md` |
 | Implements | The approved plan's `## Signing and notarization process` and `## CI and release contract`, adapted from `${HOME}/.agents/runbooks/releasing-rust-applications.md` §3–§7 to GitHub Actions / `gh` |
@@ -1597,6 +1597,54 @@ plugin entry is removed from `~/.kimi-code/plugins/installed.json` and its direc
 `~/.kimi-code/plugins/backups/kimi-cu-20270101-185722`. Residual owner-run items, not claimed done:
 the clean-host Homebrew install smoke and `RT162` (Safari Settings checkbox verification on 27.4).
 Records: this PR (`topic/re13-records-1-0-3`).
+**2027-01-02 (v1.0.4):** `v1.0.4` ships the MCP `tools/call` `CallToolResult` fix found on the
+`v1.0.3` local install: after the Kimi Code MCP config move to `anton-cu`, Kimi Code loaded the 24
+tools but every call rendered `Tool output is empty.` because the `mcp` stdio front-end returned the
+raw tool payload as the JSON-RPC `result` (no `content` array; the oracle KimiCU 0.7.10 returns
+`{"content":[{"type":"text",...}],"isError":...}` — captured live from
+`/Applications/KimiCU.app/Contents/MacOS/kimi-cu mcp`). PR #70 (`fix(mcp): return the MCP
+CallToolResult envelope from tools/call`, squash `c329e4e`) adds
+`result::call_tool_result(payload)` → `{"content":[{"type":"text","text":<compact payload JSON>}],
+"isError":<payload.ok == false>}`, wraps `ToolReply::into_mcp_result` (attachments folded into the
+payload as before) and the malformed-arguments / recording consent-denied returns in `server.rs` and
+`recording.rs`; unknown tool (`-32602`) and transport refusals (`-32000`) stay JSON-RPC errors. Tests
+updated across `result`/`server`/`recording`/`client` unit suites, functional
+`mcp02`/`mcp03`/`mcp05`, integration `mcp07`/`cli05`; docs updated in `protocol-compatibility.md`
+§1.6/§1.7/§1.9 and the summary bullet, `ARCHITECTURE.md` Flow 2, `DESIGN.md` MCP attachment
+delivery, `PARITY.md` `MCP/tools` + `MCP/result`, README. The same PR restored the v1.0.1–v1.0.3
+release records closed with PR #69 (commit `48dcab5`) and fixed the duplicate `## Phase` /
+`## Delivery` headings that commit introduced. Bump PR #71 (squash `da9f693`; lockfile
+`equivalent` left at its own 1.0.3); post-merge `main` CI run `53239015688` on `da9f693` fully green
+including `TCC integration`; tag `v1.0.4` on `da9f693` → Release run `53240960169` fully green
+(`Release guard`, `Build and sign`, `Publish release`, `Round-trip verify`, `Release success`);
+four assets (`anton-cu-1.0.4-arm64.dmg` 3,371,668 B sha256
+`fca436cb05d73102297e7d5cfc1818682c69341eaed2ed2befe13c7338691d36`,
+`anton-cu-1.0.4-arm64.pkg` 2,978,234 B sha256
+`f27091074905cd64063c56146e63f025995bf280e69cb9c7e7a96fe4e7adcdc7`, `SHA256SUMS` 182 B,
+`SHA256SUMS.minisig` 305 B); cask PR #72 (`chore/cask-1.0.4`; CI run `53242721001`
+`action_required` → approved → green) squash `2487d4f`, `Casks/anton-cu.rb` at `1.0.4` with the
+published `.pkg` sha256. **Local install verification (2027-01-01 EST):** assets in
+`/tmp/anton-cu-1.0.4-smoke`; `shasum -a 256 -c` OK; `minisign -Vm` verified; `pkgutil
+--check-signature` signed by an Apple developer certificate with notarization trusted; `spctl
+--assess --type install` accepted; `stapler validate` worked; `pkgutil --expand` +
+`scripts/verify-release-artifacts.sh pkg` exit 0. Before installing, the 1.0.3 service (pid 28266),
+three Kimi-spawned `/usr/local/bin/anton-cu mcp` processes (pids 31228, 31364, 31441) and a legacy
+`KimiCU` `kimi-cu mcp` process (pid 79680) were running; `installer -pkg anton-cu-1.0.4-arm64.pkg
+-target /` upgraded successfully and all five old pids were gone afterwards; `AntonCU.app`
+`CFBundleShortVersionString` 1.0.4, binary `--version` 1.0.4, `/usr/local/bin/anton-cu` symlink
+(`root:wheel`), receipt 1.0.4, launchd service restarted on the new binary (pid 79788), `codesign`
+identifier `io.github.mbuckaway.anton-cu`, `flags=0x10000(runtime)`, `Authority=Developer ID
+Application: MARK BUCKAWAY (XYXZZT45G4)`. Live checks: `anton-cu list-apps` OK; raw stdio
+`anton-cu mcp`: `initialize` → `anton-cu` 1.0.4, `tools/list` → 24 tools, `tools/call list_apps` →
+`result` keys `content` + `isError:false` with the app payload parsed from `content[0].text`,
+`tools/call get_system_state` with `{}` → `isError:true` carrying the `ok:false` payload, unknown
+tool → JSON-RPC `-32602`; Kimi Code reconnected to the new binary (`/usr/local/bin/anton-cu mcp`
+pid 79820) and `mcp__anton-cu__list_apps` returned the running apps and `mcp__anton-cu__list_windows`
+returned the on-screen window. Homebrew reconciled to 1.0.4 (`brew list --cask --versions anton-cu`
+→ `anton-cu 1.0.4`, `brew info --cask` → Installed (on request), `brew outdated --cask` does not
+list it; tap at `2487d4f`, Caskroom 1.0.4) because this host's sudoers denies `SETENV` for `brew
+upgrade --cask`'s `sudo -E`. Residual owner-run items remain: the clean-host Homebrew install smoke
+and `RT162`. Records: this PR (`topic/re13-records-1-0-4`).
 ---
 
 ## 6. Deliberately not in the release
@@ -1847,6 +1895,51 @@ stay their own PRs, and a published tag is never re-tagged — a failed release 
 - [x] Record the run id, the five job results, the tag, the four asset names and the cask PR. — this
   record and §5.11: release `v1.0.3`, run `53225394621` (five jobs success), tag `v1.0.3` on
   `500cc76`, four assets as listed above, cask PR #68 squash `dbde88e`.
+**v1.0.4 release record (2027-01-02).** This is the checklist record for the current release;
+`v1.0.3` above stays as history and the v1.0.1–v1.0.3 chain is in §5.11.
+
+- [x] The change is merged to `main` through a PR. — PR #70 (`fix(mcp): return the MCP
+  CallToolResult envelope from tools/call`, squash `c329e4e`) and the own-PR `1.0.4` bump PR #71
+  (squash `da9f693`) merged; tag `v1.0.4` names `da9f693`.
+- [x] The version bump was its own merged PR. — PR #71 (`topic/re13-version-1-0-4`) set `1.0.4` in
+  `Cargo.toml`, the `cu-core`/`cu-macos`/`cu-service` pins, `Cargo.lock` (cu-core/cu-macos/
+  cu-service; `equivalent` left at its own 1.0.3) and `apps/AntonCU/project.yml`
+  `MARKETING_VERSION`; PR CI run `53236790847` green including `Gate success`; `cargo metadata
+  --locked` exit 0.
+- [x] The tag is new; annotated tag `v1.0.4` cut on `da9f693`.
+- [x] `guard` green. — `Release guard` success in run `53240960169`; the tagged commit `da9f693`
+  has `Gate success` and `TCC integration` green in post-merge `main` CI run `53239015688`.
+- [x] `build-sign` green (signed/notarized/stapled app, DMG, PKG; PKG identifier and component
+  `preinstall`/`postinstall` asserted; negative harness green). — `Build and sign` success in run
+  `53240960169`.
+- [x] `publish` green; exactly four assets. — `Publish release` success in run `53240960169`;
+  release `v1.0.4` (non-prerelease): `anton-cu-1.0.4-arm64.dmg` (3,371,668 B, sha256
+  `fca436cb05d73102297e7d5cfc1818682c69341eaed2ed2befe13c7338691d36`),
+  `anton-cu-1.0.4-arm64.pkg` (2,978,234 B, sha256
+  `f27091074905cd64063c56146e63f025995bf280e69cb9c7e7a96fe4e7adcdc7`), `SHA256SUMS` (182 B),
+  `SHA256SUMS.minisig` (305 B).
+- [x] Cask PR opened and merged. — PR #72 (`chore/cask-1.0.4`; CI run `53242721001`
+  `action_required` → approved → green including `Gate success`) squash `2487d4f`; `Casks/anton-cu.rb`
+  reads `version "1.0.4"` with sha256 `f27091074905cd64063c56146e63f025995bf280e69cb9c7e7a96fe4e7adcdc7`.
+- [x] `round-trip` green; `Release success` green. — `Round-trip verify` and `Release success`
+  success in run `53240960169`.
+- [x] Manual spot-check of the published assets. — `shasum -a 256 -c SHA256SUMS` OK; `minisign -Vm`
+  verified; `pkgutil --check-signature` (Developer ID Installer, notarization trusted); `spctl
+  --assess --type install` accepted; `xcrun stapler validate` worked; `pkgutil --expand` +
+  `scripts/verify-release-artifacts.sh pkg` exit 0.
+- [x] Local install smoke of the published PKG. — with 1.0.3 service pid 28266, Kimi-spawned
+  `anton-cu mcp` pids 31228/31364/31441 and legacy `KimiCU` `kimi-cu mcp` pid 79680 running,
+  `installer -pkg anton-cu-1.0.4-arm64.pkg -target /` reported "The upgrade was successful"; all
+  five old pids gone; app/binary 1.0.4; `/usr/local/bin/anton-cu` symlink; receipt 1.0.4; service
+  restarted (pid 79788); `codesign` Developer ID Application + hardened runtime. Live: raw stdio
+  `tools/call list_apps` → `content` + `isError:false`; `tools/call get_system_state` bad args →
+  `isError:true`; unknown tool → `-32602`; Kimi Code reconnected and `mcp__anton-cu__list_apps` /
+  `mcp__anton-cu__list_windows` returned real output. Homebrew reconciled to 1.0.4.
+- [ ] Clean-host Homebrew cask smoke on a fresh macOS 14+ arm64 host. — pending owner clean-host
+  smoke; not claimed done.
+- [x] Record the run id, the five job results, the tag, the four asset names and the cask PR. — this
+  record and §5.11: release `v1.0.4`, run `53240960169` (five jobs success), tag `v1.0.4` on
+  `da9f693`, four assets as listed above, cask PR #72 squash `2487d4f`.
 ---
 
 ## 9. Local gate (identical to CI; copy-paste, do not improvise)

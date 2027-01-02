@@ -1,6 +1,13 @@
 # TODO — Anton-CU
 
 ## Delivery
+- Released (2027-01-02): **`v1.0.4`** — the current release. PR #70 (`fix(mcp): return the MCP
+  CallToolResult envelope from tools/call`, squash `c329e4e`); bump PR #71 (squash `da9f693`); tag
+  `v1.0.4` → Release run `53240960169` fully green (four assets); cask PR #72 squash `2487d4f`. Local
+  install stopped the 1.0.3 service, the Kimi-spawned `anton-cu mcp` processes and a legacy `KimiCU`
+  process, installed 1.0.4 and restarted the service; raw stdio and the Kimi Code
+  `mcp__anton-cu__list_apps` / `list_windows` calls returned real output. Remaining owner-run items:
+  clean-host Homebrew install smoke and `RT162`.
 - Release prep (2027-01-02): **`v1.0.4`** — fixes the MCP `tools/call` result envelope. Kimi Code
   loaded the 24 tools after the MCP config change but rendered `Tool output is empty.` because
   `anton-cu mcp` returned the bare tool payload; PR #70 (`fix(mcp): return the MCP CallToolResult
