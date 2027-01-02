@@ -13,8 +13,10 @@ working tree; not merged and not released):** the `anton-cu` tool client gained 
 subcommands mirroring the MCP tool names (24 in the release build: 20 invoke + 4 recording; 25 with
 `--features cu-service/debug-tap`), a `session` loop over one persistent UDS connection, global
 `--deadline-ms`/`--attachment-dir`/`--json` flags, and recording consent via a TTY prompt or
-`--consent`; MCP tool results carry additive `attachments` (including `data_base64`) when the UDS
-reply returns attachments; `get_app_state` reports `screenshot: W×H px` (§1.6, §1.9).
+`--consent`; MCP `tools/call` results are the MCP `CallToolResult` envelope — one `content` `text`
+block holding the tool payload JSON (attachments included in that payload, including `data_base64`
+when the UDS reply returns attachments) and `isError` true for a failed tool payload — so an MCP
+host renders the result; `get_app_state` reports `screenshot: W×H px` (§1.6, §1.7, §1.9).
 `scripts/uds-probe.sh` defaults to `~/Library/Application Support/AntonCU/runtime.sock` and
 `ANTON-CU-UDS-1`.
 
@@ -249,10 +251,11 @@ A result may carry attachments with `id`, `screenshot_id`, optional `window_id`,
 `byte_length`, `data_base64`, and `sha256` (`DESIGN.md` §6.3). `sha256` is computed over the decoded
 bytes, not the base64 text. Attachment bytes are data; the framing body cap still applies. A client
 that does not expect an attachment ignores it; it never treats a missing payload as an empty file.
-When a UDS reply carries attachments, the `anton-cu mcp` tool result adds the additive
-`attachments` array (including `data_base64`) to an object value, or wraps a non-object value as
-`{"value": ..., "attachments": [...]}` (`crates/cu-service/src/mcp/result.rs`); a reply without
-attachments keeps the value unchanged. The `anton-cu` CLI with `--attachment-dir <DIR>` writes
+When a UDS reply carries attachments, the `anton-cu mcp` tool result folds the additive
+`attachments` array (including `data_base64`) into an object value, or wraps a non-object value as
+`{"value": ..., "attachments": [...]}` (`crates/cu-service/src/mcp/result.rs`); without attachments
+the payload is unchanged. That folded payload is the `content[0].text` JSON of the `CallToolResult`
+envelope (§1.7). The `anton-cu` CLI with `--attachment-dir <DIR>` writes
 returned image attachments into `<DIR>` and adds `attachment_files` (the written paths) to the JSON
 reply instead of inlining the base64 payload (`crates/cu-service/src/cli/dispatch.rs`).
 `get_app_state` reports its primary screenshot as `screenshot: W×H px` in the rendered observation
@@ -266,7 +269,13 @@ error — the framing is the line. The MCP front-end (`anton-cu mcp`,
 `crates/cu-service/src/mcp/server.rs`) exposes `initialize` (`protocolVersion` `2024-11-05`),
 `notifications/initialized`, `ping`, `tools/list` and `tools/call`; an unknown tool is a JSON-RPC
 `-32602` error and `deadline_ms` is optional at this layer (the front-end supplies the default when
-the agent omits it). `tools/list` advertises the active observation tools (20 in release / 21 with
+the agent omits it). Every `tools/call` result is the MCP `CallToolResult` object built by
+`call_tool_result` (`crates/cu-service/src/mcp/result.rs`): `content` is one `text` block whose text
+is the compact JSON of the tool payload (attachments folded in per §1.6), and `isError` is `true`
+when the payload carries `"ok": false`, otherwise `false`. Malformed `arguments` and a declined
+recording consent are `isError:true` results carrying their `{"ok":false,...}` payload, not JSON-RPC
+errors; an unknown tool (`-32602`) and a transport refusal (`-32000`) remain JSON-RPC errors. MCP
+hosts read `result.content`, so a bare payload without this envelope renders as no output. `tools/list` advertises the active observation tools (20 in release / 21 with
 the `debug-tap` feature) followed by the four recording tools (`crates/cu-service/src/mcp/server.rs:197-199`;
 `docs/PARITY.md` MCP/recording).
 
@@ -350,8 +359,9 @@ the other clients.
   `--consent` returns the `consent_denied` error and forwards nothing to the service; the service
   still enforces `consent:true` on `recording.start`.
 - `get_app_state` reports the primary screenshot as `screenshot: W×H px` in its rendered text. A
-  tool result with attachments becomes the `anton-cu mcp` additive `attachments` array (including
-  `data_base64`) when the UDS reply returns attachments (§1.6).
+  tool result with attachments carries the additive `attachments` array (including `data_base64`) in
+  the payload JSON of the `anton-cu mcp` `CallToolResult` `content[0].text` block when the UDS reply
+  returns attachments (§1.6, §1.7).
 - The `anton-cu update` helper keeps its one-line result contract (`{"ok":true}` or
   `{"ok":false,"error_code":"update_..."}`, §1.8).
 

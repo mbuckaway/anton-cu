@@ -7,7 +7,8 @@ use serde_json::{Value, json};
 use super::{
     ERROR_CODE_INVALID_ARGUMENTS, ERROR_MALFORMED_ARGUMENTS, RPC_INVALID_PARAMS,
     RPC_INVALID_REQUEST, RPC_METHOD_NOT_FOUND, RPC_PARSE_ERROR, RPC_TRANSPORT_ERROR, RpcError,
-    ToolReply, error_response, malformed_arguments, map_envelope, success_response,
+    ToolReply, call_tool_result, error_response, malformed_arguments, map_envelope,
+    success_response,
 };
 use crate::mcp::client::ClientError;
 use cu_core::attachment::Attachment;
@@ -144,6 +145,14 @@ fn test_result_malformed_arguments_returns_a_tool_error_object() {
     assert_eq!(ERROR_CODE_INVALID_ARGUMENTS, "invalid_arguments");
 }
 
+/// Build the MCP `CallToolResult` envelope with one text block holding `payload`.
+fn envelope(payload: &Value, is_error: bool) -> Value {
+    json!({
+        "content": [{"type": "text", "text": serde_json::to_string(payload).expect("payload json")}],
+        "isError": is_error,
+    })
+}
+
 #[test]
 fn test_result_map_envelope_returns_the_tool_value() {
     // Arrange
@@ -160,7 +169,7 @@ fn test_result_map_envelope_returns_the_tool_value() {
     // Assert
     assert_eq!(
         mapped.map(ToolReply::into_mcp_result),
-        Ok(json!({"ok": true, "apps": []}))
+        Ok(envelope(&json!({"ok": true, "apps": []}), false))
     );
 }
 
@@ -185,7 +194,10 @@ fn test_result_map_envelope_returns_a_failed_tool_value_without_transport_error(
     let mapped = map_envelope(reply);
 
     // Assert
-    assert_eq!(mapped.map(ToolReply::into_mcp_result), Ok(value));
+    assert_eq!(
+        mapped.map(ToolReply::into_mcp_result),
+        Ok(envelope(&value, true))
+    );
 }
 
 #[test]
@@ -256,7 +268,10 @@ fn test_result_map_envelope_null_value_is_returned_as_a_tool_value() {
     let mapped = map_envelope(reply);
 
     // Assert
-    assert_eq!(mapped.map(ToolReply::into_mcp_result), Ok(Value::Null));
+    assert_eq!(
+        mapped.map(ToolReply::into_mcp_result),
+        Ok(envelope(&Value::Null, false))
+    );
 }
 
 fn test_attachment() -> Attachment {
@@ -281,11 +296,14 @@ fn test_result_map_envelope_keeps_envelope_attachments() {
     assert_eq!(mapped.attachments, vec![attachment.clone()]);
     assert_eq!(
         mapped.into_mcp_result(),
-        json!({
-            "ok": true,
-            "apps": [],
-            "attachments": [attachment],
-        })
+        envelope(
+            &json!({
+                "ok": true,
+                "apps": [],
+                "attachments": [attachment],
+            }),
+            false
+        )
     );
 }
 
@@ -298,8 +316,10 @@ fn test_result_tool_reply_without_attachments_adds_no_attachments_key() {
     let result = ToolReply::value_only(value.clone()).into_mcp_result();
 
     // Assert
-    assert_eq!(result, value);
-    assert_eq!(result.get("attachments"), None);
+    assert_eq!(result, envelope(&value, false));
+    let text = result["content"][0]["text"].as_str().expect("text block");
+    assert_eq!(serde_json::from_str::<Value>(text).expect("payload"), value);
+    assert_eq!(text.contains("attachments"), false);
 }
 
 #[test]
@@ -324,9 +344,15 @@ fn test_result_map_envelope_ignores_malformed_attachments() {
 
     // Assert
     assert_eq!(mapped.attachments, Vec::new());
-    assert_eq!(mapped.into_mcp_result(), json!({"ok": true}));
+    assert_eq!(
+        mapped.into_mcp_result(),
+        envelope(&json!({"ok": true}), false)
+    );
     assert_eq!(mapped_items.attachments, Vec::new());
-    assert_eq!(mapped_items.into_mcp_result(), json!({"ok": true}));
+    assert_eq!(
+        mapped_items.into_mcp_result(),
+        envelope(&json!({"ok": true}), false)
+    );
 }
 
 #[test]
@@ -342,5 +368,71 @@ fn test_result_tool_reply_non_object_value_wraps_value_and_attachments() {
     .into_mcp_result();
 
     // Assert
-    assert_eq!(result, json!({"value": null, "attachments": [attachment]}));
+    assert_eq!(
+        result,
+        envelope(&json!({"value": null, "attachments": [attachment]}), false)
+    );
+}
+
+#[test]
+fn test_result_call_tool_result_wraps_a_success_payload_with_is_error_false() {
+    // Arrange
+    let payload = json!({"ok": true, "windows": []});
+
+    // Act
+    let result = call_tool_result(payload.clone());
+
+    // Assert
+    assert_eq!(result, envelope(&payload, false));
+    let text = result["content"][0]["text"].as_str().expect("text block");
+    assert_eq!(text, r#"{"ok":true,"windows":[]}"#);
+    assert_eq!(
+        serde_json::from_str::<Value>(text).expect("payload"),
+        payload
+    );
+}
+
+#[test]
+fn test_result_call_tool_result_sets_is_error_for_an_ok_false_payload() {
+    // Arrange
+    let payload = json!({
+        "ok": false,
+        "error": "bad args: arguments must be an object",
+        "error_code": "invalid_arguments",
+    });
+
+    // Act
+    let result = call_tool_result(payload.clone());
+
+    // Assert
+    assert_eq!(result, envelope(&payload, true));
+}
+
+#[test]
+fn test_result_call_tool_result_treats_a_non_object_payload_as_not_an_error() {
+    // Arrange
+    let payload = json!([1, 2, 3]);
+
+    // Act
+    let result = call_tool_result(payload.clone());
+
+    // Assert
+    assert_eq!(result, envelope(&payload, false));
+}
+
+#[test]
+fn test_result_malformed_arguments_call_result_is_an_error_envelope() {
+    // Arrange
+    let payload = malformed_arguments();
+
+    // Act
+    let result = call_tool_result(payload.clone());
+
+    // Assert
+    assert_eq!(result["isError"], json!(true));
+    let text = result["content"][0]["text"].as_str().expect("text block");
+    assert_eq!(
+        serde_json::from_str::<Value>(text).expect("payload"),
+        payload
+    );
 }

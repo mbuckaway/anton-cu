@@ -6,11 +6,11 @@
 //! JSON-RPC error for malformed input, EOF exits 0 and stdout carries only
 //! protocol output.
 //! `mcp02_twenty_one_tool_surface`: `tools/list` exposes the same active tool
-//! names and input schemas as UDS, and `tools/call` returns the tool value over
-//! the UDS client session.
+//! names and input schemas as UDS, and `tools/call` returns the tool value in
+//! the MCP `CallToolResult` envelope over the UDS client session.
 //! `mcp03_tool_vs_transport_error`: tool failures and malformed arguments are
-//! JSON-RPC results carrying the tool object; a transport refusal is a
-//! JSON-RPC error.
+//! JSON-RPC results whose `CallToolResult` envelope carries the tool object with
+//! `isError: true`; a transport refusal is a JSON-RPC error.
 
 use std::collections::BTreeSet;
 use std::io;
@@ -69,6 +69,51 @@ fn parse_lines(out: &str) -> Result<Vec<Value>, Box<dyn std::error::Error>> {
 
 fn value_at(lines: &[Value], index: usize) -> Value {
     lines.get(index).cloned().unwrap_or(Value::Null)
+}
+
+fn call_tool_payload(result: &Value) -> Result<Value, Box<dyn std::error::Error>> {
+    let object = result
+        .as_object()
+        .ok_or_else(|| io::Error::other("tools/call result is not an object"))?;
+    let keys: BTreeSet<&str> = object.keys().map(String::as_str).collect();
+    assert_eq!(keys, BTreeSet::from(["content", "isError"]));
+    let content = result["content"]
+        .as_array()
+        .ok_or_else(|| io::Error::other("CallToolResult content is not an array"))?;
+    assert_eq!(content.len(), 1);
+    let block = content[0]
+        .as_object()
+        .ok_or_else(|| io::Error::other("CallToolResult content block is not an object"))?;
+    let block_keys: BTreeSet<&str> = block.keys().map(String::as_str).collect();
+    assert_eq!(block_keys, BTreeSet::from(["type", "text"]));
+    assert_eq!(block["type"], json!("text"));
+    let text = block["text"]
+        .as_str()
+        .ok_or_else(|| io::Error::other("CallToolResult text is not a string"))?;
+    Ok(serde_json::from_str(text)?)
+}
+
+fn assert_tool_result(
+    result: &Value,
+    expected_payload: &Value,
+    expected_is_error: bool,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let payload = call_tool_payload(result)?;
+    assert_eq!(result["isError"], json!(expected_is_error));
+    assert_eq!(&payload, expected_payload);
+    Ok(())
+}
+
+fn assert_tool_response(
+    line: &Value,
+    expected_id: &str,
+    expected_payload: &Value,
+    expected_is_error: bool,
+) -> Result<(), Box<dyn std::error::Error>> {
+    assert_eq!(line["jsonrpc"], json!("2.0"));
+    assert_eq!(line["id"], json!(expected_id));
+    assert_eq!(line.get("error"), None);
+    assert_tool_result(&line["result"], expected_payload, expected_is_error)
 }
 
 fn strip_descriptions(value: &mut Value) {
@@ -413,7 +458,7 @@ fn mcp02_twenty_one_tool_surface() -> Result<(), Box<dyn std::error::Error>> {
     let call = value_at(&lines, 1);
     assert_eq!(call["jsonrpc"], json!("2.0"));
     assert_eq!(call["id"], json!("call"));
-    assert_eq!(call["result"], expected_list_apps_value());
+    assert_tool_result(&call["result"], &expected_list_apps_value(), false)?;
     assert_eq!(call.get("error"), None);
     assert_eq!(received.len(), 2);
     let hello = value_at(&received, 0);
@@ -469,32 +514,34 @@ fn mcp03_tool_vs_transport_error() -> Result<(), Box<dyn std::error::Error>> {
     let received = service.join()?;
     let lines = parse_lines(&out)?;
 
-    // Assert: the tool failure is a result carrying the ok:false object.
+    // Assert: the tool failure is an error envelope carrying the ok:false object.
     assert_eq!(code, 0);
     assert_eq!(lines.len(), 3);
     let tool_failure = value_at(&lines, 0);
     assert_eq!(tool_failure["id"], json!(1));
     assert_eq!(tool_failure.get("error"), None);
-    assert_eq!(
-        tool_failure["result"],
-        json!({
+    assert_tool_result(
+        &tool_failure["result"],
+        &json!({
             "ok": false,
             "error": "get_system_state requires a valid subscription_id",
             "error_code": "invalid_arguments",
-        })
-    );
-    // Assert: malformed arguments are a tool error and never cross UDS.
+        }),
+        true,
+    )?;
+    // Assert: malformed arguments are an error envelope and never cross UDS.
     let malformed = value_at(&lines, 1);
     assert_eq!(malformed["id"], json!(2));
     assert_eq!(malformed.get("error"), None);
-    assert_eq!(
-        malformed["result"],
-        json!({
+    assert_tool_result(
+        &malformed["result"],
+        &json!({
             "ok": false,
             "error": "bad args: arguments must be an object",
             "error_code": "invalid_arguments",
-        })
-    );
+        }),
+        true,
+    )?;
     // Assert: a transport refusal is a JSON-RPC error, not a tool result.
     let transport = value_at(&lines, 2);
     assert_eq!(transport["id"], json!(3));
@@ -813,51 +860,57 @@ fn mcp05_recording_tools_and_consent() -> Result<(), Box<dyn std::error::Error>>
     // Assert: each start asks consent before its response; status and stop do not.
     assert_eq!(accept_code, 0);
     assert_eq!(accept_err, "");
+    assert_eq!(accept_lines.len(), 6);
     assert_eq!(
-        accept_lines,
-        vec![
-            expected_elicitation_request("consent-1", "event_stream_start"),
-            json!({
-                "jsonrpc": "2.0",
-                "id": "start",
-                "result": {
-                    "ok": true,
-                    "session_id": RECORDING_SESSION_ID,
-                    "started_at_ms": 1_000,
-                },
-            }),
-            expected_elicitation_request("consent-2", "event_stream_start_task"),
-            json!({
-                "jsonrpc": "2.0",
-                "id": "task",
-                "result": {
-                    "ok": true,
-                    "session_id": RECORDING_TASK_SESSION_ID,
-                    "started_at_ms": 1_001,
-                },
-            }),
-            json!({
-                "jsonrpc": "2.0",
-                "id": "status",
-                "result": {
-                    "ok": true,
-                    "state": "recording",
-                    "session_id": RECORDING_TASK_SESSION_ID,
-                    "started_at_ms": 1_001,
-                },
-            }),
-            json!({
-                "jsonrpc": "2.0",
-                "id": "stop",
-                "result": {
-                    "ok": true,
-                    "session_id": RECORDING_TASK_SESSION_ID,
-                    "started_at_ms": 1_001,
-                    "ended_at_ms": 2_000,
-                },
-            }),
-        ]
+        value_at(&accept_lines, 0),
+        expected_elicitation_request("consent-1", "event_stream_start")
     );
+    assert_tool_response(
+        &value_at(&accept_lines, 1),
+        "start",
+        &json!({
+            "ok": true,
+            "session_id": RECORDING_SESSION_ID,
+            "started_at_ms": 1_000,
+        }),
+        false,
+    )?;
+    assert_eq!(
+        value_at(&accept_lines, 2),
+        expected_elicitation_request("consent-2", "event_stream_start_task")
+    );
+    assert_tool_response(
+        &value_at(&accept_lines, 3),
+        "task",
+        &json!({
+            "ok": true,
+            "session_id": RECORDING_TASK_SESSION_ID,
+            "started_at_ms": 1_001,
+        }),
+        false,
+    )?;
+    assert_tool_response(
+        &value_at(&accept_lines, 4),
+        "status",
+        &json!({
+            "ok": true,
+            "state": "recording",
+            "session_id": RECORDING_TASK_SESSION_ID,
+            "started_at_ms": 1_001,
+        }),
+        false,
+    )?;
+    assert_tool_response(
+        &value_at(&accept_lines, 5),
+        "stop",
+        &json!({
+            "ok": true,
+            "session_id": RECORDING_TASK_SESSION_ID,
+            "started_at_ms": 1_001,
+            "ended_at_ms": 2_000,
+        }),
+        false,
+    )?;
     assert_eq!(received.len(), 5);
     assert_eq!(value_at(&received, 0)["type"], json!("hello"));
     assert_eq!(
@@ -937,39 +990,42 @@ fn mcp05_recording_tools_and_consent() -> Result<(), Box<dyn std::error::Error>>
     assert_eq!(decline_err, "");
     assert_eq!(task_err, "");
     assert_eq!(eof_err, "");
+    let decline_lines = parse_lines(&decline_out)?;
+    assert_eq!(decline_lines.len(), 2);
     assert_eq!(
-        parse_lines(&decline_out)?,
-        vec![
-            expected_elicitation_request("consent-1", "event_stream_start"),
-            json!({
-                "jsonrpc": "2.0",
-                "id": "start",
-                "result": expected_consent_denied(),
-            }),
-        ]
+        value_at(&decline_lines, 0),
+        expected_elicitation_request("consent-1", "event_stream_start")
     );
+    assert_tool_response(
+        &value_at(&decline_lines, 1),
+        "start",
+        &expected_consent_denied(),
+        true,
+    )?;
+    let task_lines = parse_lines(&task_out)?;
+    assert_eq!(task_lines.len(), 2);
     assert_eq!(
-        parse_lines(&task_out)?,
-        vec![
-            expected_elicitation_request("consent-1", "event_stream_start_task"),
-            json!({
-                "jsonrpc": "2.0",
-                "id": "task",
-                "result": expected_consent_denied(),
-            }),
-        ]
+        value_at(&task_lines, 0),
+        expected_elicitation_request("consent-1", "event_stream_start_task")
     );
+    assert_tool_response(
+        &value_at(&task_lines, 1),
+        "task",
+        &expected_consent_denied(),
+        true,
+    )?;
+    let eof_lines = parse_lines(&eof_out)?;
+    assert_eq!(eof_lines.len(), 2);
     assert_eq!(
-        parse_lines(&eof_out)?,
-        vec![
-            expected_elicitation_request("consent-1", "event_stream_start"),
-            json!({
-                "jsonrpc": "2.0",
-                "id": "start",
-                "result": expected_consent_denied(),
-            }),
-        ]
+        value_at(&eof_lines, 0),
+        expected_elicitation_request("consent-1", "event_stream_start")
     );
+    assert_tool_response(
+        &value_at(&eof_lines, 1),
+        "start",
+        &expected_consent_denied(),
+        true,
+    )?;
     assert_no_connection(&listener);
     Ok(())
 }

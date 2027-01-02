@@ -268,9 +268,10 @@ anton-cu get-app-state --app Safari
   image attachments and adds `attachment_files` to the JSON reply), and `--json` (one-line JSON).
 - Recording starts require consent: an interactive TTY prompt or `--consent`. A non-TTY without
   `--consent` denies consent and forwards nothing (`consent_denied`).
-- `get_app_state` reports the primary screenshot as `screenshot: W×H px`. When a UDS reply carries
-  attachments, the `anton-cu mcp` tool result carries the additive `attachments` array (including
-  `data_base64`).
+- `get_app_state` reports the primary screenshot as `screenshot: W×H px`. After the `anton-cu mcp`
+  `tools/call` result envelope (`content` one `text` block holding the payload JSON, plus `isError`
+  for an `ok:false` payload), when a UDS reply carries attachments they are folded into that payload
+  JSON under `attachments` (including `data_base64`).
 
 ## UI capture and visual conformance
 

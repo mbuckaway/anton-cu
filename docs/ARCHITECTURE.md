@@ -353,7 +353,7 @@ Failure paths: `unauthorized`, `invalid_request`, `duplicate_request`, `approval
 1. The agent host writes one JSON-RPC request line to the front-end's stdin.
 2. The front-end parses it, resolves the tool and arguments, and ensures a UDS session and handshake.
 3. It sends `invoke` with a fresh request id and a positive deadline; when the agent omits a deadline, the front-end supplies the 180 s default that the source applied at its context entry (`docs/source-inventory.md:103`; Q5).
-4. The service runs the same engine as Flow 1 and returns the result and attachments; the MCP result object exposes attachments additively under `attachments` (including `data_base64` when the UDS reply carries attachment bytes) and omits the key when empty.
+4. The service runs the same engine as Flow 1 and returns the result and attachments; the front-end folds any attachments into the payload (`attachments`, including `data_base64` when the UDS reply carries attachment bytes; omitted when empty) and writes the MCP `CallToolResult` envelope — `content` is one `text` block holding the compact payload JSON and `isError` is true when the payload has `ok:false` — so an MCP host renders the result.
 5. The front-end writes one JSON-RPC response line to stdout. Malformed input becomes a JSON-RPC error; EOF exits the process (`docs/source-inventory.md:277`).
 
 The front-end never links the engine (RD-4). A crashed or exited front-end loses only its own session; the service and other clients continue. Figure: `docs/diagrams/05-mcp-tool-call.mmd`.

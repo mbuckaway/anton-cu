@@ -3,6 +3,7 @@
 //! Integration tests for the `anton-cu` CLI and MCP attachment surface over a
 //! real Unix-domain socket.
 
+use std::collections::BTreeSet;
 use std::io::{self, Write};
 use std::os::unix::net::UnixListener;
 use std::path::Path;
@@ -120,6 +121,28 @@ fn attachment() -> Value {
     let shot =
         cu_core::attachment::top_level("aGVsbG8=", Some("shot-1")).expect("top-level attachment");
     serde_json::to_value(shot).unwrap_or(Value::Null)
+}
+
+fn call_tool_payload(result: &Value) -> Result<Value, Box<dyn std::error::Error>> {
+    let object = result
+        .as_object()
+        .ok_or_else(|| io::Error::other("tools/call result is not an object"))?;
+    let keys: BTreeSet<&str> = object.keys().map(String::as_str).collect();
+    assert_eq!(keys, BTreeSet::from(["content", "isError"]));
+    let content = result["content"]
+        .as_array()
+        .ok_or_else(|| io::Error::other("CallToolResult content is not an array"))?;
+    assert_eq!(content.len(), 1);
+    let block = content[0]
+        .as_object()
+        .ok_or_else(|| io::Error::other("CallToolResult content block is not an object"))?;
+    let block_keys: BTreeSet<&str> = block.keys().map(String::as_str).collect();
+    assert_eq!(block_keys, BTreeSet::from(["type", "text"]));
+    assert_eq!(block["type"], json!("text"));
+    let text = block["text"]
+        .as_str()
+        .ok_or_else(|| io::Error::other("CallToolResult text is not a string"))?;
+    Ok(serde_json::from_str(text)?)
 }
 
 #[test]
@@ -298,16 +321,20 @@ fn cli05_mcp_surfaces_attachments_and_omits_empty_attachments()
         .map(serde_json::from_str)
         .collect::<Result<Vec<Value>, _>>()?;
     assert_eq!(lines.len(), 2);
+    assert_eq!(lines[0]["result"]["isError"], json!(false));
+    let with_attachment = call_tool_payload(&lines[0]["result"])?;
     assert_eq!(
-        lines[0]["result"],
+        with_attachment,
         json!({"ok": true, "pid": 42, "attachments": [attachment()]})
     );
     assert_eq!(
-        lines[0]["result"]["attachments"][0]["data_base64"],
+        with_attachment["attachments"][0]["data_base64"],
         json!("aGVsbG8=")
     );
-    assert_eq!(lines[1]["result"], json!({"ok": true, "apps": []}));
-    assert_eq!(lines[1]["result"].get("attachments"), None);
+    assert_eq!(lines[1]["result"]["isError"], json!(false));
+    let without_attachment = call_tool_payload(&lines[1]["result"])?;
+    assert_eq!(without_attachment, json!({"ok": true, "apps": []}));
+    assert_eq!(without_attachment.get("attachments"), None);
     assert_eq!(records.len(), 3);
     Ok(())
 }

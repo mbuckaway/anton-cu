@@ -249,7 +249,7 @@ fn call_tool<R: BufRead, W: Write, E: Write>(
     let arguments = match object.get("arguments") {
         None | Some(Value::Null) => Map::new(),
         Some(Value::Object(arguments)) => arguments.clone(),
-        Some(_) => return Ok(result::malformed_arguments()),
+        Some(_) => return Ok(result::call_tool_result(result::malformed_arguments())),
     };
     let deadline_ms = parse_deadline(object)?;
     let call = ToolCall {

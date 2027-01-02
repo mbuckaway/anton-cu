@@ -90,6 +90,21 @@ fn envelope(value: Value) -> Value {
     })
 }
 
+/// Assert the `CallToolResult` envelope shape and return the parsed payload.
+fn assert_call_tool_result(result: &Value) -> Value {
+    let object = result.as_object().expect("envelope object");
+    assert_eq!(object.len(), 2);
+    assert_eq!(result.get("attachments"), None);
+    let content = result["content"].as_array().expect("content array");
+    assert_eq!(content.len(), 1);
+    assert_eq!(content[0]["type"], json!("text"));
+    let text = content[0]["text"].as_str().expect("text content");
+    let payload: Value = serde_json::from_str(text).expect("payload json");
+    let is_error = payload.get("ok").and_then(Value::as_bool) == Some(false);
+    assert_eq!(result["isError"], json!(is_error));
+    payload
+}
+
 fn expect_handshake(mock: &mut MockFrameChannel, sequence: &mut Sequence) {
     mock.expect_send_body()
         .with(eq(json_bytes(&hello_request_value())))
@@ -1321,8 +1336,11 @@ fn test_client_call_tool_preserves_envelope_attachments() -> Result<(), Box<dyn 
     let mapped = result
         .map(crate::mcp::result::ToolReply::into_mcp_result)
         .map_err(|error| error.to_string())?;
+    assert_eq!(mapped.get("attachments"), None);
+    assert_eq!(mapped["isError"], json!(false));
+    let payload = assert_call_tool_result(&mapped);
     assert_eq!(
-        mapped,
+        payload,
         json!({"ok": true, "pid": 42, "attachments": [attachment]})
     );
     Ok(())
@@ -1357,9 +1375,53 @@ fn test_client_call_admin_preserves_envelope_attachments() -> Result<(), Box<dyn
     let mapped = result
         .map(crate::mcp::result::ToolReply::into_mcp_result)
         .map_err(|error| error.to_string())?;
+    assert_eq!(mapped.get("attachments"), None);
+    assert_eq!(mapped["isError"], json!(false));
+    let payload = assert_call_tool_result(&mapped);
     assert_eq!(
-        mapped,
+        payload,
         json!({"ok": true, "state": "idle", "attachments": [attachment]})
     );
+    Ok(())
+}
+
+#[test]
+fn test_client_call_tool_failure_into_mcp_result_sets_is_error()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Arrange
+    let failure = json!({
+        "ok": false,
+        "error": "bad args: running_only must be a boolean",
+        "error_code": "invalid_arguments",
+    });
+    let mut mock = MockFrameChannel::new();
+    let mut sequence = Sequence::new();
+    expect_handshake(&mut mock, &mut sequence);
+    let call = ToolCall {
+        method: "list_apps".to_owned(),
+        arguments: Map::new(),
+        deadline_ms: None,
+    };
+    expect_invoke(
+        &mut mock,
+        &mut sequence,
+        "mcp-1",
+        &call,
+        None,
+        envelope(failure.clone()),
+    );
+    let mut client = UdsClient::from_parts(mock, token_bytes(), None);
+
+    // Act
+    let mapped = client
+        .call_tool(call)
+        .map(crate::mcp::result::ToolReply::into_mcp_result)
+        .map_err(|error| error.to_string())?;
+
+    // Assert
+    assert_eq!(mapped.get("attachments"), None);
+    assert_eq!(mapped["isError"], json!(true));
+    let payload = assert_call_tool_result(&mapped);
+    assert_eq!(payload, failure);
     Ok(())
 }

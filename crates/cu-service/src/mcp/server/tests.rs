@@ -54,6 +54,32 @@ fn first_line(out: &str) -> Result<Value, Box<dyn std::error::Error>> {
     }
 }
 
+/// Build the MCP `CallToolResult` envelope with one text block holding `payload`.
+fn call_tool_envelope(payload: &Value) -> Value {
+    let is_error = payload.get("ok").and_then(Value::as_bool) == Some(false);
+    json!({
+        "content": [
+            {"type": "text", "text": serde_json::to_string(payload).expect("payload json")},
+        ],
+        "isError": is_error,
+    })
+}
+
+/// Assert the `CallToolResult` envelope shape and return the parsed payload.
+fn assert_call_tool_result(result: &Value) -> Value {
+    let object = result.as_object().expect("envelope object");
+    assert_eq!(object.len(), 2);
+    assert_eq!(result.get("attachments"), None);
+    let content = result["content"].as_array().expect("content array");
+    assert_eq!(content.len(), 1);
+    assert_eq!(content[0]["type"], json!("text"));
+    let text = content[0]["text"].as_str().expect("text content");
+    let payload: Value = serde_json::from_str(text).expect("payload json");
+    let is_error = payload.get("ok").and_then(Value::as_bool) == Some(false);
+    assert_eq!(result["isError"], json!(is_error));
+    payload
+}
+
 fn expect_call(
     client: &mut MockToolClient,
     expected: ToolCall,
@@ -444,7 +470,9 @@ fn test_server_run_tools_call_invokes_the_client_with_name_arguments_and_deadlin
     assert_eq!(err, "");
     let response = first_line(&out)?;
     assert_eq!(response["id"], json!(5));
-    assert_eq!(response["result"], value);
+    assert_eq!(response["result"]["isError"], json!(false));
+    let payload = assert_call_tool_result(&response["result"]);
+    assert_eq!(payload, value);
     Ok(())
 }
 
@@ -475,7 +503,8 @@ fn test_server_run_tools_call_forwards_an_explicit_deadline()
     // Assert
     assert_eq!(code, EXIT_OK);
     let response = first_line(&out)?;
-    assert_eq!(response["result"], value);
+    let payload = assert_call_tool_result(&response["result"]);
+    assert_eq!(payload, value);
     Ok(())
 }
 
@@ -506,7 +535,8 @@ fn test_server_run_tools_call_missing_arguments_passes_an_empty_map()
     // Assert
     assert_eq!(code, EXIT_OK);
     let response = first_line(&out)?;
-    assert_eq!(response["result"], value);
+    let payload = assert_call_tool_result(&response["result"]);
+    assert_eq!(payload, value);
     Ok(())
 }
 
@@ -537,7 +567,8 @@ fn test_server_run_tools_call_null_arguments_passes_an_empty_map()
     // Assert
     assert_eq!(code, EXIT_OK);
     let response = first_line(&out)?;
-    assert_eq!(response["result"], value);
+    let payload = assert_call_tool_result(&response["result"]);
+    assert_eq!(payload, value);
     Ok(())
 }
 
@@ -567,7 +598,8 @@ fn test_server_run_tools_call_null_deadline_is_omitted() -> Result<(), Box<dyn s
     // Assert
     assert_eq!(code, EXIT_OK);
     let response = first_line(&out)?;
-    assert_eq!(response["result"], value);
+    let payload = assert_call_tool_result(&response["result"]);
+    assert_eq!(payload, value);
     Ok(())
 }
 
@@ -605,7 +637,9 @@ fn test_server_run_tools_call_tool_failure_is_a_result_not_a_transport_error()
     let response = first_line(&out)?;
     assert_eq!(response["id"], json!("tool-failure"));
     assert_eq!(response.get("error"), None);
-    assert_eq!(response["result"], failure);
+    assert_eq!(response["result"]["isError"], json!(true));
+    let payload = assert_call_tool_result(&response["result"]);
+    assert_eq!(payload, failure);
     Ok(())
 }
 
@@ -674,8 +708,10 @@ fn test_server_run_tools_call_malformed_arguments_returns_a_tool_error_without_c
     let response = first_line(&out)?;
     assert_eq!(response["id"], json!("malformed"));
     assert_eq!(response.get("error"), None);
+    assert_eq!(response["result"]["isError"], json!(true));
+    let payload = assert_call_tool_result(&response["result"]);
     assert_eq!(
-        response["result"],
+        payload,
         json!({
             "ok": false,
             "error": ERROR_MALFORMED_ARGUMENTS,
@@ -992,7 +1028,11 @@ fn test_server_run_recording_status_forwards_admin_without_consent()
     assert_eq!(err, "");
     assert_eq!(
         parse_lines(&out)?,
-        vec![json!({"jsonrpc": "2.0", "id": "status", "result": value})]
+        vec![json!({
+            "jsonrpc": "2.0",
+            "id": "status",
+            "result": call_tool_envelope(&value),
+        })]
     );
     Ok(())
 }
@@ -1033,8 +1073,16 @@ fn test_server_run_recording_start_asks_consent_and_stop_remembers_session()
         parse_lines(&out)?,
         vec![
             expected_elicitation("consent-1", "event_stream_start"),
-            json!({"jsonrpc": "2.0", "id": "start", "result": start_value}),
-            json!({"jsonrpc": "2.0", "id": "stop", "result": stop_value}),
+            json!({
+                "jsonrpc": "2.0",
+                "id": "start",
+                "result": call_tool_envelope(&start_value),
+            }),
+            json!({
+                "jsonrpc": "2.0",
+                "id": "stop",
+                "result": call_tool_envelope(&stop_value),
+            }),
         ]
     );
     Ok(())
@@ -1057,16 +1105,23 @@ fn test_server_run_recording_start_declined_returns_denied_without_forwarding()
     // Assert
     assert_eq!(code, EXIT_OK);
     assert_eq!(err, "");
+    let lines = parse_lines(&out)?;
     assert_eq!(
-        parse_lines(&out)?,
+        lines,
         vec![
             expected_elicitation("consent-1", "event_stream_start"),
             json!({
                 "jsonrpc": "2.0",
                 "id": "start",
-                "result": recording::consent_denied_value(),
+                "result": call_tool_envelope(&recording::consent_denied_value()),
             }),
         ]
+    );
+    let denied = lines.get(1).cloned().unwrap_or(Value::Null);
+    assert_eq!(denied["result"]["isError"], json!(true));
+    assert_eq!(
+        assert_call_tool_result(&denied["result"]),
+        recording::consent_denied_value()
     );
     Ok(())
 }
@@ -1090,8 +1145,10 @@ fn test_server_run_recording_tool_malformed_arguments_returns_tool_error()
     let response = first_line(&out)?;
     assert_eq!(response["id"], json!("bad"));
     assert_eq!(response.get("error"), None);
+    assert_eq!(response["result"]["isError"], json!(true));
+    let payload = assert_call_tool_result(&response["result"]);
     assert_eq!(
-        response["result"],
+        payload,
         json!({
             "ok": false,
             "error": ERROR_MALFORMED_ARGUMENTS,
@@ -1120,16 +1177,23 @@ fn test_server_run_recording_consent_malformed_reply_returns_denied_with_diagnos
         err,
         format!("{DIAGNOSTIC_PREFIX}invalid consent response\n")
     );
+    let lines = parse_lines(&out)?;
     assert_eq!(
-        parse_lines(&out)?,
+        lines,
         vec![
             expected_elicitation("consent-1", "event_stream_start"),
             json!({
                 "jsonrpc": "2.0",
                 "id": "start",
-                "result": recording::consent_denied_value(),
+                "result": call_tool_envelope(&recording::consent_denied_value()),
             }),
         ]
+    );
+    let denied = lines.get(1).cloned().unwrap_or(Value::Null);
+    assert_eq!(denied["result"]["isError"], json!(true));
+    assert_eq!(
+        assert_call_tool_result(&denied["result"]),
+        recording::consent_denied_value()
     );
     Ok(())
 }
@@ -1154,16 +1218,23 @@ fn test_server_run_recording_consent_mismatched_id_returns_denied_with_diagnosti
         err,
         format!("{DIAGNOSTIC_PREFIX}consent response id mismatch\n")
     );
+    let lines = parse_lines(&out)?;
     assert_eq!(
-        parse_lines(&out)?,
+        lines,
         vec![
             expected_elicitation("consent-1", "event_stream_start"),
             json!({
                 "jsonrpc": "2.0",
                 "id": "start",
-                "result": recording::consent_denied_value(),
+                "result": call_tool_envelope(&recording::consent_denied_value()),
             }),
         ]
+    );
+    let denied = lines.get(1).cloned().unwrap_or(Value::Null);
+    assert_eq!(denied["result"]["isError"], json!(true));
+    assert_eq!(
+        assert_call_tool_result(&denied["result"]),
+        recording::consent_denied_value()
     );
     Ok(())
 }
@@ -1184,16 +1255,23 @@ fn test_server_run_recording_consent_eof_returns_denied() -> Result<(), Box<dyn 
     // Assert
     assert_eq!(code, EXIT_OK);
     assert_eq!(err, "");
+    let lines = parse_lines(&out)?;
     assert_eq!(
-        parse_lines(&out)?,
+        lines,
         vec![
             expected_elicitation("consent-1", "event_stream_start"),
             json!({
                 "jsonrpc": "2.0",
                 "id": "start",
-                "result": recording::consent_denied_value(),
+                "result": call_tool_envelope(&recording::consent_denied_value()),
             }),
         ]
+    );
+    let denied = lines.get(1).cloned().unwrap_or(Value::Null);
+    assert_eq!(denied["result"]["isError"], json!(true));
+    assert_eq!(
+        assert_call_tool_result(&denied["result"]),
+        recording::consent_denied_value()
     );
     Ok(())
 }
@@ -1288,8 +1366,11 @@ fn test_server_run_tools_call_surfaces_attachments_in_result()
     assert_eq!(code, EXIT_OK);
     assert_eq!(err, "");
     let response = first_line(&out)?;
+    let result = &response["result"];
+    assert_eq!(result.get("attachments"), None);
+    let payload = assert_call_tool_result(result);
     assert_eq!(
-        response["result"],
+        payload,
         json!({"ok": true, "apps": [], "attachments": [attachment]})
     );
     Ok(())
@@ -1323,8 +1404,11 @@ fn test_server_run_tools_call_without_attachments_omits_attachments_key()
     assert_eq!(code, EXIT_OK);
     assert_eq!(err, "");
     let response = first_line(&out)?;
-    assert_eq!(response["result"], value);
-    assert_eq!(response["result"].get("attachments"), None);
+    let result = &response["result"];
+    assert_eq!(result.get("attachments"), None);
+    let payload = assert_call_tool_result(result);
+    assert_eq!(payload, value);
+    assert_eq!(payload.get("attachments"), None);
     Ok(())
 }
 
@@ -1357,8 +1441,11 @@ fn test_server_run_recording_status_surfaces_admin_attachments()
     assert_eq!(code, EXIT_OK);
     assert_eq!(err, "");
     let response = first_line(&out)?;
+    let result = &response["result"];
+    assert_eq!(result.get("attachments"), None);
+    let payload = assert_call_tool_result(result);
     assert_eq!(
-        response["result"],
+        payload,
         json!({"ok": true, "state": "idle", "attachments": [attachment]})
     );
     Ok(())

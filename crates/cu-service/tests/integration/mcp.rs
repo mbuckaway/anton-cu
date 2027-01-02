@@ -155,6 +155,39 @@ fn record_at(records: &[(usize, Value)], index: usize) -> (usize, Value) {
         .unwrap_or((usize::MAX, Value::Null))
 }
 
+fn call_tool_payload(result: &Value) -> Result<Value, Box<dyn std::error::Error>> {
+    let object = result
+        .as_object()
+        .ok_or_else(|| io::Error::other("tools/call result is not an object"))?;
+    let keys: BTreeSet<&str> = object.keys().map(String::as_str).collect();
+    assert_eq!(keys, BTreeSet::from(["content", "isError"]));
+    let content = result["content"]
+        .as_array()
+        .ok_or_else(|| io::Error::other("CallToolResult content is not an array"))?;
+    assert_eq!(content.len(), 1);
+    let block = content[0]
+        .as_object()
+        .ok_or_else(|| io::Error::other("CallToolResult content block is not an object"))?;
+    let block_keys: BTreeSet<&str> = block.keys().map(String::as_str).collect();
+    assert_eq!(block_keys, BTreeSet::from(["type", "text"]));
+    assert_eq!(block["type"], json!("text"));
+    let text = block["text"]
+        .as_str()
+        .ok_or_else(|| io::Error::other("CallToolResult text is not a string"))?;
+    Ok(serde_json::from_str(text)?)
+}
+
+fn assert_tool_result(
+    result: &Value,
+    expected_payload: &Value,
+    expected_is_error: bool,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let payload = call_tool_payload(result)?;
+    assert_eq!(result["isError"], json!(expected_is_error));
+    assert_eq!(&payload, expected_payload);
+    Ok(())
+}
+
 #[test]
 fn mcp07_mcp_over_uds() -> Result<(), Box<dyn std::error::Error>> {
     // Arrange: a real UDS listener and two sessions' worth of token state.
@@ -218,7 +251,7 @@ fn mcp07_mcp_over_uds() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(lines.len(), 2);
     let default_reply = lines.first().cloned().unwrap_or(Value::Null);
     assert_eq!(default_reply["id"], json!("default"));
-    assert_eq!(default_reply["result"], expected_list_apps_value());
+    assert_tool_result(&default_reply["result"], &expected_list_apps_value(), false)?;
     assert_eq!(default_reply.get("error"), None);
     let zero_reply = lines.get(1).cloned().unwrap_or(Value::Null);
     assert_eq!(zero_reply["id"], json!("zero"));

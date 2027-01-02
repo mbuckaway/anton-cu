@@ -349,11 +349,11 @@ pub(crate) fn call_recording_tool<R: BufRead, W: Write, E: Write>(
         object.get("arguments"),
         None | Some(Value::Null) | Some(Value::Object(_))
     ) {
-        return Ok(result::malformed_arguments());
+        return Ok(result::call_tool_result(result::malformed_arguments()));
     }
     validate_deadline(object)?;
     if entry.consent && !consent(state, input, out, err, entry.name)? {
-        return Ok(consent_denied_value());
+        return Ok(result::call_tool_result(consent_denied_value()));
     }
     let args = admin_args(state, entry);
     let reply = client
