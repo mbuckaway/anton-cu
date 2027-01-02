@@ -1,6 +1,13 @@
 # TODO — Anton-CU
 
 ## Delivery
+- Released (2027-01-02): **`v1.0.3`** — the current release. PR #66 (`fix(pkg): stop running
+  Anton-CU and legacy KimiCU processes on install`, squash `e4edd14`); bump PR #67 (squash
+  `500cc76`); tag `v1.0.3` → Release run `53225394621` fully green (four assets); cask PR #68 squash
+  `dbde88e`. Local install of the published PKG stopped a running 1.0.1 service and a legacy
+  `KimiCU` `kimi-cu mcp` process, installed 1.0.3, linked `/usr/local/bin/anton-cu` and restarted
+  the service; the Kimi Code MCP config now declares `anton-cu` instead of the removed `kimi-cu`
+  plugin. Remaining owner-run items: clean-host Homebrew install smoke and `RT162`.
 - Release prep (2027-01-01): **`v1.0.3`** — fixes the "old install still running" defect found on
   the `v1.0.2` local install (legacy `KimiCU` 0.7.10 `kimi-cu mcp` processes survived the upgrade).
   PR #66 (`fix(pkg): stop running Anton-CU and legacy KimiCU processes on install`, squash

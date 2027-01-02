@@ -187,6 +187,31 @@ PR #51 merged the mockup UI rebuild (squash `21f9e75`), PR #52 bumped `0.9.2` �
 (`anton-cu-0.9.3-arm64.dmg`, `anton-cu-0.9.3-arm64.pkg`, `SHA256SUMS`, `SHA256SUMS.minisig`), and
 cask PR #53 squash-merged as `eb365a6` ([`Casks/anton-cu.rb`](Casks/anton-cu.rb) at `0.9.3`).
 
+**2027-01-02 — `v1.0.3` is the current release** (supersedes the `v1.0.0` current-release state
+below): `v1.0.1` (PR #55 + PR #60, bump PR #61 `696acbc`, Release run `53199333640`, cask PR #62
+`4b0b76f`) shipped with its PKG postinstall at the product-level `Scripts/` directory, which
+`installer -pkg` does not execute, so `/usr/local/bin/anton-cu` was not created. `v1.0.2` (PR #63
+`4a5a3fc` moved the script into the component package with `pkgbuild --scripts` +
+`packaging/pkg-distribution.xml` + `productbuild --distribution`; bump PR #64 `6dbf314`; Release run
+`53213664705`; cask PR #65 `d4a1709`) fixed that, but the local install still left a very old
+`KimiCU` 0.7.10 install running (`kimi-cu mcp` processes survived the upgrade). `v1.0.3` (PR #66
+`e4edd14`: component `preinstall` stops any running Anton-CU or legacy KimiCU process, `postinstall`
+repeats the stop and kickstarts the service, plus a ShellKit socket-timeout de-flake; bump PR #67
+`500cc76`; tag `v1.0.3` → Release run `53225394621` fully green; cask PR #68 `dbde88e`) is the
+current release: four assets — `anton-cu-1.0.3-arm64.dmg` (3,371,882 B, sha256
+`f7ad4a1bcf58e68a69294d1d860581a4e0d5a05726dfcda69a088d7ac31821c9`),
+`anton-cu-1.0.3-arm64.pkg` (2,978,438 B, sha256
+`7c042af077eac83ba44036674699c364d99a88e61077d2e062331a60394c9dee`), `SHA256SUMS` (182 B) and
+`SHA256SUMS.minisig` (305 B); [`Casks/anton-cu.rb`](Casks/anton-cu.rb) reads `version "1.0.3"` with
+that `.pkg` sha256. Local install of the published PKG (2027-01-01 EST) proved the fix: with a 1.0.1
+service and a legacy `KimiCU` `kimi-cu mcp` process running, `installer -pkg` stopped both, installed
+1.0.3 to `/Applications`, linked `/usr/local/bin/anton-cu` and restarted the service on the new
+binary; `anton-cu --version` prints 1.0.3 and the `anton-cu mcp` stdio handshake reports `anton-cu`
+1.0.3. The Kimi Code MCP config on this host now declares `anton-cu` (`/usr/local/bin/anton-cu mcp`)
+in place of the removed `kimi-cu` plugin. Residual owner-run items: the clean-host Homebrew install
+smoke and `RT162` (Safari Settings checkbox verification on 27.4). Records: the v1.0.3 record in
+`docs/CI-AND-RELEASE.md` §8 and §5.11.
+
 **2027-01-01 — `v1.0.0` is the current release** (supersedes the `v0.9.3` current-release state
 above and the "not merged and not released" branch notes below): PR #56 merged the permission guide,
 the Anton identity, own-code UI capture, the CLI/MCP parity and the zero-FDA Safari automation
@@ -268,9 +293,10 @@ anton-cu get-app-state --app Safari
   image attachments and adds `attachment_files` to the JSON reply), and `--json` (one-line JSON).
 - Recording starts require consent: an interactive TTY prompt or `--consent`. A non-TTY without
   `--consent` denies consent and forwards nothing (`consent_denied`).
-- `get_app_state` reports the primary screenshot as `screenshot: W×H px`. When a UDS reply carries
-  attachments, the `anton-cu mcp` tool result carries the additive `attachments` array (including
-  `data_base64`).
+- `get_app_state` reports the primary screenshot as `screenshot: W×H px`. After the `anton-cu mcp`
+  `tools/call` result envelope (`content` one `text` block holding the payload JSON, plus `isError`
+  for an `ok:false` payload), when a UDS reply carries attachments they are folded into that payload
+  JSON under `attachments` (including `data_base64`).
 
 ## UI capture and visual conformance
 

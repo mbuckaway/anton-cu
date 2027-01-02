@@ -127,6 +127,21 @@ pub fn malformed_arguments() -> Value {
     })
 }
 
+/// Wrap one tool payload in the MCP `CallToolResult` envelope.
+///
+/// `content` carries one `text` block whose text is the compact JSON of the
+/// payload; `isError` mirrors a failed tool payload (`ok: false`). A payload
+/// without an `ok` field (a non-object value) is reported as not an error.
+#[must_use]
+pub fn call_tool_result(payload: Value) -> Value {
+    let is_error = payload.get("ok").and_then(Value::as_bool) == Some(false);
+    let text = serde_json::to_string(&payload).unwrap_or_else(|_| "null".to_owned());
+    json!({
+        "content": [{"type": "text", "text": text}],
+        "isError": is_error,
+    })
+}
+
 /// One tool reply: the tool `value` plus the envelope attachments.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ToolReply {
@@ -146,13 +161,19 @@ impl ToolReply {
         }
     }
 
-    /// Build the MCP tool result, adding the attachments array when present.
+    /// Build the MCP tool result: the payload with any attachments folded in,
+    /// wrapped in the `CallToolResult` envelope ([`call_tool_result`]).
     ///
-    /// A reply without attachments keeps the value unchanged. A reply with
-    /// attachments adds an `attachments` key to an object value, or wraps a
-    /// non-object value as `{"value": ..., "attachments": [...]}`.
+    /// A reply with attachments adds an `attachments` key to an object value,
+    /// or wraps a non-object value as `{"value": ..., "attachments": [...]}`;
+    /// the folded payload is the `text` block of the envelope.
     #[must_use]
     pub fn into_mcp_result(self) -> Value {
+        call_tool_result(self.with_attachments())
+    }
+
+    /// Fold the envelope attachments into the tool payload.
+    fn with_attachments(self) -> Value {
         if self.attachments.is_empty() {
             return self.value;
         }

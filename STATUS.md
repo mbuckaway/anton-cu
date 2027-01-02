@@ -8,6 +8,37 @@
 Updated: 2027-01-01
 
 ## Phase
+**2027-01-02 — MCP `tools/call` `CallToolResult` envelope (`topic/mcp-call-tool-result-envelope`):**
+Kimi Code loaded the 24 `anton-cu` MCP tools after the restart but every call rendered `Tool output is
+empty.` because the `mcp` stdio front-end returned the raw tool payload as the JSON-RPC `result` (no
+`content` array). `crates/cu-service/src/mcp/result.rs::call_tool_result` now wraps the payload as
+`{"content":[{"type":"text","text":<compact payload JSON>}],"isError":<payload.ok == false>}`;
+`ToolReply::into_mcp_result` folds attachments into the payload and wraps it, and the malformed
+arguments / recording consent-denied returns in `server.rs` and `recording.rs` are wrapped too.
+Unknown tool (`-32602`) and transport refusals (`-32000`) stay JSON-RPC errors. The oracle KimiCU
+0.7.10 returns `content` + `isError` as well (its text blocks are free-form lines; Anton-CU puts the
+payload JSON in the text block). Tests updated across the result/server/recording/client unit suites,
+functional `mcp02`/`mcp03`/`mcp05` and integration `mcp07`/`cli05`; docs updated in
+`protocol-compatibility.md` §1.6/§1.7/§1.9, `ARCHITECTURE.md` Flow 2, `DESIGN.md`, `PARITY.md` and
+README. The v1.0.1–v1.0.3 release records closed with PR #69 are restored in the same branch.
+**Next: merge, bump to `v1.0.4`, tag/Release/cask, local install verification and the live Kimi Code
+MCP call.**
+
+**2027-01-02 — `v1.0.3` is released and installed locally:** PR #66 (squash `e4edd14`) merged the
+component `preinstall` (stops any running Anton-CU or legacy KimiCU process) and the `postinstall`
+stop + service kickstart, plus the ShellKit socket-timeout de-flake; bump PR #67 (squash `500cc76`);
+tag `v1.0.3` on `500cc76` → Release run `53225394621` fully green with exactly four assets; cask PR
+#68 squash `dbde88e` (`Casks/anton-cu.rb` at 1.0.3). Post-merge `main` CI runs `53222931305` and
+`53225383719` are fully green including `TCC integration`. Local install of the published PKG
+(2027-01-01 EST) stopped a running 1.0.1 service and a legacy `KimiCU` `kimi-cu mcp` process,
+installed 1.0.3 to `/Applications`, linked `/usr/local/bin/anton-cu`, and restarted the launchd
+service on the new binary; `anton-cu list-apps`, `list-windows --app Finder` and the `anton-cu mcp`
+stdio handshake (`anton-cu` 1.0.3, 24 tools) all succeeded. Kimi Code on this host now declares
+`anton-cu` in `~/.kimi-code/mcp.json`; the legacy `kimi-cu` managed plugin was removed from
+`installed.json` and backed up. **Residuals: the clean-host Homebrew install smoke (owner-run) and
+`RT162` (Safari Settings checkbox verification on 27.4); the epic register is exhausted.** Records:
+`docs/CI-AND-RELEASE.md` §5.11 and §8 (v1.0.3 release record).
+
 **2027-01-01 — `v1.0.3` release preparation:** `v1.0.2` was released (bump PR #64 `6dbf314`, Release
 run `53213664705`, cask PR #65 `d4a1709`), but its local install still left the legacy `KimiCU`
 0.7.10 install running. PR #66 (`fix(pkg): stop running Anton-CU and legacy KimiCU processes on
