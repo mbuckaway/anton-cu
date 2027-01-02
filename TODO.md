@@ -1,7 +1,17 @@
 # TODO — Anton-CU
 
 ## Delivery
-- Release prep (2027-01-01): **`v1.0.2`** — fixes the v1.0.1 packaging defect. `v1.0.1` shipped
+- Release prep (2027-01-01): **`v1.0.3`** — fixes the "old install still running" defect found on
+  the `v1.0.2` local install (legacy `KimiCU` 0.7.10 `kimi-cu mcp` processes survived the upgrade).
+  PR #66 (`fix(pkg): stop running Anton-CU and legacy KimiCU processes on install`, squash
+  `e4edd14`) adds the component `preinstall` (stops running Anton-CU/legacy KimiCU processes:
+  SIGTERM, 5 s wait, SIGKILL, ancestor-safe), repeats the stop and adds the service kickstart in
+  `postinstall`, and enforces both via `assert_pkg_stop_running`, `assert_pkg_cli_link`,
+  `verify-release-artifacts.sh pkg` and `release-negative.sh` case (h); the same PR de-flaked the
+  ShellKit socket timeouts. Version bump `1.0.2` → `1.0.3` on `topic/re13-version-1-0-3`; next tag
+  `v1.0.3`, cask merge, local install verification, the Kimi Code MCP config move to `anton-cu`,
+  and the release records.
+- Release prep (2027-01-01, history): **`v1.0.2`** — fixes the v1.0.1 packaging defect. `v1.0.1` shipped
   (PR #55 `c0e310c`, PR #60 `bf21daf`, bump PR #61 `696acbc`, Release run `53199333640`, cask PR
   #62 `4b0b76f`) but its PKG postinstall sat at product-level `Scripts/` and never ran under
   `installer -pkg`. PR #63 (`fix(pkg): embed the CLI postinstall script in the component
