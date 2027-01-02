@@ -9,7 +9,10 @@ extension FakeRuntimeServer {
     func serveClient(_ clientFD: Int32) {
         defer { close(clientFD) }
         setNoSigPipe(clientFD)
-        setReceiveTimeout(clientFD, seconds: 5)
+        // The idle timeout only bounds a test that never finishes. A short one closes the accepted
+        // connection while the client is still waiting for a core under parallel load, which reads
+        // as `disconnected` instead of a test failure.
+        setReceiveTimeout(clientFD, seconds: 30)
         var buffer: [UInt8] = []
         while true {
             guard let body = readFrame(fileDescriptor: clientFD, buffer: &buffer) else { return }

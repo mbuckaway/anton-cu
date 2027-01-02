@@ -40,7 +40,7 @@ import Testing
         ], delay: 350_000)
         defer { server.stop() }
         let model = SettingsModel(
-            client: environment.client(receiveTimeout: 2), defaults: makeDefaults(), availableLocalizations: ["en"]
+            client: environment.client(receiveTimeout: 15), defaults: makeDefaults(), availableLocalizations: ["en"]
         )
         await model.panelDidOpen()
 

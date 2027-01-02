@@ -18,8 +18,13 @@ ancestor chain), and `packaging/pkg-scripts/postinstall` repeats the stop after 
 links the CLI and kickstarts `gui/<console-uid>/io.github.mbuckaway.anton-cu.service` so the new
 binary serves immediately. `assert_pkg_stop_running`, the `launchctl kickstart` assertion in
 `assert_pkg_cli_link`, `verify-release-artifacts.sh pkg` and `release-negative.sh` case (h) enforce
-both scripts. **Next: merge, cut `v1.0.3`, verify the local install, and fix the Kimi Code MCP
-config.**
+both scripts. The same branch de-flaked the ShellKit socket timeouts: two of three `Swift shell`
+runs on the hosted `macos-15` runner failed with `adminRequestCount == 0` /
+`AdminError.disconnected` because the 2 s / 10 s client budgets and the fake server's 5 s
+`SO_RCVTIMEO` are exceeded by 399 tests starting in parallel on a slow runner (reproduced locally
+by running the suite under 64 CPU spinners: 31 issues). Raised to 15 s / 30 s / 30 s (hang guards,
+not performance assertions). **Next: merge, cut `v1.0.3`, verify the local install, and fix the
+Kimi Code MCP config.**
 
 **2027-01-01 — `v1.0.2` release preparation (fixes the v1.0.1 PKG postinstall defect):** `v1.0.1`
 was released (PR #55 `c0e310c`, PR #60 `bf21daf`, bump PR #61 `696acbc`, Release run `53199333640`,

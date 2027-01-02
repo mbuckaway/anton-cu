@@ -27,7 +27,7 @@ import Testing
         announcements: AnnouncementLog = AnnouncementLog()
     ) -> SettingsModel {
         SettingsModel(
-            client: environment.client(receiveTimeout: 2),
+            client: environment.client(receiveTimeout: 15),
             defaults: makeDefaults(),
             availableLocalizations: ["en"],
             updateHelper: helper,

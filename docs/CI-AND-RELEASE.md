@@ -207,7 +207,14 @@ integration`, and the first green lane run on `main` is CI run 52227710399 (push
 Merged on `main`: PR #38 (RT156–RT159 golden-host live conformance proofs) squash `9c2bc79`, PR #39
 (RT155 `tcc-integration` lane, including the T0 keychain unlock and display wake fixes) squash
 `edfed53`, and PR #40 (`DashboardRestartTests.hideDuringAwaitStopsSecondRequest` deflake via
-`FakeRuntimeServer.adminReplyGate`) squash `142493e`.
+`FakeRuntimeServer.adminReplyGate`) squash `142493e`. PR #66 (`fix(pkg): stop running Anton-CU and
+legacy KimiCU processes on install`) also de-flaked the ShellKit socket timeouts: `Swift shell` on
+the hosted `macos-15` runner failed two of three runs with 399 tests started in parallel —
+`adminRequestCount == 0` / `AdminError.disconnected` inside the 2 s (`Settings*`) and 10 s
+(`TestEnvironment` default) client budgets, plus the fake server's 5 s `SO_RCVTIMEO` closing an
+accepted connection while its client waited for a core. The budgets are hang guards, not
+performance assertions, so they are now 15 s / 30 s / 30 s; the same failure was reproduced locally
+by running the suite under heavy CPU load (31 issues) and disappears with the widened budgets.
 
 **`OPEN-7` (RESOLVED 2026-12-28 (RT163); lane landed 2026-12-27).**
 **Superseded 2026-12-27 (RT155/RD-34):** the earlier wording "No `anton-tcc-arm64` runner is
