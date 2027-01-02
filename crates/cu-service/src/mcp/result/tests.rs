@@ -319,7 +319,7 @@ fn test_result_tool_reply_without_attachments_adds_no_attachments_key() {
     assert_eq!(result, envelope(&value, false));
     let text = result["content"][0]["text"].as_str().expect("text block");
     assert_eq!(serde_json::from_str::<Value>(text).expect("payload"), value);
-    assert_eq!(text.contains("attachments"), false);
+    assert!(!text.contains("attachments"));
 }
 
 #[test]

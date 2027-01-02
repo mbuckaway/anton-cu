@@ -8,7 +8,6 @@
   `KimiCU` `kimi-cu mcp` process, installed 1.0.3, linked `/usr/local/bin/anton-cu` and restarted
   the service; the Kimi Code MCP config now declares `anton-cu` instead of the removed `kimi-cu`
   plugin. Remaining owner-run items: clean-host Homebrew install smoke and `RT162`.
-## Delivery
 - Release prep (2027-01-01): **`v1.0.3`** — fixes the "old install still running" defect found on
   the `v1.0.2` local install (legacy `KimiCU` 0.7.10 `kimi-cu mcp` processes survived the upgrade).
   PR #66 (`fix(pkg): stop running Anton-CU and legacy KimiCU processes on install`, squash
