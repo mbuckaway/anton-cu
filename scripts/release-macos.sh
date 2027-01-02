@@ -413,6 +413,31 @@ assert_pkg_cli_link() {
   if ! grep -F -q "/Applications/AntonCU.app/Contents/MacOS/anton-cu" "$script"; then
     die "PKG postinstall script does not link the bundled CLI"
   fi
+  if ! grep -F -q "launchctl kickstart" "$script"; then
+    die "PKG postinstall script does not restart the service"
+  fi
+}
+
+# The component package carries a preinstall script that stops any running Anton-CU or
+# legacy KimiCU processes so no pre-upgrade binary keeps running; verify it (§5.5.1).
+assert_pkg_stop_running() {
+  local expand_dir="$SCRATCH/pkg-expanded"
+  local script="$expand_dir/$APP_BUNDLE_ID.pkg/Scripts/preinstall"
+  if [ ! -f "$script" ]; then
+    die "expanded PKG has no Scripts/preinstall: $script"
+  fi
+  if [ ! -x "$script" ]; then
+    die "PKG preinstall script is not executable: $script"
+  fi
+  if ! grep -F -q "pgrep" "$script" || ! grep -F -q "/bin/kill" "$script"; then
+    die "PKG preinstall script does not stop running processes"
+  fi
+  if ! grep -F -q "/AntonCU.app/Contents/MacOS/" "$script"; then
+    die "PKG preinstall script does not stop running Anton-CU processes"
+  fi
+  if ! grep -F -q "KimiCU.app/Contents/MacOS/" "$script"; then
+    die "PKG preinstall script does not stop running legacy KimiCU processes"
+  fi
 }
 
 sign_release() {
@@ -515,6 +540,7 @@ sign_release() {
   fi
   assert_pkg_identifier "$pkg"
   assert_pkg_cli_link
+  assert_pkg_stop_running
   notarize_submit "$pkg"
   run "staple PKG" xcrun stapler staple "$pkg"
   run "validate PKG staple" xcrun stapler validate "$pkg"

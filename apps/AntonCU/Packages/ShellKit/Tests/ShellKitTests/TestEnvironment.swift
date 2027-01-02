@@ -23,10 +23,15 @@ struct TestEnvironment: Sendable {
         try Data(token.utf8).write(to: URL(fileURLWithPath: tokenPath))
     }
 
+    /// `receiveTimeout` is a hang guard, not a performance assertion: the whole ShellKit suite runs
+    /// in parallel on a small runner where a fake server thread can wait seconds for a core, so a
+    /// tight timeout reads as `timedOut` -> `disconnected` and flakes (a 10 s budget flaked on the
+    /// hosted macos-15 runner). Keep it generous; tests that assert a timeout pass their own
+    /// small value.
     func client(
         maxAttempts: Int = 1,
         retryDelay: Duration = .milliseconds(20),
-        receiveTimeout: TimeInterval = 10
+        receiveTimeout: TimeInterval = 30
     ) -> UDSClient {
         UDSClient(configuration: UDSClientConfiguration(
             socketPath: socketPath,

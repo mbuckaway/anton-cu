@@ -507,6 +507,7 @@ EOF
 <?xml version="1.0" encoding="utf-8"?>
 <pkg-info $pkg_info_attrs>
     <scripts>
+        <preinstall file="./preinstall" timeout="600"/>
         <postinstall file="./postinstall" timeout="600"/>
     </scripts>
 </pkg-info>
@@ -517,11 +518,27 @@ EOF
   if ! mkdir -p "$dir/io.github.mbuckaway.anton-cu.pkg/Scripts"; then
     die "cannot create the case (h) Scripts directory at $dir/io.github.mbuckaway.anton-cu.pkg/Scripts"
   fi
+  if ! cat > "$dir/io.github.mbuckaway.anton-cu.pkg/Scripts/preinstall" <<'EOF'
+#!/bin/bash
+for pid in $(/usr/bin/pgrep -f "/AntonCU.app/Contents/MacOS/" 2>/dev/null); do
+  /bin/kill -TERM "$pid" || true
+done
+for pid in $(/usr/bin/pgrep -f "KimiCU.app/Contents/MacOS/" 2>/dev/null); do
+  /bin/kill -TERM "$pid" || true
+done
+EOF
+  then
+    die "cannot write the case (h) preinstall at $dir/io.github.mbuckaway.anton-cu.pkg/Scripts/preinstall"
+  fi
+  if ! chmod +x "$dir/io.github.mbuckaway.anton-cu.pkg/Scripts/preinstall"; then
+    die "cannot make the case (h) preinstall executable"
+  fi
   if ! cat > "$dir/io.github.mbuckaway.anton-cu.pkg/Scripts/postinstall" <<'EOF'
 #!/bin/bash
 TARGET="/Applications/AntonCU.app/Contents/MacOS/anton-cu"
 LINK="/usr/local/bin/anton-cu"
 /bin/ln -sfn "$TARGET" "$LINK"
+/bin/launchctl kickstart -k "gui/501/io.github.mbuckaway.anton-cu.service" || true
 EOF
   then
     die "cannot write the case (h) postinstall at $dir/io.github.mbuckaway.anton-cu.pkg/Scripts/postinstall"
@@ -617,6 +634,26 @@ printf '#!/bin/bash\n/bin/ln -sfn "/opt/anton-cu" "/usr/local/bin/anton-cu"\n' \
 chmod +x "$CASE_H/no-bundled-cli/io.github.mbuckaway.anton-cu.pkg/Scripts/postinstall"
 helper_expect_failure "h-pkg-no-bundled-cli" "does not link the bundled CLI" \
   pkg "$CASE_H/no-bundled-cli" io.github.mbuckaway.anton-cu /Applications
+# The installer must stop running Anton-CU/legacy KimiCU processes and restart the service.
+write_pkg_fixture "$CASE_H/no-preinstall" io.github.mbuckaway.anton-cu /Applications \
+  io.github.mbuckaway.anton-cu /Applications "missing preinstall"
+rm -f "$CASE_H/no-preinstall/io.github.mbuckaway.anton-cu.pkg/Scripts/preinstall"
+helper_expect_failure "h-pkg-missing-preinstall" "has no Scripts/preinstall" \
+  pkg "$CASE_H/no-preinstall" io.github.mbuckaway.anton-cu /Applications
+write_pkg_fixture "$CASE_H/preinstall-no-stop" io.github.mbuckaway.anton-cu /Applications \
+  io.github.mbuckaway.anton-cu /Applications "preinstall without process stop"
+printf '#!/bin/bash\nexit 0\n' \
+  > "$CASE_H/preinstall-no-stop/io.github.mbuckaway.anton-cu.pkg/Scripts/preinstall"
+chmod +x "$CASE_H/preinstall-no-stop/io.github.mbuckaway.anton-cu.pkg/Scripts/preinstall"
+helper_expect_failure "h-pkg-preinstall-no-stop" "does not stop running Anton-CU/KimiCU processes" \
+  pkg "$CASE_H/preinstall-no-stop" io.github.mbuckaway.anton-cu /Applications
+write_pkg_fixture "$CASE_H/postinstall-no-restart" io.github.mbuckaway.anton-cu /Applications \
+  io.github.mbuckaway.anton-cu /Applications "postinstall without service restart"
+printf '#!/bin/bash\n/bin/ln -sfn "/Applications/AntonCU.app/Contents/MacOS/anton-cu" "/usr/local/bin/anton-cu"\n' \
+  > "$CASE_H/postinstall-no-restart/io.github.mbuckaway.anton-cu.pkg/Scripts/postinstall"
+chmod +x "$CASE_H/postinstall-no-restart/io.github.mbuckaway.anton-cu.pkg/Scripts/postinstall"
+helper_expect_failure "h-pkg-postinstall-no-restart" "does not restart the service" \
+  pkg "$CASE_H/postinstall-no-restart" io.github.mbuckaway.anton-cu /Applications
 
 # Case (i)-(k) RT147: the bundled LaunchAgent plist contract.
 mutate_agent_plist() {

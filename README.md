@@ -53,11 +53,12 @@ brew upgrade --cask anton-cu      # upgrade to the latest release
 brew uninstall --cask anton-cu    # remove the app and its pkg receipt
 ```
 
-The PKG installed by the cask (and the direct-download PKG) links the bundled CLI into
-`/usr/local/bin/anton-cu`, so `anton-cu --version` works from any shell after install. The
-drag-to-Applications DMG install has no installer script and therefore no symlink; use
-`/Applications/AntonCU.app/Contents/MacOS/anton-cu`. `brew uninstall --cask anton-cu` removes the
-app and receipt but leaves the symlink; remove it with `sudo rm /usr/local/bin/anton-cu`.
+The PKG installed by the cask (and the direct-download PKG) stops any running Anton-CU or legacy
+KimiCU processes before replacing the app, links the bundled CLI into `/usr/local/bin/anton-cu` (so
+`anton-cu --version` works from any shell after install), and restarts the registered service on the
+new binary. The drag-to-Applications DMG install has no installer script and therefore no symlink;
+use `/Applications/AntonCU.app/Contents/MacOS/anton-cu`. `brew uninstall --cask anton-cu` removes
+the app and receipt but leaves the symlink; remove it with `sudo rm /usr/local/bin/anton-cu`.
 
 ### Direct download
 
@@ -247,7 +248,8 @@ the `v1.0.0` release steps are done and `RT162` remains the one owner-run residu
 
 `anton-cu` is the service, the MCP stdio front-end, and a tool client in one binary. It ships inside
 the app at `/Applications/AntonCU.app/Contents/MacOS/anton-cu`; the PKG/Homebrew installer's
-postinstall script links it as `/usr/local/bin/anton-cu`.
+postinstall script links it as `/usr/local/bin/anton-cu` (and the installer stops any running
+Anton-CU or legacy KimiCU process and restarts the service on the new binary).
 
 ```sh
 anton-cu service                 # per-user daemon (UDS control plane + MCP server)
