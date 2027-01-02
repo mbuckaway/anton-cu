@@ -20,7 +20,7 @@ debug-tap = []
 
 [dependencies]
 block2 = { workspace = true }
-cu-core = { version = "1.0.2", path = "../cu-core" }
+cu-core = { version = "1.0.3", path = "../cu-core" }
 libc = { workspace = true }
 objc2 = { workspace = true }
 objc2-core-foundation = { workspace = true }
@@ -34,7 +34,7 @@ toml_edit = { workspace = true }
 
 [dev-dependencies]
 # RT18/RT19: the shipped test-platform fake and mock clock for TCC-free tests.
-cu-core = { version = "1.0.2", path = "../cu-core", features = ["test-platform"] }
+cu-core = { version = "1.0.3", path = "../cu-core", features = ["test-platform"] }
 mockall = { workspace = true }
 tempfile = { workspace = true }
 

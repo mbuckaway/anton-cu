@@ -8,6 +8,16 @@
 Updated: 2027-01-01
 
 ## Phase
+**2027-01-01 — `v1.0.3` release preparation:** `v1.0.2` was released (bump PR #64 `6dbf314`, Release
+run `53213664705`, cask PR #65 `d4a1709`), but its local install still left the legacy `KimiCU`
+0.7.10 install running. PR #66 (`fix(pkg): stop running Anton-CU and legacy KimiCU processes on
+install`, squash `e4edd14`) adds the component `preinstall` that stops any running Anton-CU or
+legacy KimiCU process and extends `postinstall` to repeat the stop and kickstart the service; the
+same PR de-flaked the ShellKit socket timeouts (2 s / 10 s / 5 s → 15 s / 30 s / 30 s). The
+`1.0.2` → `1.0.3` version bump is its own PR (`topic/re13-version-1-0-3`). **Next: the `v1.0.3`
+tag and Release run, cask PR, local install verification (proving the preinstall stops the old
+service), the Kimi Code MCP config move from `kimi-cu` to `anton-cu`, and the release records.**
+
 **2027-01-01 — installer stops pre-upgrade binaries (`topic/pkg-scripts-stop-running`):** a local
 install of `v1.0.2` found a very old `KimiCU` 0.7.10 install still running (`kimi-cu mcp` processes)
 after the upgrade. The component package now carries `packaging/pkg-scripts/preinstall`, which stops
